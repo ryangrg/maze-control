@@ -16,6 +16,13 @@ import zmq
 import json
 
 import local_config
+import sim
+
+# In SIL mode (MAZE_CONTROL_SIM=1) the serial bus is replaced by a recorder; see sim/__init__.py
+if sim.enabled():
+    from sim.devices import FakeInstrument as Instrument
+else:
+    Instrument = minimalmodbus.Instrument
 
 def update_json(file_name, key, value):
     with open(file_name, 'r+') as f:
@@ -36,11 +43,11 @@ class ModbusCommunication:
 
     def __init__(self, server_id, timeout, port):
         if port == 1:
-            self.connection_to_server = minimalmodbus.Instrument('/dev/ttyUSB0',
-                                                                 server_id)
+            self.connection_to_server = Instrument('/dev/ttyUSB0',
+                                                   server_id)
         elif port == 2:
-            self.connection_to_server = minimalmodbus.Instrument('/dev/ttyUSB1',
-                                                                 server_id)
+            self.connection_to_server = Instrument('/dev/ttyUSB1',
+                                                   server_id)
         self.connection_to_server.serial.baudrate = 9600
         self.connection_to_server.serial.timeout = timeout
         #self.connection_to_server.serial.write_timeout = 0.5

@@ -9,6 +9,7 @@ import zmq
 
 import MazeControl_ZMQ as mzc
 import local_config
+import sim
 
 import copy
 import csv
@@ -1870,6 +1871,9 @@ class MainWindow(QMainWindow):
         # DATABASE CONNECTION
         # Both connections open the same file next to this script (not tracked by git, see README)
         db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'MazeControl.db')
+        if sim.enabled():
+            # SIL mode: scratch database built from schema.sql, never the real one
+            db_path = sim.db_path()
         if not os.path.exists(db_path):
             # sqlite would otherwise create an empty database here and the session would log into it
             raise FileNotFoundError(f'{db_path} not found; copy or build it as described in the README')
@@ -1879,7 +1883,11 @@ class MainWindow(QMainWindow):
         self.db_cursor = self.db_conn_dir.cursor()
 
         # Create a SoundControl Class Instance
-        self.sound_control = SoundControl()
+        if sim.enabled():
+            from sim.devices import SimSoundControl
+            self.sound_control = SimSoundControl()
+        else:
+            self.sound_control = SoundControl()
 
         # MODBUS CLASSES
         timeout_arduino_modbus = 0.05
@@ -1896,7 +1904,11 @@ class MainWindow(QMainWindow):
 
         self.modbus_room_lights = mzc.RoomLights(21, timeout_arduino_modbus, 1)
 
-        self.monitor_cue = mzc.StimulusDisplay()
+        if sim.enabled():
+            from sim.devices import make_stimulus_display
+            self.monitor_cue = make_stimulus_display(mzc.StimulusDisplay)
+        else:
+            self.monitor_cue = mzc.StimulusDisplay()
 
         # Add saved variables from json file
         with open('actuator_parameters.json', ) as f:
@@ -2317,6 +2329,8 @@ class MainWindow(QMainWindow):
 
     def setup_main_Window(self):
         self.setWindowTitle('Maze Control: Main Window')
+        if sim.enabled():
+            self.setWindowTitle('Maze Control: SIMULATION (no rig hardware)')
 
         # QLabel to display video
         self.label_video_display = QLabel()
@@ -7782,10 +7796,14 @@ class MainWindow(QMainWindow):
 
         # trv: thread_run_video
         self.thread_trv = QThread()
-        self.worker_trv = WorkerVideoThread(int(self.line_edit_fps.text()),
-                                            int(self.line_edit_shutter_speed.text()),
-                                            int(self.line_edit_iso.text()),
-                                            int(self.line_edit_varThreshold.text()))
+        worker_class = WorkerVideoThread
+        if sim.enabled():
+            from sim.tracker import make_video_worker_class
+            worker_class = make_video_worker_class(WorkerVideoThread)
+        self.worker_trv = worker_class(int(self.line_edit_fps.text()),
+                                       int(self.line_edit_shutter_speed.text()),
+                                       int(self.line_edit_iso.text()),
+                                       int(self.line_edit_varThreshold.text()))
         self.worker_trv.moveToThread(self.thread_trv)
 
         self.thread_trv.started.connect(self.worker_trv.run)
@@ -8598,6 +8616,8 @@ class MainWindow(QMainWindow):
 
 
 if __name__ == '__main__':
+    if sim.enabled():
+        sim.prepare()
     app = QApplication(sys.argv)
     window = MainWindow()
     sys.exit(app.exec_())
