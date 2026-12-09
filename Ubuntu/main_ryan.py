@@ -8025,6 +8025,9 @@ class MainWindow(QMainWindow):
                 dir_parent = '/media/blairlab/WD_BLACK/Maze Control Data/Session Data/TestFolder'
                 path_to_dir = os.path.join(dir_parent, dir_name)
 
+            if sim.enabled():
+                # SIL mode: session files go to the scratch folder
+                path_to_dir = os.path.join(sim.data_dir(), dir_name)
             os.makedirs(path_to_dir)
             # Add session instance to database
             self.session_general_info['session_id'] = self.db_cursor.execute(
@@ -8110,12 +8113,16 @@ class MainWindow(QMainWindow):
 
         # trv: thread_run_video
         self.thread_trsv = QThread()
-        self.worker_trsv = WorkerSessionVideoThread(self.session_general_info,
-                                                    int(self.line_edit_fps.text()),
-                                                    int(self.line_edit_shutter_speed.text()),
-                                                    int(self.line_edit_iso.text()),
-                                                    int(self.line_edit_varThreshold.text()),
-                                                    path_to_dir, testing)
+        worker_class = WorkerSessionVideoThread
+        if sim.enabled():
+            from sim.tracker import make_session_video_worker_class
+            worker_class = make_session_video_worker_class(WorkerSessionVideoThread)
+        self.worker_trsv = worker_class(self.session_general_info,
+                                        int(self.line_edit_fps.text()),
+                                        int(self.line_edit_shutter_speed.text()),
+                                        int(self.line_edit_iso.text()),
+                                        int(self.line_edit_varThreshold.text()),
+                                        path_to_dir, testing)
         self.worker_trsv.moveToThread(self.thread_trsv)
 
         self.worker_trsv.update_image.connect(self.display_video)
@@ -8620,4 +8627,8 @@ if __name__ == '__main__':
         sim.prepare()
     app = QApplication(sys.argv)
     window = MainWindow()
+    if sim.enabled():
+        from sim.panel import SubjectPanel
+        subject_panel = SubjectPanel(window)
+        subject_panel.show()
     sys.exit(app.exec_())

@@ -1,0 +1,110 @@
+"""Headless check that a session runs in SIL mode: the simulated tracker drives the real
+session control worker through the first trials of a Fixed Cue 1 session.
+
+Run from the Ubuntu folder:
+    MAZE_CONTROL_SIM=1 QT_QPA_PLATFORM=offscreen python -m sim.session_check
+The subject here goes to whichever zone the pending action vector waits for; at a trial start
+it then steps back into the start arm, which is what releases the trial. Refuses to run without
+MAZE_CONTROL_SIM=1.
+"""
+
+import collections
+import os
+import sqlite3
+import sys
+import time
+
+import sim
+
+if not sim.enabled():
+    sys.exit('Set MAZE_CONTROL_SIM=1; this check must not run against the real rig.')
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from sim import record
+from sim.devices import FakeInstrument
+from sim.tracker import subject
+
+sys.path.insert(0, sim.CODE_DIR)
+import MazeControl_ZMQ as mzc
+
+assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
+
+import main_ryan
+from PyQt5.QtWidgets import QApplication
+
+# Two complete trials (pretrial, trial start, trial, ITI, twice). The ITI that follows needs a
+# subject that walks a path toward the next start arm, which the scripted subject (T31) will do.
+ACTION_VECTORS_TO_RUN = 8
+TIME_BUDGET = 180  # seconds of real time
+# Trial start (action type 3) waits for the arm's end zone, then for the arm zone next to it
+START_ARM_OF_END_ZONE = {9: 10, 3: 7, 13: 12, 19: 15}
+
+
+def pump(app, seconds):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+
+
+def main():
+    sim.prepare()
+    app = QApplication(sys.argv)
+    window = main_ryan.MainWindow()
+    # the two dialogs that would wait for a click
+    window.run_session_dialog = lambda message: True
+    window.warning_dialog = lambda message: True
+
+    # what selecting a subject in the Subjects tab fills in
+    window.label_subject_id_data.setText('1')
+    window.label_subject_name_data.setText('SIM001')
+    window.label_sex_data.setText('F')
+    window.label_behavior_data.setText('Landmark Guided Task')
+    window.label_last_session_data.setText('None')
+    window.label_cue_conf_data.setText('N/NE')
+    window.label_session_type_data.setText('Fixed Cue 1')
+    window.label_delay_data.setText('0')
+    window.line_edit_reward_volume.setText('150')
+    window.init_session_data()
+    assert window.session_general_info['action_vector_list'], 'no action vectors were generated'
+
+    window.thread_run_session(False)
+    worker = window.worker_trsc
+    deadline = time.time() + TIME_BUDGET
+    arrived = {}  # action vector index -> when the subject reached its trigger zone
+    while worker.action_idx < ACTION_VECTORS_TO_RUN and worker.thread_open_session and time.time() < deadline:
+        index = worker.action_idx
+        action_vector = worker.action_vector_list[index]
+        target = int(action_vector[1])
+        if index not in arrived:
+            arrived[index] = time.time()
+        elif action_vector[0] == 3 and target in START_ARM_OF_END_ZONE and time.time() - arrived[index] > 1:
+            target = START_ARM_OF_END_ZONE[target]
+        if target != 0 and target != subject.zone:  # trigger zone 0: nothing to wait for
+            subject.move_to(target)
+        pump(app, 0.05)
+    reached = worker.action_idx
+    path_to_dir = worker.path_to_dir
+    session_id = window.session_general_info['session_id']
+    window.thread_close_session()
+    pump(app, 3)
+    window.close()
+
+    counts = collections.Counter(e['device'].split('[')[0] for e in record.events)
+    connection = sqlite3.connect(sim.db_path())
+    events = connection.execute('SELECT COUNT(*) FROM session_event WHERE session_id = ?',
+                                (session_id,)).fetchone()[0]
+    connection.close()
+    print(f'[SIM] reached action vector {reached}; commands by device: {dict(counts)}')
+    print(f'[SIM] session_event rows: {events}; session files: {sorted(os.listdir(path_to_dir))}')
+    assert reached >= ACTION_VECTORS_TO_RUN, 'the session did not advance far enough in the time budget'
+    assert path_to_dir.startswith(sim.data_dir())
+    assert counts['actuator'] > 0 and counts['pump'] > 0 and counts['sound'] > 0
+    assert counts['pump'] == 2, 'expected one reward per trial'
+    assert events >= ACTION_VECTORS_TO_RUN - 1
+    assert any('cord_data' in name for name in os.listdir(path_to_dir))
+    print('[SIM] session check passed')
+
+
+if __name__ == '__main__':
+    main()

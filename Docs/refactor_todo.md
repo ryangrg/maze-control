@@ -20,24 +20,23 @@ The software-in-the-loop (SIL) harness comes first: it is the safe base for chan
 side. It is built on the rig first (its Python environment already has every dependency), then
 on the Mac.
 
-1. **T30 [P2a] SIL: session video worker and a hand-driven subject.** A stand-in for
-   `WorkerSessionVideoThread` (same signals, sets the `zone` class attribute, writes the
-   coordinate CSV) and a small panel of zone buttons that moves the virtual subject, so one
-   session can be walked through by hand. Needs the session data folder to come from `sim` in SIL
-   mode (the three hard-coded `/media/blairlab/…` paths, `thread_run_session`; overlaps T4).
-   Until this is done, starting a session in SIL mode still calls the real tracker code.
-2. **T31 [P2a] SIL: scripted subject.** A subject that reads the pending trigger zone and runs
-   one session type start to finish unattended (a Fixed Cue type; Exposure as the fallback).
-3. **T32 [P2a] SIL on the Mac.** Dedicated `~/venvs/maze-control` on Python 3.11 (the rig's
+1. **T31 [P2a] SIL: scripted subject.** A subject that walks real paths and runs one session
+   type start to finish unattended (a Fixed Cue type; Exposure as the fallback). Going to the
+   pending trigger zone is not enough (found in T30): a trial start (type 3) waits for the arm's
+   end zone and then for the arm zone next to it (9→10, 3→7, 13→12, 19→15), and from the third
+   action vector on the ITI (type 1, trigger zone 0) waits on zones near the reward and the next
+   start arm (`run_action_vector`, "Condition 1"). `sim/session_check.py` has the two-trial
+   version of this subject.
+2. **T32 [P2a] SIL on the Mac.** Dedicated `~/venvs/maze-control` on Python 3.11 (the rig's
    version) from a tracked requirements file exported from `mazeControlpy11`; PyAudio needs
    PortAudio (`brew install portaudio`). The shared `ai-venv` lacks PyQt5, minimalmodbus,
    pyserial, PyAudio, msgpack and msgpack_numpy and stays as it is.
-4. **T33 [P2a] SIL: headless run under pytest** (`QT_QPA_PLATFORM=offscreen`; `sim/smoke.py`
+3. **T33 [P2a] SIL: headless run under pytest** (`QT_QPA_PLATFORM=offscreen`; `sim/smoke.py`
    becomes the first test; pytest is not in the rig's environment).
-5. **T34 [P2a] SIL: virtual clock** for the 58 `time.time()` and 55 `time.sleep()` calls in
+4. **T34 [P2a] SIL: virtual clock** for the 58 `time.time()` and 55 `time.sleep()` calls in
    `main_ryan.py`, so a session runs in seconds.
-6. **T35 [P2b] Golden recordings** of `device_log.jsonl` per session type, then CI (T7).
-7. **T2 Modbus bus and timing.** One bus object per serial port: lock (one transaction at a
+5. **T35 [P2b] Golden recordings** of `device_log.jsonl` per session type, then CI (T7).
+6. **T2 Modbus bus and timing.** One bus object per serial port: lock (one transaction at a
    time), minimum gap between transactions, retry policy that reports a final failure (today
    `attempt <= self.tries` is always true) and reads that return their value. Named constants
    for registers and command codes; device classes take a bus and an ID; node IDs in one place.
@@ -131,6 +130,17 @@ on the Mac.
   so record there which sessions ran the old tracker. (rig)
 
 ## Done
+
+- **T30 [P2a] SIL: session video worker and a hand-driven subject.** A stand-in for
+  `WorkerSessionVideoThread` (`sim/tracker.py`: same signals, writes the `zone` class attribute
+  each frame and the coordinate CSV at the end; no 7 s camera wait and no video file) and a
+  "Simulated subject" window of zone buttons laid out as in the video frame (`sim/panel.py`). In
+  SIL mode the session folder goes under `sim_run/Session Data`. Checked headless on the rig copy
+  2026-12-09 (`python -m sim.session_check`): two complete Fixed Cue 1 trials with the real
+  session control worker, 31 actuator and 2 pump commands, 9 `session_event` rows in the scratch
+  database and the three CSV files. Not yet tried by hand on the rig's screen. The "Place rat in
+  starting arm" and pause dialogs block the zone window while they are open (they are
+  application-modal), so press Ok first and then click zones.
 
 - **T29 [P2a] SIL: simulated launch.** `MAZE_CONTROL_SIM=1` starts `main_ryan.py` with no rig
   hardware (`Ubuntu/sim/`): `minimalmodbus.Instrument` is replaced by a recorder (the real
