@@ -31,6 +31,7 @@ import MazeControl_ZMQ as mzc
 assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 
 import main_ryan
+from PyQt5.QtCore import QEventLoop, QTimer
 from PyQt5.QtWidgets import QApplication
 
 EVENT_COLUMNS = ['act_idx', 'act_type', 'frame', 'time_stamp', 'zone', 'x_cord', 'y_cord', 'time_dur',
@@ -39,11 +40,21 @@ EVENT_COLUMNS = ['act_idx', 'act_type', 'frame', 'time_stamp', 'zone', 'x_cord',
 EXACT = ['act_idx', 'act_type', 'zone', 'start_arm', 'goal_loc', 'cue_ort']
 
 
-def pump(app, seconds):
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        app.processEvents()
-        time.sleep(0.002)
+def run_until(condition, timeout=None):
+    """Run the Qt event loop until condition() is true (checked every millisecond) or the timeout.
+
+    A real event loop handles queued signals at once. Polling processEvents() with short sleeps
+    instead made the frame-locked clock wait up to 2 ms of real time at every step.
+    """
+    loop = QEventLoop()
+    deadline = None if timeout is None else time.time() + timeout
+    timer = QTimer()
+    timer.setInterval(1)
+    timer.timeout.connect(lambda: (condition() or (deadline is not None and time.time() >= deadline))
+                          and loop.quit())
+    timer.start()
+    loop.exec_()
+    timer.stop()
 
 
 def compare(recorded, replayed):
@@ -101,9 +112,7 @@ def main(case_dir):
 
     def confirm_at_recorded_time(message):
         """Stands in for the "Place rat in starting arm" dialog: Ok at the recorded moment."""
-        while window.worker_trsv.session_video_offset_time < case['ok_time_stamp']:
-            app.processEvents()
-            time.sleep(0.002)
+        run_until(lambda: window.worker_trsv.session_video_offset_time >= case['ok_time_stamp'])
         record.log('replay', 'session_start_confirmed', time_stamp=int(window.worker_trsv.session_video_offset_time))
         return True
 
@@ -113,19 +122,18 @@ def main(case_dir):
     window.thread_run_session(False)
     # with the frame-locked clock the stream stood still at the start frame; let it go on once the
     # control worker is running
-    while window.worker_trsc.time_start is None:
-        pump(app, 0.001)
+    run_until(lambda: window.worker_trsc.time_start is not None)
     mock_pi.hold_released.set()
     session_id = window.session_general_info['session_id']
     # the session ends by itself; if the recording stops first, stop it as the experimenter did
-    stopped_here = False
-    while window.state_session[0] == 1:
-        pump(app, 0.2)
-        if not stopped_here and source.extra > 30 * 20:
-            record.log('replay', 'recording_ended_session_stopped')
-            window.thread_close_session()
-            stopped_here = True
-    pump(app, 8)
+    run_until(lambda: window.state_session[0] != 1 or source.extra > 30 * 20)
+    if window.state_session[0] == 1:
+        record.log('replay', 'recording_ended_session_stopped')
+        window.thread_close_session()
+    # let the control worker write its files and the video worker stop
+    run_until(lambda: window.state_session_control[0] == 0 and window.label_state_video.text() == 'Video: Idle',
+              timeout=30)
+    run_until(lambda: False, timeout=1)
     window.close()
 
     connection = sqlite3.connect(sim.db_path())
@@ -138,6 +146,11 @@ def main(case_dir):
            ORDER BY rowid''', (session_id,)).fetchall()
     connection.close()
     replayed = [dict(row) for row in rows]
+    # this run's device commands with their session times, for comparing runs
+    with open(os.path.join(case_dir, 'replay_device_log.jsonl'), 'w') as f:
+        for event in record.events:
+            if event['device'] not in ('pi', 'replay', 'subject'):
+                f.write(json.dumps(event) + '\n')
     with open(os.path.join(case_dir, 'replay_events.csv'), 'w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=EVENT_COLUMNS)
         writer.writeheader()

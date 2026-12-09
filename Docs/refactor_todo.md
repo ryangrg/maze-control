@@ -119,12 +119,19 @@ on the Mac.
    pyserial, PyAudio, msgpack and msgpack_numpy and stays as it is.
 3. **T33 [P2a] SIL: headless run under pytest** (`QT_QPA_PLATFORM=offscreen`; `sim/smoke.py`
    becomes the first test; pytest is not in the rig's environment).
-4. **T41 [P2b] Make the frame-locked replay cheaper per frame.** It runs at about 3.5 times
-   real time on one core (about 10 ms of real time per frame). Find where that goes (scheduler
-   ticks for the control worker's 10 ms polls and the GUI hand-off, the Pi's 0.1 ms poll for
-   frame hand-over, lossless video writing, display drawing) and decide what a fast run may
-   skip. Run replays with `OMP_NUM_THREADS=1`: without it the libraries keep 8 cores spinning
-   for no gain. Then run the chosen test set (T37) in parallel, one core per session.
+4. **T41 [P2b] Make the frame-locked replay cheaper per frame.** After the first round
+   (2026-12-09) session 1598 replays in 56 s, about 12 times real time, on roughly two cores:
+   the replay runner now waits in a real Qt event loop (its 2 ms polling had cost up to 2 ms at
+   every clock step). About 2.8 ms of real time per frame remain, not yet traced: candidates are
+   lossless video writing, display drawing, packing and unpacking the 691 kB frame, and the
+   scheduler steps for the control worker's 10 ms polls.
+   Headless option added the same day: `MAZE_CONTROL_SIM_HEADLESS=1` (`sim/__init__.py`) leaves
+   the video worker receiving and decoding every frame and writing the coordinate CSV, but
+   draws no frame and writes no video file (no edit to `main_ryan.py`: the harness replaces the
+   window's `display_video` slot and the program's `cv2.VideoWriter`). Session 1598 then replays
+   in 32 s, about 21 times real time, on about 1.1 cores, with a device log byte-identical to
+   the run with video. Still open: trace the remaining 1.6 ms per frame, then run the chosen
+   test set (T37) in parallel with `OMP_NUM_THREADS=1`.
 5. **T35 [P2b] Golden recordings** of `device_log.jsonl` per session type, then CI (T7).
 6. **T2 Modbus bus and timing.** One bus object per serial port: lock (one transaction at a
    time), minimum gap between transactions, retry policy that reports a final failure (today
@@ -180,6 +187,20 @@ on the Mac.
   until frames arrive, so the area is invisible. Give it a fixed frame and border, and show
   "No connection" (or "Video not connected") until the first frame, and again when the stream
   closes or drops. (rig)
+- **T42 Device commands off the GUI thread, with the stagger made explicit.** Decision
+  (Ryan, 2026-12-09): every networked device (the Modbus actuators, pumps and lights, the
+  display Pis, the tracker Pi) is driven from its own thread or process, never from the GUI
+  thread. Today, during a session, `connect_run_action_vector` sends the barrier commands in a
+  plain loop on the GUI thread; the 250 ms `intermodbus_sleep_time` is only in
+  `WorkerDeviceControlThread`, which the action-vector test button uses and the session path
+  does not (the 250 ms in the SIL device log is the wait before the cue change). So the
+  spacing between barriers in a session is whatever each serial write takes, and the GUI
+  freezes for that long. Steps: (1) on the rig, measure the real spacing between barrier
+  writes in a session, because that is the behaviour to reproduce or to change on purpose;
+  (2) decide the intended spacing; (3) move the session path's device writes to a device
+  worker with a command queue, one owner per serial bus; (4) give the simulated bus a write
+  time so the SIL log shows the spacing. Do it together with T2. The SIL device log is the
+  before/after check. (rig for step 1)
 - **T18 `update_actuator_parameters` is broken and unused**: it indexes with `i` instead of
   `list_index` (pyflakes: undefined name), so it would raise if called; nothing calls it. Delete it
   or fix it with T2.
@@ -234,6 +255,12 @@ on the Mac.
   in the same order at identical session times, and the same order as the real-time replay;
   with `OMP_NUM_THREADS=1` it takes 195 s on one core instead of eight. The scaled clock stays
   for watching a run at 2×.
+  Later the same day: the stream start takes no session time (`hold`/`release`), session time
+  waits for threads the program has just started (`QThread.start` is wrapped in SIL mode), and
+  each replay saves its device log (`replay_device_log.jsonl`); five runs of session 1598 then
+  gave byte-identical logs. Before these two fixes the session start could land 4 s apart
+  between runs, and comparing runs through printed output was unreliable because prints from
+  two threads share lines.
 
 - **T40 [P2b] SIL: replay of one recorded session, checked against the recording.**
   `sim/make_case.py` builds a case from a session's raw folder and the processed tables

@@ -76,11 +76,49 @@ def prepare():
     print(f'[SIM] simulated rig; working folder {run_dir()}')
 
 
+def headless():
+    """MAZE_CONTROL_SIM_HEADLESS=1: a run for checking logic only. The session video worker still
+    receives and decodes every frame, and the coordinate CSV and database rows are written, but
+    no frame is drawn in the window and no video file is written."""
+    return os.environ.get('MAZE_CONTROL_SIM_HEADLESS', '') == '1'
+
+
+class _NoVideoWriter:
+    def __init__(self, *args):
+        pass
+
+    def write(self, frame):
+        pass
+
+    def release(self):
+        pass
+
+
+class _Cv2WithoutVideoFiles:
+    """cv2 as the program sees it in a headless run: everything unchanged but VideoWriter."""
+    VideoWriter = _NoVideoWriter
+
+    def __init__(self, cv2):
+        self._cv2 = cv2
+
+    def __getattr__(self, name):
+        return getattr(self._cv2, name)
+
+
+def _skip_video_output(window):
+    import sys
+    program = sys.modules[type(window).__module__]
+    program.cv2 = _Cv2WithoutVideoFiles(program.cv2)
+    window.display_video = lambda *args: None  # the slot the video workers' frames are drawn by
+
+
 def attach(window):
     """Call after the main window exists: lets the frame-locked clock wait on the GUI thread and
     lets the mock Pi see whether the session video worker has taken a frame."""
     from sim import clock, pi
     clock.attach_gui()
+    if headless():
+        _skip_video_output(window)
 
     def consumed(time_stamp):
         if window.state_session_video[0] != 1:

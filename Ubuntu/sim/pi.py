@@ -108,6 +108,7 @@ class MockPi:
             message = server_rep.recv_string()
             if message == 'Start':
                 self.frames = 0
+                clock.hold()  # no session time passes while the stream gets going (released below)
                 self.streaming.set()
                 server_rep.send_string('0')  # the Pi answers with its process ID
                 record.log('pi', 'start', source=type(self.source).__name__)
@@ -127,6 +128,7 @@ class MockPi:
             source.start()
             real_time.sleep(0.3)  # let the worker's subscription settle, so no first frames are lost
             t_start = time.time()
+            clock.release()
             while self.streaming.is_set():
                 due, step, time_stamp, x, y, zone = source.next()
                 clock.sleep_until(t_start + due)

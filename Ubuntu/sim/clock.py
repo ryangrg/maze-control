@@ -53,6 +53,8 @@ class FrameTime:
         self.cv = threading.Condition()
         self.parked = {}  # thread ident -> session time at which it wakes
         self.busy = set()  # threads woken by the scheduler that have not parked again
+        self.holds = 0  # while above zero, session time stands still (see hold())
+        self.starting = 0  # threads started (QThread.start) that have not parked yet
         self.last_activity = real_time.time()
         self.changes = 0
         self.gui_thread = None
@@ -72,11 +74,30 @@ class FrameTime:
             return
         me = threading.get_ident()
         with self.cv:
+            if me not in self.busy and me != self.gui_thread and self.starting:
+                self.starting -= 1  # a thread parking for the first time: it has got going
             self.busy.discard(me)
             self.parked[me] = self.now + seconds
             self._touch()
             while me in self.parked:
                 self.cv.wait()
+
+    def hold(self):
+        """Stop session time until release(), for work that takes real time but no session time."""
+        with self.cv:
+            self.holds += 1
+
+    def release(self):
+        with self.cv:
+            self.holds -= 1
+            self._touch()
+
+    def thread_starting(self):
+        """A thread is being started. Session time waits until it parks for the first time (or the
+        grace period passes), so its first wait is counted from the time it was started at."""
+        with self.cv:
+            self.starting += 1
+            self._touch()
 
     def touch(self):
         """Called by a busy thread that is still working, so the scheduler keeps waiting for it."""
@@ -118,14 +139,15 @@ class FrameTime:
         with self.cv:
             while True:
                 # 1. wait until some thread is parked and none is still reacting
-                while not self.parked or self.busy:
-                    self.cv.wait(GRACE if self.busy else None)
-                    if self.busy and real_time.time() - self.last_activity >= GRACE:
+                while not self.parked or self.busy or self.holds or self.starting:
+                    self.cv.wait(GRACE if self.busy or self.starting else None)
+                    if (self.busy or self.starting) and real_time.time() - self.last_activity >= GRACE:
                         self.busy.clear()
+                        self.starting = 0
                 # 2. let the GUI thread finish what those threads queued for it
                 changes = self.changes
                 self._drain_gui()
-                if self.changes != changes or self.busy or not self.parked:
+                if self.changes != changes or self.busy or self.holds or self.starting or not self.parked:
                     continue
                 # 3. move session time to the earliest wake time and release those threads
                 self.now = max(self.now, min(self.parked.values()))
@@ -163,7 +185,16 @@ def attach_gui():
     clock = time_module()
     if not isinstance(clock, FrameTime):
         return
-    from PyQt5.QtCore import QObject, pyqtSignal
+    from PyQt5.QtCore import QObject, QThread, pyqtSignal
+
+    # tell the clock whenever the program starts a thread
+    start_thread = QThread.start
+
+    def start_and_tell_clock(thread, *args):
+        clock.thread_starting()
+        return start_thread(thread, *args)
+
+    QThread.start = start_and_tell_clock
 
     class Pinger(QObject):
         ping = pyqtSignal(int)
@@ -171,3 +202,15 @@ def attach_gui():
     pinger = Pinger()
     pinger.ping.connect(clock.gui_handled)  # queued: emitted from the scheduler thread
     clock.attach_gui(pinger)
+
+
+def hold():
+    clock = time_module()
+    if isinstance(clock, FrameTime):
+        clock.hold()
+
+
+def release():
+    clock = time_module()
+    if isinstance(clock, FrameTime):
+        clock.release()
