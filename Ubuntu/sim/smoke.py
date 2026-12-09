@@ -10,6 +10,7 @@ import sys
 import time
 
 import sim
+import sim.tracker
 
 if not sim.enabled():
     sys.exit('Set MAZE_CONTROL_SIM=1; this check must not run against the real rig.')
@@ -35,6 +36,7 @@ def main():
     sim.prepare()
     app = QApplication(sys.argv)
     window = main_ryan.MainWindow()
+    sim.attach(window)
     assert 'SIMULATION' in window.windowTitle()
     assert window.db_connection.databaseName() == sim.db_path()
     assert commands('display')[0]['command'] == 'launch'
@@ -54,19 +56,26 @@ def main():
     window.mp_stop_sound_process()
     assert [e['command'] for e in commands('sound')] == ['start_player', 'play_sound', 'stop_player']
 
+    # the real video-only worker, reading the mock Pi stream (it waits 3 s before asking for frames)
     window.thread_run_video()
-    deadline = time.time() + 2
-    while time.time() < deadline:
+    deadline = time.time() + 6
+    while time.time() < deadline and not commands('pi'):
         app.processEvents()
         time.sleep(0.02)
-    assert commands('tracker')[0]['command'] == 'video_start'
-    assert window.video_coordinate_stream[0] == 0
-    window.thread_close_video()
+    assert commands('pi')[0]['command'] == 'start'
+    main_ryan.sim.tracker.subject.move_to(7, 234, 132)
     deadline = time.time() + 1
     while time.time() < deadline:
         app.processEvents()
         time.sleep(0.02)
-    assert commands('tracker')[-1]['command'] == 'video_stop'
+    assert list(window.video_coordinate_stream) == [7, 117, 66], window.video_coordinate_stream
+    assert int(main_ryan.WorkerVideoThread.zone) == 7
+    window.thread_close_video()
+    deadline = time.time() + 2
+    while time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.02)
+    assert commands('pi')[-1]['command'] == 'stop'
 
     window.close()
     print(f'[SIM] smoke check passed: {len(record.events)} device commands recorded')

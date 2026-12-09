@@ -38,6 +38,8 @@ ACTION_VECTORS_TO_RUN = 8
 TIME_BUDGET = 180  # seconds of real time
 # Trial start (action type 3) waits for the arm's end zone, then for the arm zone next to it
 START_ARM_OF_END_ZONE = {9: 10, 3: 7, 13: 12, 19: 15}
+# Reward zone -> the start-arm zones the ITI treats as near it (run_action_vector, "Proximal start")
+ARMS_NEXT_TO_REWARD_ZONE = {5: (12, 7), 21: (15, 12), 17: (10, 15), 1: (7, 10)}
 
 
 def pump(app, seconds):
@@ -51,6 +53,7 @@ def main():
     sim.prepare()
     app = QApplication(sys.argv)
     window = main_ryan.MainWindow()
+    sim.attach(window)
     # the two dialogs that would wait for a click
     window.run_session_dialog = lambda message: True
     window.warning_dialog = lambda message: True
@@ -65,8 +68,16 @@ def main():
     window.label_session_type_data.setText('Fixed Cue 1')
     window.label_delay_data.setText('0')
     window.line_edit_reward_volume.setText('150')
-    window.init_session_data()
-    assert window.session_general_info['action_vector_list'], 'no action vectors were generated'
+    # Pick the first seed whose first ITI is the simple case: the second trial starts from an arm
+    # next to the first reward, so the ITI does not wait for the subject to walk a longer path.
+    for sim.seed in range(1, 200):
+        window.init_session_data()
+        vectors = window.session_general_info['action_vector_list']
+        reward_zone, next_start_arm = vectors[3][1], vectors[5][1]
+        if next_start_arm in ARMS_NEXT_TO_REWARD_ZONE[reward_zone]:
+            break
+    assert window.session_general_info['seed'] == sim.seed
+    print(f'[SIM] session seed {sim.seed}')
 
     window.thread_run_session(False)
     worker = window.worker_trsc

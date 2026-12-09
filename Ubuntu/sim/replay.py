@@ -1,0 +1,153 @@
+"""Replay one recorded session (a case from sim/make_case.py) and compare it with the recording.
+
+    MAZE_CONTROL_SIM=1 QT_QPA_PLATFORM=offscreen python -m sim.replay <case folder>
+
+The session is set up with the recorded settings and seed, the mock Pi stream replays the
+recorded per-frame tracker data on blank frames, and "Place rat in starting arm" is confirmed
+when the stream reaches the time the recorded session was started. Afterwards the session_event
+rows the run wrote are compared with the recorded ones. Runs in real time, or as fast as the
+machine allows with MAZE_CONTROL_SIM_CLOCK=frame. Refuses to run without MAZE_CONTROL_SIM=1.
+"""
+
+import csv
+import json
+import os
+import sqlite3
+import sys
+import time
+
+import sim
+
+if not sim.enabled():
+    sys.exit('Set MAZE_CONTROL_SIM=1; a replay must not run against the real rig.')
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from sim import pi, record
+from sim.devices import FakeInstrument
+
+sys.path.insert(0, sim.CODE_DIR)
+import MazeControl_ZMQ as mzc
+
+assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
+
+import main_ryan
+from PyQt5.QtWidgets import QApplication
+
+EVENT_COLUMNS = ['act_idx', 'act_type', 'frame', 'time_stamp', 'zone', 'x_cord', 'y_cord', 'time_dur',
+                 'start_arm', 'goal_loc', 'cue_ort']
+# what must be equal for the replay to count as the same session
+EXACT = ['act_idx', 'act_type', 'zone', 'start_arm', 'goal_loc', 'cue_ort']
+
+
+def pump(app, seconds):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.002)
+
+
+def compare(recorded, replayed):
+    """Print how the replay's events differ from the recorded ones; return True if they agree."""
+    same = True
+    if len(recorded) != len(replayed):
+        print(f'[SIM] recorded {len(recorded)} events, replay {len(replayed)}')
+        same = False
+    worst_ms = worst_frames = 0
+    different = []
+    for rec, rep in zip(recorded, replayed):
+        fields = [name for name in EXACT if str(rec[name]) != str(rep[name])]
+        if fields:
+            different.append((rec['act_idx'], fields, [rec[n] for n in fields], [rep[n] for n in fields]))
+        worst_ms = max(worst_ms, abs(int(rec['time_stamp']) - int(rep['time_stamp'])))
+        worst_frames = max(worst_frames, abs(int(rec['frame']) - int(rep['frame'])))
+    for line in different[:10]:
+        print('[SIM] differs at action vector', *line)
+    compared = min(len(recorded), len(replayed))
+    print(f'[SIM] {compared - len(different)} of {compared} events equal in {EXACT}; largest difference '
+          f'in time stamp {worst_ms} ms, in frame {worst_frames}')
+    return same and not different
+
+
+def main(case_dir):
+    case_dir = os.path.abspath(case_dir)  # sim.prepare() changes the working directory
+    with open(os.path.join(case_dir, 'case.json')) as f:
+        case = json.load(f)
+    with open(os.path.join(case_dir, 'sess_data.csv'), newline='') as f:
+        recorded = list(csv.DictReader(f))
+    source = pi.RecordedSource(os.path.join(case_dir, 'cord_data.csv'))
+    last_time_stamp = source.rows[-1][1]
+
+    sim.prepare()
+    pi.start(source)
+    app = QApplication(sys.argv)
+    window = main_ryan.MainWindow()
+    sim.attach(window)
+    window.warning_dialog = lambda message: True
+
+    # what selecting the subject in the Subjects tab fills in
+    number = case['session_number']
+    window.label_subject_id_data.setText('1')
+    window.label_subject_name_data.setText(case['subject_name'])
+    window.label_sex_data.setText(case['sex'])
+    window.label_behavior_data.setText(case['behavior'])
+    window.label_last_session_data.setText('None' if number == '1' else str(int(number) - 1))
+    window.label_cue_conf_data.setText(case['cue_conf'])
+    window.label_session_type_data.setText(case['session_type'])
+    window.label_delay_data.setText(str(case['delay']))
+    window.line_edit_reward_volume.setText(str(case['reward_volume']))
+    sim.seed = case['seed']
+    window.init_session_data()
+    assert window.session_general_info['seed'] == case['seed']
+
+    def confirm_at_recorded_time(message):
+        """Stands in for the "Place rat in starting arm" dialog: Ok at the recorded moment."""
+        while window.worker_trsv.session_video_offset_time < case['ok_time_stamp']:
+            app.processEvents()
+            time.sleep(0.002)
+        record.log('replay', 'session_start_confirmed', time_stamp=int(window.worker_trsv.session_video_offset_time))
+        return True
+
+    window.run_session_dialog = confirm_at_recorded_time
+    mock_pi = pi.start()
+    mock_pi.hold_at = case['ok_time_stamp']
+    window.thread_run_session(False)
+    # with the frame-locked clock the stream stood still at the start frame; let it go on once the
+    # control worker is running
+    while window.worker_trsc.time_start is None:
+        pump(app, 0.001)
+    mock_pi.hold_released.set()
+    session_id = window.session_general_info['session_id']
+    # the session ends by itself; if the recording stops first, stop it as the experimenter did
+    stopped_here = False
+    while window.state_session[0] == 1:
+        pump(app, 0.2)
+        if not stopped_here and source.extra > 30 * 20:
+            record.log('replay', 'recording_ended_session_stopped')
+            window.thread_close_session()
+            stopped_here = True
+    pump(app, 8)
+    window.close()
+
+    connection = sqlite3.connect(sim.db_path())
+    connection.row_factory = sqlite3.Row
+    rows = connection.execute(
+        '''SELECT action_vector_idx AS act_idx, action_vector_type AS act_type, frame, time_stamp, zone,
+                  x_coordinate AS x_cord, y_coordinate AS y_cord, time_duration AS time_dur,
+                  start_arm, goal_location AS goal_loc, cue_orientation AS cue_ort
+           FROM session_event WHERE session_id = ? AND action_vector_type != 'Presession'
+           ORDER BY rowid''', (session_id,)).fetchall()
+    connection.close()
+    replayed = [dict(row) for row in rows]
+    with open(os.path.join(case_dir, 'replay_events.csv'), 'w', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=EVENT_COLUMNS)
+        writer.writeheader()
+        writer.writerows(replayed)
+    print(f"[SIM] replayed session {case['session_id']} ({case['session_type']}, {case['cue_conf']}); "
+          f'recording ends at {last_time_stamp} ms')
+    ok = compare(recorded, replayed)
+    print('[SIM] replay matches the recording' if ok else '[SIM] replay DIFFERS from the recording')
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1])

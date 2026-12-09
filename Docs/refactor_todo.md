@@ -27,14 +27,104 @@ on the Mac.
    action vector on the ITI (type 1, trigger zone 0) waits on zones near the reward and the next
    start arm (`run_action_vector`, "Condition 1"). `sim/session_check.py` has the two-trial
    version of this subject.
+   **T37 [P2b] Fast check over every recorded session, without the video** (direction set
+   2026-12-09; this is the CI check, and it comes before T36). For each session of the manuscript
+   rats (`paper_cohort.yaml`: 47 rats, 556 sessions, 464 of them non-Exposure, 38 million frames,
+   362 recorded hours) the harness sets the session up from its recorded settings and seed, then
+   runs the real session control worker as fast as it will go against the recorded positions. No
+   recorded video: the mock Pi stream (T38) sends blank frames carrying each recorded row (step,
+   timestamp, x, y, zone) from the session's coordinate CSV or
+   `corner-maze-analysis/data/processed/coordinates.parquet`, and the real video worker decodes
+   them. The stream already plays faster than real time (`RecordedSource(speed=…)`), but the
+   control worker's dwell checks and sleeps run on wall time, so running fast needs the virtual
+   clock (T34), with the stream as its time source. Pass means the run's `session_event` rows (action vector, zone, timestamp within
+   a frame or two) and trial results equal the recorded ones; the device command log of a
+   passing run is that session's golden. Uses the seed stand-in and the recovered session-start
+   time described under T36. Open points: the barrier stagger and the dialogs run on other
+   threads, so the virtual clock has to keep command order stable across threads; sessions with
+   unlogged pauses or interruptions will not line up and are listed with the reason, not
+   dropped silently; where the per-session data lives for CI (this repository is public).
+   *Which sessions (agreed 2026-12-09).* Not all 556: one recorded session per condition, where
+   a condition is session type × cue/goal pairing, × virtual north only for types whose cue
+   stays in one position for the whole session. Classified from the trials: the cue moves per
+   trial in `Rotate Train`, `Rotate Reverse`, `Rotate Detour Moving`, `Fixed Cue Rotate` and
+   `Fixed Cue Rotate Twist` (the 16-trial rotation probes), so those need only the 4 pairings;
+   the other 13 non-Exposure types, including `Fixed Cue Switch` and `Rotate Detour`, need
+   pairing × north (16 each). Exposure has no virtual north. The manuscript rats cover 137 of
+   these 228 conditions (all 16 for `Fixed Cue 1`, `Fixed Cue 1 Twist` and `Dark Train`; 4 to 12
+   for the probe types). Two more come from CM rats outside the manuscript, allowed for these
+   two only: `Dark Detour` N/NW (CM030, session 1755) and `Rotate Detour Moving` N/NE (CM042,
+   session 1897). `Rotate Detour Moving` N/SW has no CM recording. For the types whose flow
+   depends on the outcome (switch, reverse, detour) pick sessions so both outcomes are present.
+   Leave out session 1520 (a `Fixed Cue 1` session with two cue positions, probably merged or
+   restarted). Conditions with no recording are tested with the virtual maze and rat (T31). The
+   seed check of the trial generator (no replay needed) still runs on every session.
+   **T39 [P2b] Fill unrecorded conditions by rotating recorded sessions** (proposed by the user
+   2026-12-09; after real replays pass). The maze has four-fold symmetry, so a recorded session
+   turned by 90°, 180° or 270° (zone numbers remapped, x and y turned about the centre, start
+   arms, goals and cue position turned with them) is a valid session for the same type and
+   cue/goal pairing at another virtual north. That fills the virtual-north gaps of the 13
+   fixed-cue types, since each has all four pairings recorded (`Dark Detour` N/NW with CM030). A
+   mirror image swaps the pairings (N/NE with N/NW, N/SE with N/SW) and would fill
+   `Rotate Detour Moving` N/SW. Needs the stand-in that overwrites the generated start-goal
+   pairs with given ones (the seed cannot produce the turned sequence). There is no recording
+   to compare with, so the check is symmetry: the turned run's events and device commands must
+   equal the original's with barriers, cues, pumps and zones permuted the same way. A failure
+   means the code treats one orientation differently, which is either a bug or a deliberate
+   asymmetry to write down. Label these sessions as synthetic.
+   **T36 [P2a/P2b] SIL: replay recorded sessions through the real video pipeline** (agreed
+   direction 2026-12-09; after T37, for the viewer and for testing the video worker on a few
+   sessions). Here the recorded frames drive the session, not the coordinate CSV, so the video
+   pipeline stays as it is until we choose to change it. Each frame the Pi sends carries step, timestamp, x, y and zone in pixels
+   `[0..10, 0, 0]`; the worker saves the frame rotated 90° counter-clockwise, so in the saved
+   video they are the bottom row, columns 0–10 (checked on one lossless 480 × 480 `ffv1` session
+   from 2023: all 187 frames equal the CSV rows). Parts:
+   - *Test-file builder* (runs where the raw videos are): shrinks the picture (smaller, lossy,
+     maybe grey) and keeps the eleven data pixels of every frame exactly, since resizing or lossy
+     coding would destroy them. Lossless video is about 190 kB per frame (36 MB for 187 frames;
+     whole sessions are 10–80 GB), so the picture has to shrink a lot.
+   - *Stand-in tracker Pi*: a local process that answers `Start`/`Stop` on the request port and
+     publishes each frame on the subscribe port at its recorded timestamp, rebuilt as the Pi sent
+     it (480 × 480 × 3, original orientation, data pixels restored, msgpack). The real
+     `WorkerSessionVideoThread` then decodes it unchanged; in SIL mode only its `ssh` launch and
+     `scp` calls are skipped. It replaces T30's stand-in worker for replays.
+   - *Session rebuild from the stored seed*: `init_session_data` builds the seed from the session
+     number and the clock (`add_seed`), so a replay needs a stand-in that, after the normal
+     checks run, supplies the recorded seed instead (one seam at `add_seed`), plus the recorded
+     subject settings, session type and cue configuration. Checked 2026-12-09 with the repo's
+     `generate_start_goal_pairs` against `corner-maze-analysis/data/processed`: the stored seed
+     reproduces the recorded start-arm order in 734 of 738 non-Exposure sessions (the four
+     exceptions: sessions 1342 and 1667 and two `Fixed No Cue`, one of them 1362; goals and cue
+     orientations not compared yet). Exposure has no start-goal pairs. Session types that draw
+     random numbers during the run (`Fixed Switch 1`, `Fixed Switch N`) are not in the cohort.
+   - *Session start in step with the video*: the "Place rat in starting arm" Ok was pressed at
+     an unlogged moment, and the control worker starts from it. It can be recovered on the
+     video's own clock as the first `session_event` row's `time_stamp` minus its `time_dur`
+     (one CM session checked: about 119 s into the video, rat already in the start arm). In a
+     replay the dialog is confirmed when the frame stream reaches that timestamp, not by wall
+     time. Each replay is then compared with the recording row by row (`session_event`
+     `time_stamp` and `frame` come from the frames, so they are directly comparable; allow a
+     frame or two). Known ways a replay can drift: pauses and experimenter interruptions were
+     never logged (choose sessions the interruption scans show as clean), and the control
+     worker's dwell times and sleeps run on wall time, so the stand-in Pi must publish at the
+     recorded frame intervals (and become the clock source once T34 adds a virtual clock).
+   - *Which sessions*: only CM rats approved for the manuscript
+     (`corner-maze-analysis/config/paper_cohort.yaml`); their videos are lossless 480 × 480
+     `ffv1`. Older recordings (2021, 240 × 240 `MJPG`, lossy data pixels) are not used.
+   - The test set stays out of this public repository's history unless it is small and cleared
+     for release.
 2. **T32 [P2a] SIL on the Mac.** Dedicated `~/venvs/maze-control` on Python 3.11 (the rig's
    version) from a tracked requirements file exported from `mazeControlpy11`; PyAudio needs
    PortAudio (`brew install portaudio`). The shared `ai-venv` lacks PyQt5, minimalmodbus,
    pyserial, PyAudio, msgpack and msgpack_numpy and stays as it is.
 3. **T33 [P2a] SIL: headless run under pytest** (`QT_QPA_PLATFORM=offscreen`; `sim/smoke.py`
    becomes the first test; pytest is not in the rig's environment).
-4. **T34 [P2a] SIL: virtual clock** for the 58 `time.time()` and 55 `time.sleep()` calls in
-   `main_ryan.py`, so a session runs in seconds.
+4. **T41 [P2b] Make the frame-locked replay cheaper per frame.** It runs at about 3.5 times
+   real time on one core (about 10 ms of real time per frame). Find where that goes (scheduler
+   ticks for the control worker's 10 ms polls and the GUI hand-off, the Pi's 0.1 ms poll for
+   frame hand-over, lossless video writing, display drawing) and decide what a fast run may
+   skip. Run replays with `OMP_NUM_THREADS=1`: without it the libraries keep 8 cores spinning
+   for no gain. Then run the chosen test set (T37) in parallel, one core per session.
 5. **T35 [P2b] Golden recordings** of `device_log.jsonl` per session type, then CI (T7).
 6. **T2 Modbus bus and timing.** One bus object per serial port: lock (one transaction at a
    time), minimum gap between transactions, retry policy that reports a final failure (today
@@ -131,7 +221,48 @@ on the Mac.
 
 ## Done
 
-- **T30 [P2a] SIL: session video worker and a hand-driven subject.** A stand-in for
+- **T34 [P2a] SIL: frame-locked clock.** `MAZE_CONTROL_SIM_CLOCK=frame` (`sim/clock.py`,
+  `FrameTime`): `time.sleep` parks the calling thread with its wake time, and a scheduler thread
+  moves session time to the earliest wake time once every thread it woke is parked again and
+  the GUI thread has handled what was queued for it. The mock Pi is now two threads: one answers
+  `Start`/`Stop`, the other sleeps on the program's clock until each frame is due, sends it and
+  holds session time until the session video worker has taken it. A replay also holds the
+  stream at the recorded start frame until the control worker is running. Threads that end
+  without sleeping again are dropped after 50 ms of real time without clock activity. Session
+  1598 on the rig copy, 2026-12-09: all 63 events equal the recording (timestamps within one
+  frame), in 177 s against 11 minutes in real time; two runs gave the same 326 device commands
+  in the same order at identical session times, and the same order as the real-time replay;
+  with `OMP_NUM_THREADS=1` it takes 195 s on one core instead of eight. The scaled clock stays
+  for watching a run at 2×.
+
+- **T40 [P2b] SIL: replay of one recorded session, checked against the recording.**
+  `sim/make_case.py` builds a case from a session's raw folder and the processed tables
+  (settings, seed, the recovered session-start time, the per-frame CSV and the recorded events);
+  `sim/replay.py` sets the session up from it, replays the frames through the mock Pi, confirms
+  "Place rat" when the stream reaches the recorded start time, and compares the run's
+  `session_event` rows with the recorded ones. `sim/clock.py` adds a scaled clock
+  (`MAZE_CONTROL_SIM_SPEED`). Session 1598 (CM016, `Fixed Cue Rotate`, N/SE, 16 trials, about
+  11 minutes) on the rig copy, 2026-12-09: in real time all 63 events equal the recording
+  (action vector, type, zone, start arm, goal, cue), 55 timestamps identical and the other 8
+  one frame off (±35 ms); at 2× the same; at 4× one event's zone differs; at 10× and 20× the
+  run diverges (see T34). The session start was confirmed one frame after the recovered time.
+  Case data stays outside the repository.
+
+- **T38 [P2a] SIL: mock Pi stream and seed stand-in.** `sim/pi.py` stands in for the tracker Pi
+  on 127.0.0.1 (ports 5101/5102): it answers `Start`/`Stop` and publishes blank 480 × 480 × 3
+  frames, packed like the Pi's, that carry step, timestamp, x, y and zone in pixels
+  `[0..10, 0, 0]`. The source is the hand-driven subject (default) or a recorded coordinate CSV
+  (`RecordedSource`, with a speed factor). The real `WorkerSessionVideoThread` and
+  `WorkerVideoThread` now run unchanged in SIL mode, with only their `ssh` and `scp` calls
+  skipped, so T30's stand-in worker classes are removed. `sim.seed` makes `add_seed` return a
+  given seed, so a session's trial order can be repeated. Checked on the rig copy 2026-12-09:
+  smoke check; `sim.stream_check` (5,348 of 5,348 frames equal the CSV, 178 s played in 18 s);
+  `sim.session_check` twice with seed 1 (two trials each, the 49 device commands identical in
+  both runs). Found on the way: without a fixed seed the check's trial order changed per run.
+
+- **T30 [P2a] SIL: session video worker and a hand-driven subject.** (The stand-in worker
+  described here was replaced by the mock Pi stream in T38; the zone window and the scratch
+  session folder remain.) A stand-in for
   `WorkerSessionVideoThread` (`sim/tracker.py`: same signals, writes the `zone` class attribute
   each frame and the coordinate CSV at the end; no 7 s camera wait and no video file) and a
   "Simulated subject" window of zone buttons laid out as in the video frame (`sim/panel.py`). In

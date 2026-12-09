@@ -31,6 +31,11 @@ import msgpack_numpy as m
 
 m.patch()
 
+if sim.enabled():
+    # SIL mode: the clock chosen in sim/clock.py (real by default, scaled or frame-locked on request)
+    import sim.clock
+    time = sim.clock.time_module()
+
 from functools import partial
 from PyQt5.QtSql import QSqlDatabase, QSqlTableModel
 from PyQt5.QtCore import (Qt, QAbstractTableModel, QPoint, QDate, QMutex, QObject,
@@ -1305,7 +1310,8 @@ class WorkerSessionVideoThread(QObject):
         cmd = f"ssh -f raspberrypi-d@{self.HOST} \"sh -c \'nohup python3 ~/Code/MotionTrack_ZeroMQ_picam2_mwb.py" \
               f" {self.fps} {self.varThreshold} {self.resolution[0]} {self.resolution[0]} {self.iso}" \
               f" {self.shutter_speed} > ~/Code/Logs/ryan_camera_output_{self.date_time}.txt 2>&1 & exit\'\""
-        subprocess.call(cmd, shell=True)
+        if not sim.enabled():  # SIL mode: sim/pi.py is already serving frames on this machine
+            subprocess.call(cmd, shell=True)
         # Let server get going before trying to connect to it
         time.sleep(7)
 
@@ -1375,7 +1381,8 @@ class WorkerSessionVideoThread(QObject):
         client_req.close()
         # download the Unix timestamp (in seconds) of the video start time
         cmd = f"scp raspberrypi-d@{self.HOST}:/home/raspberrypi-d/ntp_start_time.csv '{self.path_to_dir}'/"
-        subprocess.call(cmd, shell=True)
+        if not sim.enabled():
+            subprocess.call(cmd, shell=True)
         print('ntp_start_time.csv downloaded to ' + self.path_to_dir + '/')
         self.finished.emit()
 
@@ -1417,7 +1424,8 @@ class WorkerVideoThread(QObject):
         cmd = f"ssh -f raspberrypi-d@{self.HOST} \"sh -c \'nohup python3 ~/Code/MotionTrack_ZeroMQ_picam2_mwb.py" \
               f" {self.fps} {self.varThreshold} {self.resolution[0]} {self.resolution[0]} {self.iso}" \
               f" {self.shutter_speed} > ~/Code/Logs/ryan_camera_output_{self.date_time}.txt 2>&1 & exit\'\""
-        subprocess.call(cmd, shell=True)
+        if not sim.enabled():  # SIL mode: sim/pi.py is already serving frames on this machine
+            subprocess.call(cmd, shell=True)
         # Let server get going before trying to connect to it
         time.sleep(3)
 
@@ -1455,7 +1463,8 @@ class WorkerVideoThread(QObject):
         print('Socket Client Disconnected')
 
         cmd = f"scp raspberrypi-d@{self.HOST}:/home/raspberrypi-d/ntp_start_time.csv ~/Downloads/"
-        subprocess.call(cmd, shell=True)
+        if not sim.enabled():
+            subprocess.call(cmd, shell=True)
         print('ntp_start_time.csv downloaded to ~/Downloads/')
 
 
@@ -3153,6 +3162,9 @@ class MainWindow(QMainWindow):
             self.line_edit_reward_volume.setText('150')
 
     def add_seed(self, session_number, date):
+        if sim.enabled() and sim.seed is not None:
+            # SIL mode: reuse a given seed so a session's trial order can be repeated
+            return str(sim.seed)
         seed = str(session_number)
         seed += date.replace('/', '')
         t = time.localtime()
@@ -7796,14 +7808,10 @@ class MainWindow(QMainWindow):
 
         # trv: thread_run_video
         self.thread_trv = QThread()
-        worker_class = WorkerVideoThread
-        if sim.enabled():
-            from sim.tracker import make_video_worker_class
-            worker_class = make_video_worker_class(WorkerVideoThread)
-        self.worker_trv = worker_class(int(self.line_edit_fps.text()),
-                                       int(self.line_edit_shutter_speed.text()),
-                                       int(self.line_edit_iso.text()),
-                                       int(self.line_edit_varThreshold.text()))
+        self.worker_trv = WorkerVideoThread(int(self.line_edit_fps.text()),
+                                            int(self.line_edit_shutter_speed.text()),
+                                            int(self.line_edit_iso.text()),
+                                            int(self.line_edit_varThreshold.text()))
         self.worker_trv.moveToThread(self.thread_trv)
 
         self.thread_trv.started.connect(self.worker_trv.run)
@@ -8113,16 +8121,12 @@ class MainWindow(QMainWindow):
 
         # trv: thread_run_video
         self.thread_trsv = QThread()
-        worker_class = WorkerSessionVideoThread
-        if sim.enabled():
-            from sim.tracker import make_session_video_worker_class
-            worker_class = make_session_video_worker_class(WorkerSessionVideoThread)
-        self.worker_trsv = worker_class(self.session_general_info,
-                                        int(self.line_edit_fps.text()),
-                                        int(self.line_edit_shutter_speed.text()),
-                                        int(self.line_edit_iso.text()),
-                                        int(self.line_edit_varThreshold.text()),
-                                        path_to_dir, testing)
+        self.worker_trsv = WorkerSessionVideoThread(self.session_general_info,
+                                                    int(self.line_edit_fps.text()),
+                                                    int(self.line_edit_shutter_speed.text()),
+                                                    int(self.line_edit_iso.text()),
+                                                    int(self.line_edit_varThreshold.text()),
+                                                    path_to_dir, testing)
         self.worker_trsv.moveToThread(self.thread_trsv)
 
         self.worker_trsv.update_image.connect(self.display_video)
@@ -8628,6 +8632,7 @@ if __name__ == '__main__':
     app = QApplication(sys.argv)
     window = MainWindow()
     if sim.enabled():
+        sim.attach(window)
         from sim.panel import SubjectPanel
         subject_panel = SubjectPanel(window)
         subject_panel.show()
