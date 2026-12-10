@@ -23,9 +23,10 @@ class RoomWindow(QWidget):
         self.main_window = main_window
         self.setWindowTitle('Simulated room')
         self.setFixedSize(SIDE, SIDE)
+        self.setWindowFlag(Qt.WindowStaysOnTopHint)  # the control program's window fills the screen
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
-        self.timer.start(33)
+        self.timer.start(16)  # a paced run sends frames faster than real time
 
     # ---- what the session is doing, read from the control program without changing it
     def session(self):
@@ -82,13 +83,17 @@ class RoomWindow(QWidget):
             painter.setPen(QColor(80, 80, 86))
             painter.setBrush(fill)
             painter.drawRect(x, y, w, h)
-            if name == lit:  # the cue: a white triangle
-                cx, cy, r = x + w / 2, y + h / 2, 0.42 * min(w, h)
+            if name == lit:  # the cue: a white triangle, its top toward the wall behind the monitor
+                r = 0.42 * min(w, h)
+                painter.save()
+                painter.translate(x + w / 2, y + h / 2)
+                painter.rotate({'N': 0, 'E': 90, 'S': 180, 'W': 270}[name])
                 painter.setPen(Qt.NoPen)
                 painter.setBrush(Qt.white)
-                painter.drawPolygon(QPolygonF([QPointF(cx, cy - r), QPointF(cx - 1.2 * r, cy + r), QPointF(cx + 1.2 * r, cy + r)]))
+                painter.drawPolygon(QPolygonF([QPointF(0, -r), QPointF(-1.2 * r, r), QPointF(1.2 * r, r)]))
                 painter.setBrush(QColor(34, 36, 42))
-                painter.drawPolygon(QPolygonF([QPointF(cx, cy - 0.25 * r), QPointF(cx - 0.5 * r, cy + 0.7 * r), QPointF(cx + 0.5 * r, cy + 0.7 * r)]))
+                painter.drawPolygon(QPolygonF([QPointF(0, -0.25 * r), QPointF(-0.5 * r, 0.7 * r), QPointF(0.5 * r, 0.7 * r)]))
+                painter.restore()
         painter.setPen(Qt.white)
         painter.setFont(QFont('Arial', 10, QFont.Bold))
         painter.drawText(QRectF(370, 10, 120, 20), Qt.AlignCenter, 'NORTH')

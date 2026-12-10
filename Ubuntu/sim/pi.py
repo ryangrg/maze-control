@@ -13,6 +13,7 @@ program's clock (sim/clock.py), so they keep pace with it whichever clock is in 
 """
 
 import csv
+import os
 import threading
 import time as real_time
 
@@ -53,6 +54,8 @@ class SubjectSource:
 
     def next(self):
         """Return (session seconds since start at which the frame is due, step, time_stamp, x, y, zone)."""
+        from sim.rat import rat
+        rat.step(1.0 / self.fps)  # the walking rat, when one is running, moves once per frame
         self.step += 1
         due = self.step / self.fps
         # 240-scale coordinates, as the Pi reports them
@@ -109,6 +112,8 @@ class MockPi:
         # The rat as drawn: the virtual subject, or in a replay a stand-in put where the recording says
         self.displayed = subject
         self._last_xy = None
+        self._pace = float(os.environ.get('MAZE_CONTROL_SIM_PACE', '0') or 0)
+        self._pace_start = None
         threading.Thread(target=self._serve_requests, daemon=True, name='sim-pi-req').start()
         threading.Thread(target=self._send_frames, daemon=True, name='sim-pi-frames').start()
         self.ready.wait(5)
@@ -181,6 +186,14 @@ class MockPi:
         while self.streaming.is_set() and not self.consumed(time_stamp) and real_time.time() < deadline:
             time.touch()
             real_time.sleep(0.0001)
+        # MAZE_CONTROL_SIM_PACE=<n>: a watched run, held to n times real time
+        if self._pace:
+            if self.frames == 1:
+                self._pace_start = (real_time.time(), time_stamp)
+            due = self._pace_start[0] + (time_stamp - self._pace_start[1]) / 1000.0 / self._pace
+            while self.streaming.is_set() and real_time.time() < due:
+                time.touch()
+                real_time.sleep(0.0005)
         if self.hold_at is not None and self.hold_at <= time_stamp <= self.hold_max:
             while self.streaming.is_set() and not self.hold_released.is_set():
                 time.touch()

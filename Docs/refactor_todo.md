@@ -37,7 +37,7 @@ serial timing).
    action vector on the ITI (type 1, trigger zone 0) waits on zones near the reward and the next
    start arm (`run_action_vector`, "Condition 1"). `sim/session_check.py` has the two-trial
    version of this subject.
-   *Stage 1 built 2026-12-09 (not committed): the simulated maze and its two views.*
+   *Stage 1 built 2026-12-09: the simulated maze and its two views.*
    `sim/maze.py` holds the track, doors and wells in metres (from the MuJoCo twin; assets and
    their hashes in `sim/assets/`), the virtual tracker camera (the pose project's lens model,
    234 px per metre, chosen by Ryan over a weaker bend) and the Pi's zone rule. The stand-in
@@ -49,8 +49,19 @@ serial timing).
    now placed in metres and its x, y and zone come from the camera and the zone rule;
    `sim/panel.py` is laid out north-up. `python -m sim.maze_check` checks the assets, the zone
    rule against the registry, every region centre's zone and the door reachability.
-   *Left for the next stages:* (2) the walking rat, perfect and erring runs, scoring checks;
-   (3) the headless set over session types, cue and goal pairings and the four virtual north
+   *Stage 2 built 2026-12-09: the walking rat.* `sim/rat.py` is an oracle that reads the
+   session's current action vector and walks the track at 0.6 m/s by the shortest way the doors
+   allow (pretrial: the start arm; trial start: the junction for 0.4 s, then back into the arm;
+   trial: the goal well, after one or two wrong wells on trials chosen for mistakes; Exposure:
+   the nearest well not just rewarded; ITI: toward the next start arm, waiting at the nearest
+   reachable stretch when doors shut the way). It steps once per tracker frame and keeps a
+   ledger of each trial. `python -m sim.rat_session "<session type>" <cue> --seed n --errors p`
+   runs a whole session and checks the `trial` table's errors, both turns and wells visited
+   against the ledger (turns worked out from the path's geometry, not from zones), one reward
+   per trial at the goal pump, and that no raised door was walked through. Watched runs:
+   `MAZE_CONTROL_SIM_RAT=<error share>` lets the rat run sessions started by hand, and
+   `MAZE_CONTROL_SIM_CLOCK=frame MAZE_CONTROL_SIM_PACE=<n>` holds a run to n times real time.
+   *Left for the next stages:* (3) the headless set over session types, cue and goal pairings and the four virtual north
    positions; (4) experimenter actions and button tests (T44); a watched mode at a paced speed.
    The rig's camera now sits lower in the frame than in any recorded position (seen 2026-12-09
    with `Ubuntu/zone_overlay_viewer.py`, a live view of all zones); Ryan will realign it.
@@ -167,6 +178,14 @@ serial timing).
    it. Recordings validate the harness and supply realistic cases; the pass/fail check for a
    refactor is replay against stored replay output (T35), which is deterministic. Choose for
    each condition a session whose replay follows the recording to the end.
+   **T48 Trial file: the wells-visited column repeats the last trial (found 2026-12-09 with the
+   walking rat).** `run` appends `self.goal_zones_visited`, one list object, to every row of
+   `trial_list` and `run_action_vector` clears it at each vector, so in `*_trial_data_*.csv`
+   every row shows the last trial's wells. The `trial` table gets the right value, because each
+   row is written when its trial ends. On the rig the same list crosses to the GUI thread by
+   signal, so a row could in principle be written after the next vector cleared it; not seen in
+   simulation. The file's header also names 8 of its 12 columns. Fix by appending a copy
+   (`list(...)`); leave until the refactor reaches the session thread, since it changes a file.
    **T43 [P2b] Compare everything a replay writes.** Today only `session_event` is compared.
    Add the trial rows (errors, turns, latency, cue-on), the session summary, the subject
    update and the trial CSV against the recorded ones, and the device log against a stored
@@ -254,6 +273,16 @@ serial timing).
   come from several threads, so route them to the box through a Qt signal rather than writing to
   the widget directly; keep them going to the terminal and the log as well. Cap the number of
   lines kept. (rig)
+- **T49 Saved session logs.** Today what the program prints survives only in the terminal and in
+  the launcher's `~/maze-control-launch.log`, which each launch overwrites, so there is no record
+  of what happened in a past session. Write a log file per session into that session's data
+  folder (next to the trial CSV and video), named with the subject, session number and start
+  time. Each line carries a wall-clock timestamp and the thread it came from. Content: every
+  print, Modbus errors and retries, device commands, zone entries, dialog answers, warnings (e.g.
+  noise DAC missing) and the git commit the program ran from. Use Python's `logging` module with
+  one file handler per session and a second, rotating file for program start-up and the time
+  between sessions. Feeds the T22 panel from the same source, and pairs with T2 (bus errors) and
+  the SIL device log. (rig)
 - **T23 Show the video area when there's no feed.** `label_video_display` is an empty `QLabel`
   until frames arrive, so the area is invisible. Give it a fixed frame and border, and show
   "No connection" (or "Video not connected") until the first frame, and again when the stream

@@ -8,6 +8,10 @@ Set the environment variable MAZE_CONTROL_SIM=1 before starting main_ryan.py. In
   touch no serial port, network host or sound card.
 - The tracker Pi is replaced by sim/pi.py, a mock stream on this machine of blank frames that
   carry the coordinate data; the real video workers read it unchanged.
+- With MAZE_CONTROL_SIM_RAT set, a walking rat (sim/rat.py) runs each session; otherwise the
+  subject is moved by hand from a panel of zone buttons. A "Simulated room" window (sim/room.py)
+  shows the maze from above. For a watched run faster than real time, use the frame-locked
+  clock held to a pace: MAZE_CONTROL_SIM_CLOCK=frame MAZE_CONTROL_SIM_PACE=<n times real time>.
 - The program works in a scratch folder (Ubuntu/sim_run, or MAZE_CONTROL_SIM_DIR): an empty
   database built from schema.sql, copies of the *.example.json runtime files and the session
   data folder. The real MazeControl.db and local_config.json are never opened.
@@ -130,3 +134,9 @@ def attach(window):
             return True
 
     pi.start().consumed = consumed
+
+    # MAZE_CONTROL_SIM_RAT=<share of trials with a mistake, e.g. 0 or 0.25>: the walking rat runs
+    # every session started in this program (sim/rat.py). Without it the subject is moved by hand.
+    if os.environ.get('MAZE_CONTROL_SIM_RAT', '') != '':
+        from sim.rat import rat
+        rat.start(window, error_rate=float(os.environ['MAZE_CONTROL_SIM_RAT']), place_at_start=True)

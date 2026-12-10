@@ -49,6 +49,35 @@ def main():
     assert maze.reachable(12, [0] * 16) == set(range(1, 22))
     assert maze.reachable(12, [1] * 16) == {12}
 
+    # the walking rat, sent from every stretch of track to every other with all doors down,
+    # arrives and never leaves the centre lines of the track (it turns at the middle of an intersection)
+    import itertools
+    import math
+    from sim.rat import _leg, _off_centre_line, route
+    for start, target in itertools.permutations(sorted(maze.REGION_CENTRE), 2):
+        here, region = maze.REGION_CENTRE[start], start
+        for _ in range(4000):
+            path = route(region, target, [0] * 16)
+            points = []
+            for step in (path[1:] if len(path) > 1 else path):
+                points += _leg(points[-1] if points else here, maze.REGION_CENTRE[step])
+            left = 0.02
+            for point in points:
+                distance = math.dist(here, point)
+                if distance > left:
+                    here = (here[0] + (point[0] - here[0]) * left / distance,
+                            here[1] + (point[1] - here[1]) * left / distance)
+                    break
+                here, left = point, left - distance
+            region = maze.region_at(*here)
+            on_spur = abs(here[0]) > maze.RING and abs(here[1]) > maze.RING
+            off = abs(abs(here[0]) - abs(here[1])) / 2 ** 0.5 if on_spur else _off_centre_line(here)
+            assert region and off < 1e-6, f'walking {start} to {target} the rat left the centre line at {here}'
+            if math.dist(here, maze.REGION_CENTRE[target]) < 1e-9:
+                break
+        else:
+            raise AssertionError(f'the rat never arrived walking {start} to {target}')
+
     subject.place(0.5, 0.0, heading=180)
     frame = draw.camera_frame(subject, trial_north)
     plan = draw.plan_picture(subject, trial_north)
