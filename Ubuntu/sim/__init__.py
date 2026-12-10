@@ -31,8 +31,13 @@ RUNTIME_FILES = ['actuator_parameters', 'syringe_pump_parameters_list_30ml', 'st
 # the clock (main_ryan.py, add_seed), so a session's trial order can be repeated
 seed = None
 
-# Stand-in for local_config.json; nothing connects to these addresses in SIL mode
-CONFIG = {'video_pi_host': '127.0.0.1', 'display_a_host': '127.0.0.1', 'display_b_host': '127.0.0.1'}
+# The mock Pi's address. MAZE_CONTROL_SIM_INSTANCE=<n> gives each of several simulated programs
+# running side by side its own loopback address (127.0.0.1 + n; Linux answers on all of 127/8),
+# so their tracker streams, which use fixed ports, do not collide.
+HOST = f"127.0.0.{1 + int(os.environ.get('MAZE_CONTROL_SIM_INSTANCE', '0') or 0)}"
+
+# Stand-in for local_config.json; only the mock Pi is ever connected to in SIL mode
+CONFIG = {'video_pi_host': HOST, 'display_a_host': HOST, 'display_b_host': HOST}
 
 
 def enabled():
@@ -75,7 +80,8 @@ def prepare():
         connection.commit()
         connection.close()
     os.chdir(run_dir())
-    from sim import pi
+    from sim import pi, printed
+    printed.install()
     pi.start()
     print(f'[SIM] simulated rig; working folder {run_dir()}')
 
@@ -87,20 +93,32 @@ def headless():
     return os.environ.get('MAZE_CONTROL_SIM_HEADLESS', '') == '1'
 
 
-class _NoVideoWriter:
+video_frames_written = 0  # frames the program has handed to a video file, in this process
+
+
+class _CountingVideoWriter:
+    """Stands in for cv2.VideoWriter: counts the frames written, and in a headless run writes no
+    file. Writing a frame is the last thing a video worker does with it, so the count tells the
+    mock Pi when the worker has finished with a frame (see MockPi._wait_until_consumed)."""
+    real = None  # the real cv2.VideoWriter; None in a headless run
+
     def __init__(self, *args):
-        pass
+        self._writer = self.real(*args) if self.real else None
 
     def write(self, frame):
-        pass
+        global video_frames_written
+        if self._writer:
+            self._writer.write(frame)
+        video_frames_written += 1
 
     def release(self):
-        pass
+        if self._writer:
+            self._writer.release()
 
 
-class _Cv2WithoutVideoFiles:
-    """cv2 as the program sees it in a headless run: everything unchanged but VideoWriter."""
-    VideoWriter = _NoVideoWriter
+class _Cv2WithCountedVideoFiles:
+    """cv2 as the program sees it: everything unchanged but VideoWriter."""
+    VideoWriter = _CountingVideoWriter
 
     def __init__(self, cv2):
         self._cv2 = cv2
@@ -109,11 +127,14 @@ class _Cv2WithoutVideoFiles:
         return getattr(self._cv2, name)
 
 
-def _skip_video_output(window):
+def _count_video_output(window):
     import sys
     program = sys.modules[type(window).__module__]
-    program.cv2 = _Cv2WithoutVideoFiles(program.cv2)
-    window.display_video = lambda *args: None  # the slot the video workers' frames are drawn by
+    if not isinstance(program.cv2, _Cv2WithCountedVideoFiles):
+        _CountingVideoWriter.real = None if headless() else program.cv2.VideoWriter
+        program.cv2 = _Cv2WithCountedVideoFiles(program.cv2)
+    if headless():
+        window.display_video = lambda *args: None  # the slot the video workers' frames are drawn by
 
 
 def attach(window):
@@ -121,8 +142,7 @@ def attach(window):
     lets the mock Pi see whether the session video worker has taken a frame."""
     from sim import clock, pi
     clock.attach_gui()
-    if headless():
-        _skip_video_output(window)
+    _count_video_output(window)
 
     def consumed(time_stamp):
         if window.state_session_video[0] != 1:
@@ -133,7 +153,24 @@ def attach(window):
         except (AttributeError, RuntimeError):
             return True
 
-    pi.start().consumed = consumed
+    # The session video worker asks the Pi to stop one frame after it is told to. Until that
+    # request arrives no session time may pass, or the number of frames sent in between would
+    # depend on the machine's speed.
+    def took(time_stamp):
+        try:
+            return window.worker_trsv.session_video_offset_time == time_stamp
+        except (AttributeError, RuntimeError):
+            return False
+
+    def stopping():
+        try:
+            return not window.worker_trsv.thread_running
+        except (AttributeError, RuntimeError):
+            return False
+
+    mock_pi = pi.start()
+    mock_pi.consumed, mock_pi.took, mock_pi.stopping = consumed, took, stopping
+    mock_pi.written = lambda: video_frames_written
 
     # MAZE_CONTROL_SIM_RAT=<share of trials with a mistake, e.g. 0 or 0.25>: the walking rat runs
     # every session started in this program (sim/rat.py). Without it the subject is moved by hand.

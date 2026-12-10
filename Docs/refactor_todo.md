@@ -61,6 +61,38 @@ serial timing).
    per trial at the goal pump, and that no raised door was walked through. Watched runs:
    `MAZE_CONTROL_SIM_RAT=<error share>` lets the rat run sessions started by hand, and
    `MAZE_CONTROL_SIM_CLOCK=frame MAZE_CONTROL_SIM_PACE=<n>` holds a run to n times real time.
+   *Stage 3 started 2026-12-10.* `MAZE_CONTROL_SIM_INSTANCE=<n>` gives each simulated program
+   its own loopback address, so runs go side by side (Linux). `python -m sim.rat_batch <folder>`
+   runs the walking rat over 19 session types x 4 cue and goal pairings x 5 rats (perfect, two
+   that err on a quarter of trials, one that errs on most, one slow enough to meet the time
+   limit): 368 sessions, five at a time, each with its scratch folder, summary and log kept.
+   A session that the program ends at its time limit is reported as such, not as a fault. The
+   first full run is on the rig copy in `~/maze-control-sil/rat_runs/stage3`. Still to add:
+   rotation equivalence across pairings, and checks on when a switch or criterion fires.
+   *Capture of current output, first part done 2026-12-10 (T35, T43).* `sim/printed.py` records
+   every printed line whole, per thread, with its session time (`printed_log.jsonl`).
+   `python -m sim.capture make <scratch folder> <capture folder>` turns a finished run into
+   plain text (device log, printed lines, every database row, every saved file, a manifest of
+   hashes) and `python -m sim.capture compare <reference> <new>` reports each differing file
+   with its first differing lines, for one capture or a folder of them. `sim.rat_batch` now
+   writes a capture per run. Three sources of run-to-run difference were removed from the
+   harness, none in the program: the close button and the program's exit are now done at fixed
+   session times (`SessionEnder` in `sim/replay.py`, used by the replay and the rat runner);
+   the mock Pi holds session time from the video worker being told to stop until its Stop
+   request arrives; and it waits until the worker has finished with a frame (written it to
+   the video file), not only taken it. Checked: one rat condition run three times, two replay
+   cases twice each and a 20-session batch twice all give equal captures; a seed change and a
+   1 ms change to the program's 250 ms waits are both reported in every file. The stage 3
+   batch was restarted on this harness so its 368 sessions are the first reference set.
+   Not done: reference captures for the replay cases, a stored copy of the reference
+   manifests, and comparing on the Mac (captures so far are made and compared on the rig).
+   Replay case 1325 reports one event more than its recording (85 against 84); that predates
+   these changes and is not looked into yet.
+   *Order agreed with Ryan 2026-12-10 for the reference runs (T35, T43):* first capture all
+   current output as it is (printed lines, device log, every saved file and database row) and
+   compare runs on that; then add proper logging through the code, with one logging singleton
+   class, checked against the captured output. T48 waits until the validation checks are up.
+   Ryan will realign the camera and take measurements on a later lab visit.
    *Left for the next stages:* (3) the headless set over session types, cue and goal pairings and the four virtual north
    positions; (4) experimenter actions and button tests (T44); a watched mode at a paced speed.
    The rig's camera now sits lower in the frame than in any recorded position (seen 2026-12-09
@@ -244,6 +276,25 @@ serial timing).
    with warnings for `arduino:avr:nano`; GitHub Actions on every push.
 
 ## Pool
+
+- **T50 [P1] Coding standard, enforced by CI (added 2026-12-10, draft; Ryan to confirm the rules).**
+  Write the standard as `Docs/coding_standard.md` and hold its settings in one `pyproject.toml`,
+  so the editor, a pre-commit hook and CI (T7) all run the same checks. Draft rules:
+  formatting by `ruff format` (no hand formatting, one line length); lint by `ruff check`
+  (unused imports and names, shadowed builtins, bare `except`, mutable default arguments,
+  import order, PEP 8 names); type hints on every function's parameters and return value,
+  checked by mypy or pyright; a docstring on every module, class and public function that
+  says what it does and its units and coordinate frame where they apply, with comments for the
+  reason behind code and none that restate it; no `print` in program code once the logging
+  class exists (T49); no bare numbers for times, addresses, zones or door indices (named
+  constants or the config); no commented-out code; a limit on function length or complexity;
+  tests for new code, all run in CI with the SIL checks and the reference comparison; a
+  secrets and address scan (the repository is public); commit message format.
+  Apply it strictly to new and refactored code (`Ubuntu/sim/` first). `main_ryan.py` cannot
+  pass yet and `main_2c2s.py` must not be edited, so both start on an exclusion list, and each
+  part of `main_ryan.py` comes off that list as the refactor reaches it. Reformatting
+  `main_ryan.py` goes in a commit of its own with no other change, checked by the reference
+  comparison. Arduino firmware: compile with warnings as errors (T7) and a `clang-format` file.
 
 - **T8 [P1] Schema startup check**: refuse to start if the database's `user_version` or columns
   don't match `schema.sql`; stamp the rig's copy (version 0, same layout) as version 1.

@@ -34,7 +34,7 @@ if not WATCH:
 
 from sim import maze, record
 from sim.rat import Rat, rat
-from sim.replay import run_until
+from sim.replay import SessionEnder, run_until
 from sim.tracker import subject
 
 if WATCH and PLATFORM_GIVEN is None:
@@ -55,6 +55,7 @@ def main():
     parser.add_argument('--errors', type=float, default=0.0, help='share of trials with a wrong-well visit')
     parser.add_argument('--behavior', default='Landmark Guided Task')
     parser.add_argument('--last-session', default='None')
+    parser.add_argument('--speed', type=float, default=0.6, help="the rat's walking speed, metres per second")
     parser.add_argument('--timeout', type=float, default=1800, help='seconds of real time')
     parser.add_argument('--out', help='write a JSON summary here')
     parser.add_argument('--watch', action='store_true',
@@ -90,31 +91,37 @@ def main():
         vector with a trigger zone wants it (the centre if there is none), then Ok."""
         first = next((int(v[1]) for v in vectors if int(v[1]) != 0), 11)
         subject.move_to(first if first in maze.REGION_CENTRE and first not in (1, 5, 17, 21) else 11)
-        rat.start(window, error_rate=args.errors, seed=args.seed)
+        rat.start(window, error_rate=args.errors, seed=args.seed, speed=args.speed)
         return True
 
     window.run_session_dialog = place_rat_and_confirm
     window.thread_run_session(False)
     worker = window.worker_trsc
+    closer = SessionEnder(window)  # clicks the close button once the control worker has finished
+    worker.finished.connect(closer.worker_finished)
     session_id = window.session_general_info['session_id']
     run_until(lambda: not worker.thread_open_session, timeout=args.timeout)
     finished = not worker.thread_open_session
     reached, count = worker.action_idx, len(worker.action_vector_list)
+    elapsed, time_limit = main_ryan.time.time() - worker.time_start, worker.time_limit
+    # the program ends a session at the first ITI after its time limit; that is not a fault
+    ended_by = ('time budget' if not finished else 'last action vector' if reached == count
+                else 'time limit' if elapsed > time_limit else 'unknown')
     path_to_dir = worker.path_to_dir
-    if finished:  # the worker writes its files, waits 5 s and lowers the doors
-        run_until(lambda: window.state_session[0] != 1 or any(
-            'trial_data' in name for name in os.listdir(path_to_dir)), timeout=60)
-        run_until(lambda: False, timeout=0.5)
-    window.thread_close_session()
-    run_until(lambda: window.label_state_video.text() == 'Video: Idle', timeout=30)
-    run_until(lambda: False, timeout=1)
-    window.close()
+    if finished:  # the worker writes its files, waits 5 s and lowers the doors; then the closer ends the run
+        run_until(lambda: closer.done, timeout=120)
+    if not closer.done:  # out of time budget, or the worker never signalled its end
+        worker.finished.disconnect(closer.worker_finished)
+        window.thread_close_session()
+        run_until(lambda: window.label_state_video.text() == 'Video: Idle', timeout=30)
+        run_until(lambda: False, timeout=1)
+        window.close()
 
     problems = []
     if not finished:
         problems.append(f'the session stopped at action vector {reached} of {count} (time budget)')
-    elif reached != count:
-        problems.append(f'the session ended at action vector {reached} of {count}')
+    elif ended_by == 'unknown':
+        problems.append(f'the session ended at action vector {reached} of {count} before its time limit')
     if rat.crossings:
         problems.append(f'the rat walked through {len(rat.crossings)} raised doors: {rat.crossings[:3]}')
 
@@ -134,7 +141,7 @@ def main():
         problems.append('no trial file was written')
     exposure = args.session_type == 'Exposure'
     if not exposure:
-        if len(rows) != len(rat.ledger):
+        if len(rows) != len([entry for entry in rat.ledger if entry['action_idx'] < reached]):
             problems.append(f'{len(rows)} trials in the trial file, {len(rat.ledger)} run by the rat')
         for row, entry in zip(rows, rat.ledger):
             errors, turns, visited = int(row[0]), [row[1], row[2]], [int(z) for z in ast.literal_eval(row[3])]
@@ -154,13 +161,14 @@ def main():
             problems.append(f'rewards at pumps {got}, expected {want}')
 
     summary = {'session_type': args.session_type, 'cue_conf': args.cue_conf, 'seed': args.seed,
-               'error_rate': args.errors, 'action_vectors': count, 'reached': reached,
+               'error_rate': args.errors, 'speed': args.speed, 'action_vectors': count, 'reached': reached,
+               'ended_by': ended_by, 'time_limit': time_limit,
                'trials': len(rows), 'rewards': len(rewards),
                'trials_with_errors': sum(1 for entry in rat.ledger if entry['wrong']),
                'session_seconds': round(record.now(), 1), 'problems': problems}
-    if args.out:
+    if args.out:  # with the rat's own record of each trial, for later analysis
         with open(args.out, 'w') as f:
-            json.dump(summary, f, indent=1)
+            json.dump({**summary, 'ledger': rat.ledger, 'door_crossings': rat.crossings}, f)
     print('[SIM] ' + json.dumps(summary))
     print('[SIM] rat session passed' if not problems else '[SIM] rat session FAILED')
     sys.exit(0 if not problems else 1)

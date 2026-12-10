@@ -22,7 +22,7 @@ if not sim.enabled():
     sys.exit('Set MAZE_CONTROL_SIM=1; a replay must not run against the real rig.')
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from sim import pi, record
+from sim import clock, pi, record
 from sim.devices import FakeInstrument
 
 sys.path.insert(0, sim.CODE_DIR)
@@ -31,7 +31,7 @@ import MazeControl_ZMQ as mzc
 assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 
 import main_ryan
-from PyQt5.QtCore import QEventLoop, QTimer
+from PyQt5.QtCore import QEventLoop, QObject, QTimer, pyqtSlot
 from PyQt5.QtWidgets import QApplication
 
 EVENT_COLUMNS = ['act_idx', 'act_type', 'frame', 'time_stamp', 'zone', 'x_cord', 'y_cord', 'time_dur',
@@ -55,6 +55,55 @@ def run_until(condition, timeout=None):
     timer.start()
     loop.exec_()
     timer.stop()
+
+
+class SessionEnder(QObject):
+    """Clicks the close button and closes the program at fixed session times, so that two runs
+    of one condition write the same. Doing this from run_until(), which looks every millisecond
+    of real time, let the click fall a few frames earlier or later from run to run.
+
+    frame() is connected to the session video worker's `update_coordinates` and worker_finished()
+    to the control worker's `finished`; both run on the GUI thread, which the frame-locked clock
+    waits for before it moves on. The button is clicked at the first frame for which
+    click_when(time stamp) is true, or, without click_when, when the control worker has finished
+    (after its last action vector has lowered the doors). The program is closed once the button
+    has been clicked and the control worker has finished.
+    """
+
+    def __init__(self, window, click_when=None, on_click=None):
+        super().__init__()
+        self.window = window
+        self.click_when = click_when
+        self.on_click = on_click
+        self.clicked = self.worker_done = self.done = False
+
+    @pyqtSlot(str, int, int, int, int, int)
+    def frame(self, status, step, time_stamp, x, y, zone):
+        if not self.clicked and self.click_when is not None and self.click_when(time_stamp):
+            self._click()
+
+    @pyqtSlot()
+    def worker_finished(self):
+        self.worker_done = True
+        if self.click_when is None and not self.clicked:
+            self._click()
+        else:
+            self._close()
+
+    def _click(self):
+        self.clicked = True
+        if self.window.state_session[0] == 1:
+            if self.on_click:
+                self.on_click()
+            self.window.thread_close_session()  # the experimenter's close button
+        self._close()
+
+    def _close(self):
+        if self.clicked and self.worker_done and not self.done:
+            self.done = True
+            clock.time_module().sleep(3.0137)  # session time; an odd length, so the GUI thread wakes alone
+            QApplication.processEvents()  # the video worker's last signals
+            self.window.close()
 
 
 def compare(recorded, replayed):
@@ -130,17 +179,18 @@ def main(case_dir):
     # The experimenter ends every session with the close button, which waits one second and then
     # stops the control and video workers, so the recording's last frame is one second after the
     # click. Click it at that moment.
-    run_until(lambda: window.state_session[0] != 1 or source.extra > 0 or
-              last_time_stamp - 1000 <= window.worker_trsv.session_video_offset_time <= last_time_stamp)
-    if window.state_session[0] == 1:
-        record.log('replay', 'close_session_clicked',
-                   time_stamp=int(window.worker_trsv.session_video_offset_time))
-        window.thread_close_session()
-    # let the control worker write its files and the video worker stop
-    run_until(lambda: window.state_session_control[0] == 0 and window.label_state_video.text() == 'Video: Idle',
-              timeout=30)
-    run_until(lambda: False, timeout=1)
-    window.close()
+    ender = SessionEnder(
+        window, click_when=lambda time_stamp: source.extra > 0 or time_stamp >= last_time_stamp - 1000,
+        on_click=lambda: record.log('replay', 'close_session_clicked',
+                                    time_stamp=int(window.worker_trsv.session_video_offset_time)))
+    window.worker_trsv.update_coordinates.connect(ender.frame)
+    window.worker_trsc.finished.connect(ender.worker_finished)
+    # the control worker then writes its files, waits 5 s and lowers the doors; then the program closes
+    run_until(lambda: ender.done or (window.state_session[0] != 1 and not ender.clicked))
+    if not ender.done:  # the session was not running: close as before
+        run_until(lambda: window.label_state_video.text() == 'Video: Idle', timeout=30)
+        run_until(lambda: False, timeout=1)
+        window.close()
 
     connection = sqlite3.connect(sim.db_path())
     connection.row_factory = sqlite3.Row

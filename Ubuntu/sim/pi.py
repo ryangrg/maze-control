@@ -26,7 +26,7 @@ import sim
 from sim import clock, record
 from sim.tracker import subject
 
-HOST = '127.0.0.1'
+HOST = sim.HOST
 PORT_REQ = 5101
 PORT_SUB = 5102
 BLANK_LEVEL = 40  # grey level of the blank picture
@@ -103,6 +103,10 @@ class MockPi:
         self.ready = threading.Barrier(3)
         self.frames = 0
         self.consumed = None  # set by the harness: consumed(time_stamp) -> has the worker taken it?
+        self.took = None  # set by the harness: took(time_stamp) -> did the session video worker take it?
+        self.stopping = None  # set by the harness: has that worker been told to stop?
+        self.written = None  # set by the harness: frames the program has written to video files
+        self._session_stream = False  # this stream's frames are taken by the session video worker
         # Frame-locked clock only: after the first frame at or past `hold_at` (a time stamp) the
         # stream, and with it session time, stands still until `hold_released` is set. A replay
         # uses it to start the session at exactly the recorded moment.
@@ -127,6 +131,7 @@ class MockPi:
             message = server_rep.recv_string()
             if message == 'Start':
                 self.frames = 0
+                self._session_stream = False
                 clock.hold()  # no session time passes while the stream gets going (released below)
                 self.streaming.set()
                 server_rep.send_string('0')  # the Pi answers with its process ID
@@ -153,10 +158,11 @@ class MockPi:
                 clock.sleep_until(t_start + due)
                 if not self.streaming.is_set():
                     break
+                written = self.written() if self.written else 0
                 server_pub.send(msgpack.packb(make_frame(step, time_stamp, x, y, zone, self._picture(x, y, zone)),
                                               default=msgpack_numpy.encode))
                 self.frames += 1
-                self._wait_until_consumed(time, time_stamp)
+                self._wait_until_consumed(time, time_stamp, written)
 
     def _picture(self, x, y, zone):
         """The camera picture for a frame, or None (blank) in a headless run."""
@@ -178,14 +184,27 @@ class MockPi:
                 self._last_xy = (x, y)
         return draw.camera_frame(self.displayed, maze.rig.doors_up)
 
-    def _wait_until_consumed(self, time, time_stamp):
-        """Frame-locked clock only: hold session time until the video worker has taken the frame."""
+    def _wait_until_consumed(self, time, time_stamp, written):
+        """Frame-locked clock only: hold session time until the video worker has taken the frame,
+        and, when it is the session video worker, until that worker has finished with the frame
+        (its last step is to write it to the video file; `written` is the count before sending).
+        Otherwise a stop that falls while the worker is still busy with a frame is or is not seen
+        before the next frame, by chance."""
         if not clock.frame_locked() or self.consumed is None:
             return
         deadline = real_time.time() + 2.0
-        while self.streaming.is_set() and not self.consumed(time_stamp) and real_time.time() < deadline:
+        while self.streaming.is_set() and real_time.time() < deadline:
+            if self.consumed(time_stamp) and not (self.took(time_stamp) and self.written() <= written):
+                break
             time.touch()
             real_time.sleep(0.0001)
+        # once the session video worker that takes this stream is told to stop, wait for its Stop
+        if self.took is not None and self.took(time_stamp):
+            self._session_stream = True
+        if self._session_stream and self.stopping():
+            while self.streaming.is_set() and real_time.time() < deadline:
+                time.touch()
+                real_time.sleep(0.0001)
         # MAZE_CONTROL_SIM_PACE=<n>: a watched run, held to n times real time
         if self._pace:
             if self.frames == 1:
