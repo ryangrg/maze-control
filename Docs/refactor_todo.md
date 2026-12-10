@@ -20,6 +20,16 @@ The software-in-the-loop (SIL) harness comes first: it is the safe base for chan
 side. It is built on the rig first (its Python environment already has every dependency), then
 on the Mac.
 
+**Test scope (Ryan, 2026-12-09).** "Works the same after a refactor" is checked for the
+manuscript session types only. The Imaging and "Diff LGT" types, delays, conditional cue
+on/off, the time-limit handling and dynamic probe triggers are not given legacy tests: they will
+be rebuilt on the cleaned-up program with their timing and conditions in the action vector
+table, not in special cases inside the session control thread, and get tests when rebuilt.
+The test layers are: replay with stored references (T40, T35, T43), scripted operator tests
+with the virtual rat (T31, T44), and a simulated bus that answers like the hardware (T45). A
+rig checklist remains only for what no simulation can show (firmware, wiring, sound, real
+serial timing).
+
 1. **T31 [P2a] SIL: scripted subject.** A subject that walks real paths and runs one session
    type start to finish unattended (a Fixed Cue type; Exposure as the fallback). Going to the
    pending trigger zone is not enough (found in T30): a trial start (type 3) waits for the arm's
@@ -113,6 +123,50 @@ on the Mac.
      `ffv1`. Older recordings (2021, 240 × 240 `MJPG`, lossy data pixels) are not used.
    - The test set stays out of this public repository's history unless it is small and cleared
      for release.
+   **T47 [P2b] Replay against recordings: 19 sessions, one per session type (2026-12-09).**
+   Headless, frame-locked, on the rig copy; 23 to 190 s each. In 17 of 19 every row agrees with
+   the recording in action index, action type, start arm, goal and cue orientation for the
+   whole session; in the 14 sessions from 2023 nearly every row is within 3 frames. What still
+   differs, and why:
+   - *Event row one frame behind* (1 or 2 rows in about half the sessions). The control worker
+     reads the zone from the video worker, but fills the event row from the GUI thread's copy
+     (`session_event_stream_LGT`), which on the rig can still hold the previous frame. A row can
+     therefore carry a zone other than the one that triggered it. A quirk to keep or fix on
+     purpose in T27.
+   - *Dwell-time thresholds.* A wait needs the rat in the trigger zone for a set time, measured
+     on the computer's clock in 25 ms polls. A rat that stays almost exactly that long passes on
+     the rig and fails in the replay, or the reverse (1742 row 38, recovered; 2018 row 22, after
+     which the replay waits for a rat that has already run on, and logs 45 rows against 127).
+   - *Older program rules.* 1325 (Fixed Cue 1, 2023-05-31) ended by a time limit near 32 min;
+     today's code gives that type 48 min, so the replay runs one more action.
+   - *Not yet explained.* 2488 (Exposure): all 32 rows agree in the fields but the times differ
+     by up to a minute. The 2025 Twist sessions (2475, 2502, 2510, 2532) agree in the fields but
+     have 6 to 26 rows off by 3 to 30 frames, two by about 4 s.
+   Fixed in the tool on the way: a first coordinate row with unset data pixels (time stamp in
+   the tens of millions) is no longer taken as the stream's start; Exposure session numbers
+   (`1e`, `2e`); the close button is clicked one second before the recording's last frame,
+   because `thread_close_session` waits a second before stopping the workers.
+   Consequence: a recording cannot be a pass/fail reference, since the rig's timing is not in
+   it. Recordings validate the harness and supply realistic cases; the pass/fail check for a
+   refactor is replay against stored replay output (T35), which is deterministic. Choose for
+   each condition a session whose replay follows the recording to the end.
+   **T43 [P2b] Compare everything a replay writes.** Today only `session_event` is compared.
+   Add the trial rows (errors, turns, latency, cue-on), the session summary, the subject
+   update and the trial CSV against the recorded ones, and the device log against a stored
+   reference from the pre-refactor code (T35).
+   **T44 [P2b] Scripted operator tests (buttons and selections).** Drive the real window with
+   Qt's test functions in offscreen mode: add a subject through the dialog, choose behaviour,
+   session type and cue configuration from the real combo boxes, start, pause and resume,
+   stop early, the manual barrier, pump, light and cue buttons, calibration, the standalone
+   video stream. Each test asserts on the device log, the scratch database and widget states.
+   Modal dialogs are answered by a timer. Needs the virtual rat (T31) for anything inside a
+   session. First step: a line-coverage run over the replays, to list what they never execute.
+   **T45 [P2b] Simulated bus that answers like the hardware.** Extend `FakeInstrument`
+   (`sim/devices.py`): state per device (barrier position, busy while moving, pump running),
+   read-backs that reflect it, a write time per transaction, and switchable faults (no reply,
+   bad CRC, wrong value, device missing). Same idea for the display Pis and the tracker Pi
+   (late, lost or repeated frames; no answer to `Start`). This is what T2 and T42 are tested
+   against. Timings come from measurements on the rig, not guesses.
 2. **T32 [P2a] SIL on the Mac.** Dedicated `~/venvs/maze-control` on Python 3.11 (the rig's
    version) from a tracked requirements file exported from `mazeControlpy11`; PyAudio needs
    PortAudio (`brew install portaudio`). The shared `ai-venv` lacks PyQt5, minimalmodbus,
@@ -187,6 +241,15 @@ on the Mac.
   until frames arrive, so the area is invisible. Give it a fixed frame and border, and show
   "No connection" (or "Video not connected") until the first frame, and again when the stream
   closes or drops. (rig)
+- **T46 Remove the legacy special cases from the session control thread.** Agreed 2026-12-09:
+  the Imaging and "Diff LGT" session types, delays, conditional cue on/off, time-limit handling
+  and dynamic probe triggers are not kept working through the refactor (see "Test scope").
+  List every such branch in `WorkerSessionControlThread` and `connect_run_action_vector`
+  (session-type name checks; a line-coverage run over the replays shows which never execute
+  for manuscript types), take them out of the session-type menus first so no one can start a
+  session that is no longer tested, then delete them, with the replays as the check that the
+  manuscript types are unaffected. Do after T3 and T6, so the as-run tag still holds the old
+  code. Each feature comes back as rows and columns of the action vector table.
 - **T42 Device commands off the GUI thread, with the stagger made explicit.** Decision
   (Ryan, 2026-12-09): every networked device (the Modbus actuators, pumps and lights, the
   display Pis, the tracker Pi) is driven from its own thread or process, never from the GUI

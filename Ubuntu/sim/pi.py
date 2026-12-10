@@ -68,6 +68,14 @@ class RecordedSource:
         with open(csv_path, newline='') as f:
             self.rows = [[int(value) for value in row] for row in list(csv.reader(f))[1:]]
         self.extra = 0
+        # Some recordings begin with a frame whose data pixels were never set (a step and time
+        # stamp in the tens of millions). Such a row is sent like any other, since the program
+        # received it, but it is due when the next row is and does not count as the stream's time.
+        self.times = [row[1] for row in self.rows]
+        for index in range(len(self.rows) - 2, -1, -1):
+            if self.times[index] > self.times[index + 1]:
+                self.times[index] = self.times[index + 1]
+        self.first_time_stamp, self.last_time_stamp = self.times[0], self.times[-1]
 
     def start(self):
         self.index = -1
@@ -79,7 +87,7 @@ class RecordedSource:
         else:
             self.extra += 1
         step, time_stamp, x, y, zone = self.rows[self.index]
-        due = (time_stamp - self.rows[0][1]) / 1000 + self.extra / 30
+        due = (self.times[self.index] - self.first_time_stamp) / 1000 + self.extra / 30
         return due, step, time_stamp, x, y, zone
 
 
@@ -94,6 +102,7 @@ class MockPi:
         # stream, and with it session time, stands still until `hold_released` is set. A replay
         # uses it to start the session at exactly the recorded moment.
         self.hold_at = None
+        self.hold_max = float('inf')  # time stamps above it are not real ones (see RecordedSource)
         self.hold_released = threading.Event()
         threading.Thread(target=self._serve_requests, daemon=True, name='sim-pi-req').start()
         threading.Thread(target=self._send_frames, daemon=True, name='sim-pi-frames').start()
@@ -147,7 +156,7 @@ class MockPi:
         while self.streaming.is_set() and not self.consumed(time_stamp) and real_time.time() < deadline:
             time.touch()
             real_time.sleep(0.0001)
-        if self.hold_at is not None and time_stamp >= self.hold_at:
+        if self.hold_at is not None and self.hold_at <= time_stamp <= self.hold_max:
             while self.streaming.is_set() and not self.hold_released.is_set():
                 time.touch()
                 real_time.sleep(0.0005)

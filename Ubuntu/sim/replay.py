@@ -86,7 +86,7 @@ def main(case_dir):
     with open(os.path.join(case_dir, 'sess_data.csv'), newline='') as f:
         recorded = list(csv.DictReader(f))
     source = pi.RecordedSource(os.path.join(case_dir, 'cord_data.csv'))
-    last_time_stamp = source.rows[-1][1]
+    last_time_stamp = source.last_time_stamp
 
     sim.prepare()
     pi.start(source)
@@ -101,7 +101,8 @@ def main(case_dir):
     window.label_subject_name_data.setText(case['subject_name'])
     window.label_sex_data.setText(case['sex'])
     window.label_behavior_data.setText(case['behavior'])
-    window.label_last_session_data.setText('None' if number == '1' else str(int(number) - 1))
+    # the inverse of the program's session-number rule (Exposure sessions are '1e' and '2e')
+    window.label_last_session_data.setText({'1': 'None', '1e': 'None', '2e': '1e'}.get(number) or str(int(number) - 1))
     window.label_cue_conf_data.setText(case['cue_conf'])
     window.label_session_type_data.setText(case['session_type'])
     window.label_delay_data.setText(str(case['delay']))
@@ -112,23 +113,28 @@ def main(case_dir):
 
     def confirm_at_recorded_time(message):
         """Stands in for the "Place rat in starting arm" dialog: Ok at the recorded moment."""
-        run_until(lambda: window.worker_trsv.session_video_offset_time >= case['ok_time_stamp'])
+        run_until(lambda: case['ok_time_stamp'] <= window.worker_trsv.session_video_offset_time <= last_time_stamp)
         record.log('replay', 'session_start_confirmed', time_stamp=int(window.worker_trsv.session_video_offset_time))
         return True
 
     window.run_session_dialog = confirm_at_recorded_time
     mock_pi = pi.start()
     mock_pi.hold_at = case['ok_time_stamp']
+    mock_pi.hold_max = last_time_stamp
     window.thread_run_session(False)
     # with the frame-locked clock the stream stood still at the start frame; let it go on once the
     # control worker is running
     run_until(lambda: window.worker_trsc.time_start is not None)
     mock_pi.hold_released.set()
     session_id = window.session_general_info['session_id']
-    # the session ends by itself; if the recording stops first, stop it as the experimenter did
-    run_until(lambda: window.state_session[0] != 1 or source.extra > 30 * 20)
+    # The experimenter ends every session with the close button, which waits one second and then
+    # stops the control and video workers, so the recording's last frame is one second after the
+    # click. Click it at that moment.
+    run_until(lambda: window.state_session[0] != 1 or source.extra > 0 or
+              last_time_stamp - 1000 <= window.worker_trsv.session_video_offset_time <= last_time_stamp)
     if window.state_session[0] == 1:
-        record.log('replay', 'recording_ended_session_stopped')
+        record.log('replay', 'close_session_clicked',
+                   time_stamp=int(window.worker_trsv.session_video_offset_time))
         window.thread_close_session()
     # let the control worker write its files and the video worker stop
     run_until(lambda: window.state_session_control[0] == 0 and window.label_state_video.text() == 'Video: Idle',
