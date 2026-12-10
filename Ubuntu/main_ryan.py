@@ -8636,4 +8636,8 @@ if __name__ == '__main__':
         from sim.panel import SubjectPanel
         subject_panel = SubjectPanel(window)
         subject_panel.show()
+        if not sim.headless():
+            from sim.room import RoomWindow
+            room_window = RoomWindow(window)
+            room_window.show()
     sys.exit(app.exec_())

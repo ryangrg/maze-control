@@ -2,7 +2,7 @@
 
 import types
 
-from sim import record
+from sim import maze, record
 
 # Node IDs as assigned in main_ryan.py (MainWindow.init_shared_objects)
 ACTUATOR_IDS = [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 18, 19, 20, 17]
@@ -34,14 +34,25 @@ class FakeInstrument:
         self.serial = types.SimpleNamespace(baudrate=None, timeout=None)
         self.registers = {}
 
+    def _apply(self, register, values):
+        """Keep the simulated maze (sim/maze.py) in step with what the program commands."""
+        if register != 0:
+            return
+        if self.address in ACTUATOR_IDS:
+            maze.rig.actuator(ACTUATOR_IDS.index(self.address), values[0])
+        elif self.address in PUMP_IDS and len(values) > 1:
+            maze.rig.reward(PUMP_IDS.index(self.address), record.now())
+
     def write_register(self, register, value):
         self.registers[register] = value
+        self._apply(register, [int(value)])
         record.log(node_name(self.address), 'write_register', id=self.address, register=register, value=value)
 
     def write_registers(self, register, values):
         values = [int(v) for v in values]
         for offset, value in enumerate(values):
             self.registers[register + offset] = value
+        self._apply(register, values)
         record.log(node_name(self.address), 'write_registers', id=self.address, register=register, values=values)
 
     def read_register(self, register):
@@ -58,6 +69,7 @@ def make_stimulus_display(base):
             record.log('display', 'launch')
 
         def send_string_stimulus_display(self, value):
+            maze.rig.display_sent(value)
             record.log('display', 'send', value=value)
 
         def exitScript(self):

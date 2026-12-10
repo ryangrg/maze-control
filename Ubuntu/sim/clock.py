@@ -177,7 +177,7 @@ def time_module():
 
 def sleep_until(session_time):
     clock = time_module()
-    clock.sleep(session_time - clock.time())
+    clock.sleep(max(session_time - clock.time(), 0))  # a frame that took long to draw is already due
 
 
 def attach_gui():

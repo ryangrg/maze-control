@@ -20,6 +20,11 @@ _t0 = time.time()
 _log_file = None
 
 
+def now():
+    """Session seconds since the record began."""
+    return round(time.time() - _t0, 3)
+
+
 def log(device, command, **details):
     global _log_file
     event = {'t': round(time.time() - _t0, 3), 'device': device, 'command': command, **details}

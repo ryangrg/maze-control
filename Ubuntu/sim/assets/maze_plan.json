@@ -1,0 +1,208 @@
+{
+ "source": "Track outline, door and well positions: top-down render of the MuJoCo twin of the rig (corner-maze-mujoco, composed behaviour model), metres north and east of the maze centre. Camera: division lens model fitted from the maze rails in saved session video (r_u = r_d / (1 + lam1 r_d^2), radii in units of f pixels), with the scale set by eye against a real background frame.",
+ "plan_image": "track_plan.png",
+ "plan_size_px": 900,
+ "plan_extent_m": 2.7,
+ "region_limits_m": {
+  "centre_door": 0.203,
+  "arm_door": 0.797
+ },
+ "door_bar_m": {
+  "half_length": 0.105,
+  "half_thickness": 0.011
+ },
+ "well_width_m": 0.054,
+ "track_width_m": 0.1,
+ "doors": [
+  {
+   "id": "B1",
+   "north_m": -0.2032,
+   "east_m": 1.0,
+   "bar_runs": "east-west",
+   "closes_zones": [
+    19,
+    18
+   ]
+  },
+  {
+   "id": "B2",
+   "north_m": 0.0,
+   "east_m": 0.7968,
+   "bar_runs": "north-south",
+   "closes_zones": [
+    15,
+    19
+   ]
+  },
+  {
+   "id": "B3",
+   "north_m": 0.2032,
+   "east_m": 1.0,
+   "bar_runs": "east-west",
+   "closes_zones": [
+    19,
+    20
+   ]
+  },
+  {
+   "id": "B4",
+   "north_m": 1.0,
+   "east_m": 0.2032,
+   "bar_runs": "north-south",
+   "closes_zones": [
+    13,
+    16
+   ]
+  },
+  {
+   "id": "B5",
+   "north_m": 0.7968,
+   "east_m": 0.0,
+   "bar_runs": "east-west",
+   "closes_zones": [
+    12,
+    13
+   ]
+  },
+  {
+   "id": "B6",
+   "north_m": 1.0,
+   "east_m": -0.2032,
+   "bar_runs": "north-south",
+   "closes_zones": [
+    13,
+    8
+   ]
+  },
+  {
+   "id": "B7",
+   "north_m": 0.2032,
+   "east_m": -1.0,
+   "bar_runs": "east-west",
+   "closes_zones": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "B8",
+   "north_m": 0.0,
+   "east_m": -0.7968,
+   "bar_runs": "north-south",
+   "closes_zones": [
+    7,
+    3
+   ]
+  },
+  {
+   "id": "B9",
+   "north_m": -0.2032,
+   "east_m": -1.0,
+   "bar_runs": "east-west",
+   "closes_zones": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "B10",
+   "north_m": -1.0,
+   "east_m": -0.2032,
+   "bar_runs": "north-south",
+   "closes_zones": [
+    9,
+    6
+   ]
+  },
+  {
+   "id": "B11",
+   "north_m": -0.7968,
+   "east_m": 0.0,
+   "bar_runs": "east-west",
+   "closes_zones": [
+    10,
+    9
+   ]
+  },
+  {
+   "id": "B12",
+   "north_m": -1.0,
+   "east_m": 0.2032,
+   "bar_runs": "north-south",
+   "closes_zones": [
+    9,
+    14
+   ]
+  },
+  {
+   "id": "B13",
+   "north_m": 0.0026,
+   "east_m": 0.2032,
+   "bar_runs": "north-south",
+   "closes_zones": [
+    11,
+    15
+   ]
+  },
+  {
+   "id": "B14",
+   "north_m": 0.2032,
+   "east_m": 0.0,
+   "bar_runs": "east-west",
+   "closes_zones": [
+    11,
+    12
+   ]
+  },
+  {
+   "id": "B15",
+   "north_m": 0.0,
+   "east_m": -0.2032,
+   "bar_runs": "north-south",
+   "closes_zones": [
+    11,
+    7
+   ]
+  },
+  {
+   "id": "B16",
+   "north_m": -0.2032,
+   "east_m": 0.0,
+   "bar_runs": "east-west",
+   "closes_zones": [
+    11,
+    10
+   ]
+  }
+ ],
+ "wells": {
+  "NW": {
+   "zone": 5,
+   "north_m": 1.1914,
+   "east_m": -1.1914
+  },
+  "NE": {
+   "zone": 21,
+   "north_m": 1.1914,
+   "east_m": 1.1914
+  },
+  "SW": {
+   "zone": 1,
+   "north_m": -1.1914,
+   "east_m": -1.1914
+  },
+  "SE": {
+   "zone": 17,
+   "north_m": -1.1914,
+   "east_m": 1.1914
+  }
+ },
+ "camera": {
+  "frame_px": 480,
+  "f": 240.0,
+  "cx": 237.284,
+  "cy": 242.635,
+  "lam1": -0.16781,
+  "px_per_m": 234.0
+ }
+}

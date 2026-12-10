@@ -5,12 +5,12 @@ from PyQt5.QtWidgets import QGridLayout, QLabel, QPushButton, QWidget
 
 from sim.tracker import subject
 
-# Tracker zone numbers laid out as they appear in the video frame (None: no zone there)
-ZONE_GRID = [[1, 2, 3, 4, 5],
-             [6, None, 7, None, 8],
-             [9, 10, 11, 12, 13],
-             [14, None, 15, None, 16],
-             [17, 18, 19, 20, 21]]
+# Tracker zone numbers laid out as on the maze with north at the top (None: no zone there)
+ZONE_GRID = [[5, 8, 13, 16, 21],
+             [4, None, 12, None, 20],
+             [3, 7, 11, 15, 19],
+             [2, None, 10, None, 18],
+             [1, 6, 9, 14, 17]]
 
 
 class SubjectPanel(QWidget):
@@ -37,17 +37,8 @@ class SubjectPanel(QWidget):
         layout.addWidget(button, row, column, 1, column_span)
         self.buttons[zone] = button
 
-    def zone_centre(self, zone):
-        """Centre of the zone in the 480 x 480 frame, from the main window's zone outlines (240 scale)."""
-        points = self.main_window.zone_cordinates(zone)
-        if points[0][0] < 0:
-            return 0, 0
-        x = 2 * sum(point[0] for point in points) / len(points)
-        y = 2 * sum(point[1] for point in points) / len(points)
-        return int(x), int(y)
-
     def move_subject(self, zone):
-        subject.move_to(zone, *self.zone_centre(zone))
-        self.label.setText(f'Click a zone to move the subject. Current zone: {zone}')
+        subject.move_to(zone)
+        self.label.setText(f'Click a zone to move the subject. Current zone: {subject.zone}')
         for button_zone, button in self.buttons.items():
-            button.setStyleSheet('background-color: Gold' if button_zone == zone else '')
+            button.setStyleSheet('background-color: Gold' if button_zone == subject.zone else '')

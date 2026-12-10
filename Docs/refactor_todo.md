@@ -37,6 +37,23 @@ serial timing).
    action vector on the ITI (type 1, trigger zone 0) waits on zones near the reward and the next
    start arm (`run_action_vector`, "Condition 1"). `sim/session_check.py` has the two-trial
    version of this subject.
+   *Stage 1 built 2026-12-09 (not committed): the simulated maze and its two views.*
+   `sim/maze.py` holds the track, doors and wells in metres (from the MuJoCo twin; assets and
+   their hashes in `sim/assets/`), the virtual tracker camera (the pose project's lens model,
+   234 px per metre, chosen by Ryan over a weaker bend) and the Pi's zone rule. The stand-in
+   devices keep `maze.rig` (doors, cue display, rewards) in step with what the program commands.
+   `sim/draw.py` draws the flat plan and the bent camera picture; the mock Pi now sends that
+   picture (blank when headless), in a replay with a rat where the recording puts it.
+   `sim/room.py` is the "Simulated room" window (flat, north up, monitors, session text); the
+   control GUI shows the camera picture with the program's own zone box and dot. The subject is
+   now placed in metres and its x, y and zone come from the camera and the zone rule;
+   `sim/panel.py` is laid out north-up. `python -m sim.maze_check` checks the assets, the zone
+   rule against the registry, every region centre's zone and the door reachability.
+   *Left for the next stages:* (2) the walking rat, perfect and erring runs, scoring checks;
+   (3) the headless set over session types, cue and goal pairings and the four virtual north
+   positions; (4) experimenter actions and button tests (T44); a watched mode at a paced speed.
+   The rig's camera now sits lower in the frame than in any recorded position (seen 2026-12-09
+   with `Ubuntu/zone_overlay_viewer.py`, a live view of all zones); Ryan will realign it.
    **T37 [P2b] Fast check over every recorded session, without the video** (direction set
    2026-12-09; this is the CI check, and it comes before T36). For each session of the manuscript
    rats (`paper_cohort.yaml`: 47 rats, 556 sessions, 464 of them non-Exposure, 38 million frames,

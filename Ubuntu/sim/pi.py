@@ -4,7 +4,8 @@ The real video workers connect to it exactly as they do to the Pi (request port 
 port 5102 on 127.0.0.1) and decode its frames unchanged. Each frame is 480 x 480 x 3 uint8,
 packed with msgpack like the Pi's, with the per-frame data in the first eleven pixels of column
 0, channel 0: step in rows 0-3 and time stamp (ms) in rows 4-7 as base-100 digits, lowest first;
-x in row 8, y in row 9, zone in row 10. The picture itself is blank.
+x in row 8, y in row 9, zone in row 10. The picture is the simulated maze as the tracker's camera
+would see it (sim/draw.py), or blank in a headless run.
 
 Where the data comes from is the `source`: the hand-driven virtual subject (SubjectSource, the
 default) or a recorded session's coordinate CSV (RecordedSource). Frames are sent on the
@@ -20,6 +21,7 @@ import msgpack_numpy
 import numpy as np
 import zmq
 
+import sim
 from sim import clock, record
 from sim.tracker import subject
 
@@ -29,8 +31,8 @@ PORT_SUB = 5102
 BLANK_LEVEL = 40  # grey level of the blank picture
 
 
-def make_frame(step, time_stamp, x, y, zone):
-    frame = np.full((480, 480, 3), BLANK_LEVEL, dtype=np.uint8)
+def make_frame(step, time_stamp, x, y, zone, picture=None):
+    frame = np.full((480, 480, 3), BLANK_LEVEL, dtype=np.uint8) if picture is None else picture
     for row in range(4):
         frame[row, 0, 0] = (step // 100 ** row) % 100
         frame[4 + row, 0, 0] = (time_stamp // 100 ** row) % 100
@@ -54,7 +56,7 @@ class SubjectSource:
         self.step += 1
         due = self.step / self.fps
         # 240-scale coordinates, as the Pi reports them
-        return due, self.step, int(due * 1000), subject.x // 2, subject.y // 2, subject.zone
+        return due, self.step, int(due * 1000), subject.x, subject.y, subject.zone
 
 
 class RecordedSource:
@@ -104,6 +106,9 @@ class MockPi:
         self.hold_at = None
         self.hold_max = float('inf')  # time stamps above it are not real ones (see RecordedSource)
         self.hold_released = threading.Event()
+        # The rat as drawn: the virtual subject, or in a replay a stand-in put where the recording says
+        self.displayed = subject
+        self._last_xy = None
         threading.Thread(target=self._serve_requests, daemon=True, name='sim-pi-req').start()
         threading.Thread(target=self._send_frames, daemon=True, name='sim-pi-frames').start()
         self.ready.wait(5)
@@ -143,10 +148,30 @@ class MockPi:
                 clock.sleep_until(t_start + due)
                 if not self.streaming.is_set():
                     break
-                server_pub.send(msgpack.packb(make_frame(step, time_stamp, x, y, zone),
+                server_pub.send(msgpack.packb(make_frame(step, time_stamp, x, y, zone, self._picture(x, y, zone)),
                                               default=msgpack_numpy.encode))
                 self.frames += 1
                 self._wait_until_consumed(time, time_stamp)
+
+    def _picture(self, x, y, zone):
+        """The camera picture for a frame, or None (blank) in a headless run."""
+        if sim.headless():
+            return None
+        from sim import draw, maze, tracker
+        if isinstance(self.source, SubjectSource):
+            self.displayed = subject
+        else:  # a replay: draw a rat where the recorded coordinates put it
+            if self.displayed is subject:
+                self.displayed = tracker.Subject()
+            if zone == 0 and x == 0 and y == 0 or not (0 <= x <= 239 and 0 <= y <= 239):
+                self.displayed.present = False
+            else:
+                north, east = maze.tracking_to_world(x, y)
+                self.displayed.north, self.displayed.east, self.displayed.present = north, east, True
+                if (x, y) != self._last_xy and self._last_xy is not None:
+                    self.displayed.heading = float(np.degrees(np.arctan2(y - self._last_xy[1], x - self._last_xy[0])) % 360)
+                self._last_xy = (x, y)
+        return draw.camera_frame(self.displayed, maze.rig.doors_up)
 
     def _wait_until_consumed(self, time, time_stamp):
         """Frame-locked clock only: hold session time until the video worker has taken the frame."""

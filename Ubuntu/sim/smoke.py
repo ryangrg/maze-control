@@ -63,12 +63,12 @@ def main():
         app.processEvents()
         time.sleep(0.02)
     assert commands('pi')[0]['command'] == 'start'
-    main_ryan.sim.tracker.subject.move_to(7, 234, 132)
+    main_ryan.sim.tracker.subject.move_to(7)
     deadline = time.time() + 1
     while time.time() < deadline:
         app.processEvents()
         time.sleep(0.02)
-    assert list(window.video_coordinate_stream) == [7, 117, 66], window.video_coordinate_stream
+    assert list(window.video_coordinate_stream) == [7, 118, 62], window.video_coordinate_stream
     assert int(main_ryan.WorkerVideoThread.zone) == 7
     window.thread_close_video()
     deadline = time.time() + 2
