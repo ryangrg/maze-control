@@ -41,7 +41,7 @@ if WATCH and PLATFORM_GIVEN is None:
     os.environ.pop('QT_QPA_PLATFORM', None)  # sim.replay defaults it to offscreen; a watched run needs the screen
 
 sys.path.insert(0, sim.CODE_DIR)
-import main_ryan
+program = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
 from PyQt5.QtWidgets import QApplication
 
 PUMP_OF_WELL = {21: 0, 17: 1, 1: 2, 5: 3}  # action vector columns 23 to 26: NE, SE, SW, NW
@@ -65,7 +65,7 @@ def main():
 
     sim.prepare()
     app = QApplication(sys.argv)
-    window = main_ryan.MainWindow()
+    window = program.MainWindow()
     sim.attach(window)
     if args.watch:
         window.show()
@@ -103,7 +103,7 @@ def main():
     run_until(lambda: not worker.thread_open_session, timeout=args.timeout)
     finished = not worker.thread_open_session
     reached, count = worker.action_idx, len(worker.action_vector_list)
-    elapsed, time_limit = main_ryan.time.time() - worker.time_start, worker.time_limit
+    elapsed, time_limit = program.time.time() - worker.time_start, worker.time_limit
     # the program ends a session at the first ITI after its time limit; that is not a fault
     ended_by = ('time budget' if not finished else 'last action vector' if reached == count
                 else 'time limit' if elapsed > time_limit else 'unknown')
@@ -160,7 +160,7 @@ def main():
         if got != want[:len(got)] or len(got) < len(rows):
             problems.append(f'rewards at pumps {got}, expected {want}')
 
-    summary = {'session_type': args.session_type, 'cue_conf': args.cue_conf, 'seed': args.seed,
+    summary = {'program': program.__name__, 'session_type': args.session_type, 'cue_conf': args.cue_conf, 'seed': args.seed,
                'error_rate': args.errors, 'speed': args.speed, 'action_vectors': count, 'reached': reached,
                'ended_by': ended_by, 'time_limit': time_limit,
                'trials': len(rows), 'rewards': len(rewards),

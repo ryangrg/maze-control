@@ -24,7 +24,7 @@ import MazeControl_ZMQ as mzc
 
 assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 
-import main_ryan
+program = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
 from PyQt5.QtWidgets import QApplication
 
 
@@ -35,7 +35,7 @@ def commands(device):
 def main():
     sim.prepare()
     app = QApplication(sys.argv)
-    window = main_ryan.MainWindow()
+    window = program.MainWindow()
     sim.attach(window)
     assert 'SIMULATION' in window.windowTitle()
     assert window.db_connection.databaseName() == sim.db_path()
@@ -63,13 +63,13 @@ def main():
         app.processEvents()
         time.sleep(0.02)
     assert commands('pi')[0]['command'] == 'start'
-    main_ryan.sim.tracker.subject.move_to(7)
+    program.sim.tracker.subject.move_to(7)
     deadline = time.time() + 1
     while time.time() < deadline:
         app.processEvents()
         time.sleep(0.02)
     assert list(window.video_coordinate_stream) == [7, 118, 62], window.video_coordinate_stream
-    assert int(main_ryan.WorkerVideoThread.zone) == 7
+    assert int(program.WorkerVideoThread.zone) == 7
     window.thread_close_video()
     deadline = time.time() + 2
     while time.time() < deadline:

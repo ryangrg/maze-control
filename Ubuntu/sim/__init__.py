@@ -40,6 +40,18 @@ HOST = f"127.0.0.{1 + int(os.environ.get('MAZE_CONTROL_SIM_INSTANCE', '0') or 0)
 CONFIG = {'video_pi_host': HOST, 'display_a_host': HOST, 'display_b_host': HOST}
 
 
+def load_program():
+    """The control program under test, as a module. MAZE_CONTROL_SIM_PROGRAM names it (the file
+    name without .py); the default is main_ryan. The harness loads the program only through
+    here, so the same checks run on the original and on a refactored copy and their captures
+    can be compared."""
+    import importlib
+    import sys
+    if CODE_DIR not in sys.path:
+        sys.path.insert(0, CODE_DIR)
+    return importlib.import_module(os.environ.get('MAZE_CONTROL_SIM_PROGRAM') or 'main_ryan')
+
+
 def enabled():
     return os.environ.get(ENV_FLAG, '') == '1'
 

@@ -30,7 +30,7 @@ import MazeControl_ZMQ as mzc
 
 assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 
-import main_ryan
+program = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
 from PyQt5.QtCore import QEventLoop, QObject, QTimer, pyqtSlot
 from PyQt5.QtWidgets import QApplication
 
@@ -140,7 +140,7 @@ def main(case_dir):
     sim.prepare()
     pi.start(source)
     app = QApplication(sys.argv)
-    window = main_ryan.MainWindow()
+    window = program.MainWindow()
     sim.attach(window)
     window.warning_dialog = lambda message: True
 

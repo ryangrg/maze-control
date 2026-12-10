@@ -88,6 +88,19 @@ serial timing).
    manifests, and comparing on the Mac (captures so far are made and compared on the rig).
    Replay case 1325 reports one event more than its recording (85 against 84); that predates
    these changes and is not looked into yet.
+   *Refactor in a copy, agreed with Ryan 2026-12-10.* `Ubuntu/main_2s2c_v2.py` starts as an
+   exact copy of `main_ryan.py` and is the file that gets refactored. `main_ryan.py` is frozen
+   from now on, like `main_2c2s.py` (the rig runs it and the context package re-reads it); a
+   fix the rig needs is made there and ported to v2 the same day. No other `_v2` files:
+   supporting files are shared until one has to change, and code taken out of v2 goes into a
+   new package `Ubuntu/mazecontrol/` (first `log.py`, the logging singleton; later, one
+   extraction at a time, sound, widgets, video, devices, database, session control, session
+   plan). Structure changes and behaviour changes never share a commit. The harness loads the
+   program through `sim.load_program()`; `MAZE_CONTROL_SIM_PROGRAM=main_2s2c_v2` selects the
+   copy, so the same condition is run through both programs and the captures compared. When
+   v2 passes the full reference set and has run real sessions on the rig, it becomes the
+   program. `sim.rat_batch --first-instance` keeps batches that run at the same time on
+   separate loopback addresses.
    *Order agreed with Ryan 2026-12-10 for the reference runs (T35, T43):* first capture all
    current output as it is (printed lines, device log, every saved file and database row) and
    compare runs on that; then add proper logging through the code, with one logging singleton

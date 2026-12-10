@@ -91,19 +91,30 @@ def main():
     parser.add_argument('out')
     parser.add_argument('--workers', type=int, default=5)
     parser.add_argument('--only', help='run one session type')
+    parser.add_argument('--names', help='a file of run names (first word of each line, as in progress.txt); '
+                                        'only these are run')
+    parser.add_argument('--first-instance', type=int, default=1,
+                        help='first MAZE_CONTROL_SIM_INSTANCE number; give batches that run at the same '
+                             'time ranges that do not overlap')
     args = parser.parse_args()
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
     jobs = queue.Queue()
     total = 0
+    names = None
+    if args.names:
+        with open(args.names) as f:
+            names = {line.split()[0] for line in f if line.strip()}
     for condition in conditions(args.only):
+        if names is not None and condition[0] not in names:
+            continue
         total += 1
         if not (os.path.exists(os.path.join(out, condition[0] + '.json')) and
                 os.path.exists(os.path.join(out, 'captures', condition[0], 'MANIFEST.json'))):
             jobs.put(condition)
     print(f'{total} conditions, {jobs.qsize()} to run, {args.workers} at a time')
     lock = threading.Lock()
-    threads = [threading.Thread(target=work, args=(instance, jobs, out, lock)) for instance in range(1, args.workers + 1)]
+    threads = [threading.Thread(target=work, args=(instance, jobs, out, lock)) for instance in range(args.first_instance, args.first_instance + args.workers)]
     for thread in threads:
         thread.start()
     for thread in threads:

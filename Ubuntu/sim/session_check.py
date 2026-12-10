@@ -29,7 +29,7 @@ import MazeControl_ZMQ as mzc
 
 assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 
-import main_ryan
+program = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
 from PyQt5.QtWidgets import QApplication
 
 # Two complete trials (pretrial, trial start, trial, ITI, twice). The ITI that follows needs a
@@ -52,7 +52,7 @@ def pump(app, seconds):
 def main():
     sim.prepare()
     app = QApplication(sys.argv)
-    window = main_ryan.MainWindow()
+    window = program.MainWindow()
     sim.attach(window)
     # the two dialogs that would wait for a click
     window.run_session_dialog = lambda message: True
