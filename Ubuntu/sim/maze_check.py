@@ -8,7 +8,7 @@ import sys
 
 import cv2
 
-from sim import draw, maze
+from sim import draw, maze, pi_zones
 from sim.tracker import Subject
 
 
@@ -31,7 +31,7 @@ def main():
                     return zone['id']
         return 0
 
-    assert all(maze.zone_at(x, y) == registry_zone(x, y) for x in range(240) for y in range(240))
+    assert all(pi_zones.zone_at(x, y) == registry_zone(x, y) for x in range(240) for y in range(240))
 
     # a rat put in the middle of each stretch of track is on the track, and the camera and the
     # Pi's rule report the zone of the same number

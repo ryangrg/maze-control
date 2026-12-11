@@ -2,7 +2,7 @@
 
 import math
 
-from sim import maze, record
+from sim import maze, pi_zones, record
 
 
 class Subject:
@@ -27,7 +27,7 @@ class Subject:
             self.heading = heading % 360
         self.north, self.east, self.present = float(north), float(east), True
         self.x, self.y = maze.world_to_tracking(north, east)
-        zone = maze.zone_at(self.x, self.y)
+        zone = pi_zones.zone_at(self.x, self.y)
         if zone != self.zone:
             self.zone = zone
             record.log('subject', 'move', zone=self.zone, x=self.x, y=self.y)

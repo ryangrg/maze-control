@@ -10,7 +10,7 @@ rig's.
 Two different divisions of the track are used and must not be confused:
 
 - a *zone* is what the tracker reports: the Pi's boxes and triangles on the bent camera picture
-  (`zone_at`). The control program acts on zones.
+  (`sim.pi_zones.zone_at`). The control program acts on zones.
 - a *region* is a stretch of track between doors, numbered like the zone that covers most of it
   (`region_at`). Regions decide which track a rat can reach with the doors as they are; they
   are only used for drawing and for moving the simulated rat.
@@ -52,57 +52,6 @@ REGION_CENTRE = {
     **{well['zone']: (well['north_m'], well['east_m']) for well in WELLS.values()},
 }
 
-
-def zone_at(x, y):
-    """The Pi tracker's zone rule (MotionTrack_ZeroMQ_picam2_mwb.py, return_zone), unchanged.
-    x and y are tracking units: x from the south edge, y from the west edge, 0 to 239."""
-    if 0 <= x <= 47 and 0 <= y <= 47 and x <= (47 - y):
-        return 1
-    elif 43 <= x <= 97 and 0 <= y <= 35:
-        return 2
-    elif 98 <= x <= 138 and 0 <= y <= 35:
-        return 3
-    elif 139 <= x <= 194 and 0 <= y <= 35:
-        return 4
-    elif 193 <= x <= 239 and 0 <= y <= 47 and (x - 193) >= y:
-        return 5
-    elif 0 <= x <= 34 and 45 <= y <= 100:
-        return 6
-    elif 96 <= x <= 138 and 36 <= y <= 96:
-        return 7
-    elif 205 <= x <= 239 and 41 <= y <= 97:
-        return 8
-    elif 0 <= x <= 34 and 101 <= y <= 139:
-        return 9
-    elif 35 <= x <= 95 and 103 <= y <= 137:
-        return 10
-    elif 96 <= x <= 143 and 97 <= y <= 142:
-        return 11
-    elif 144 <= x <= 204 and 98 <= y <= 139:
-        return 12
-    elif 205 <= x <= 239 and 98 <= y <= 139:
-        return 13
-    elif 0 <= x <= 34 and 140 <= y <= 196:
-        return 14
-    elif 102 <= x <= 137 and 143 <= y <= 204:
-        return 15
-    elif 205 <= x <= 239 and 140 <= y <= 195:
-        return 16
-    elif 0 <= x <= 46 and 194 <= y <= 239 and x <= (y - 194):
-        return 17
-    elif 43 <= x <= 97 and 205 <= y <= 239:
-        return 18
-    elif 98 <= x <= 139 and 205 <= y <= 239:
-        return 19
-    elif 140 <= x <= 195 and 205 <= y <= 239:
-        return 20
-    elif 192 <= x <= 239 and 192 <= y <= 239 and (x - 192) >= (239 - y):
-        return 21
-    else:
-        return 0
-
-
-# ---------------------------------------------------------------- the virtual tracker camera
 
 def world_to_view(north, east):
     """Metres -> pixel (column, row) in the 480 x 480 camera picture with north at the top."""

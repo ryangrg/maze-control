@@ -59,6 +59,7 @@ max-complexity = 10
 
 [tool.ruff.format]
 quote-style = "single"
+exclude = ["Ubuntu/sim/pi_zones.py"]  # kept in the Pi script's layout
 
 [tool.mypy]
 python_version = "3.11"
