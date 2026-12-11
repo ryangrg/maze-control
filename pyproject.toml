@@ -64,7 +64,7 @@ exclude = ["Ubuntu/sim/pi_zones.py"]  # kept in the Pi script's layout
 
 [tool.mypy]
 python_version = "3.11"
-files = ["Ubuntu/sim"]
+files = ["Ubuntu/sim", "Ubuntu/mazecontrol"]
 mypy_path = "Ubuntu"
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

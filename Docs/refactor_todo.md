@@ -371,16 +371,50 @@ serial timing).
   come from several threads, so route them to the box through a Qt signal rather than writing to
   the widget directly; keep them going to the terminal and the log as well. Cap the number of
   lines kept. (rig)
-- **T49 Saved session logs.** Today what the program prints survives only in the terminal and in
-  the launcher's `~/maze-control-launch.log`, which each launch overwrites, so there is no record
-  of what happened in a past session. Write a log file per session into that session's data
-  folder (next to the trial CSV and video), named with the subject, session number and start
-  time. Each line carries a wall-clock timestamp and the thread it came from. Content: every
-  print, Modbus errors and retries, device commands, zone entries, dialog answers, warnings (e.g.
-  noise DAC missing) and the git commit the program ran from. Use Python's `logging` module with
-  one file handler per session and a second, rotating file for program start-up and the time
-  between sessions. Feeds the T22 panel from the same source, and pairs with T2 (bus errors) and
-  the SIL device log. (rig)
+- **T49 Saved logs.** Today what the program prints survives only in the terminal and in the
+  launcher's `~/maze-control-launch.log`, which each launch overwrites, so there is no record
+  of what happened in a past session. Design settled 2026-12-11:
+  - `Ubuntu/mazecontrol/log.py`: a module of functions (`get`, `start_session_file`,
+    `end_session_file`) on the standard `logging` module. No Logger subclass, no singleton
+    class, no shared LOGGER object. Each part asks for its own named logger (`maze.session`,
+    `maze.video`, `maze.devices`, `maze.gui`, `maze.sound`, ...).
+  - **Session log:** one file per session in that session's data folder, named like the files
+    already there. Every line from every thread, DEBUG included, with time, level, thread and
+    logger name.
+  - **Uptime log:** the whole time the control GUI is open, including everything outside a
+    session (start-up, subject selection, device connection, manual door and cue tests). One
+    file per day, appended, files older than 30 days removed, in a folder kept out of git.
+    During a session, lines go to both files.
+  - The terminal keeps showing INFO and above.
+  - **Coverage:** `sys.excepthook` and `threading.excepthook` (uncaught errors with their
+    traceback), `qInstallMessageHandler` (Qt's warnings, `maze.qt`), `faulthandler` (every
+    thread's stack to a crash file on a hard crash), and a copy of the terminal's output and
+    error streams at the operating-system level into the uptime log, so text written by C
+    libraries is kept too. Each line reaches the disk as it is written.
+  - Time stamps come from the program's own `time` object, so simulated runs repeat.
+  - **Stages, each checked against the reference captures:** (1) prints become log calls
+    with identical printed output; (2) add the files and the coverage; (3) sort the lines by
+    level.
+  - **Permanent harness tests (stage 2):** an error raised on purpose in the main thread, in
+    the session worker and in a Qt slot must end the session log with a CRITICAL line and the
+    traceback (confirm that the Qt slot's error reaches the hook before PyQt5 aborts); raw
+    output written to the terminal's file descriptor must appear in the uptime log.
+  - *Stage 1 done 2026-12-11*: the 102 `print` calls of `main_2s2c_v2.py` are log calls at
+    INFO through `log.printed()`, which keeps print's text. `MazeControl_ZMQ.py` keeps its 31
+    prints until the device code is extracted.
+- **T53 Log the device and tracker traffic (after T49).** With the logger: every device
+  command, answer, retry and time-out, and from the tracker any gap in the frame counter and
+  any late frame.
+- **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
+  with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
+  over one more ZeroMQ port, so the control program writes it into the session and uptime
+  logs (`maze.pi.*`). Each line carries the Pi's own time stamp. The frame loop must not wait
+  on logging. Test the forwarding with the mock Pi.
+- **T55 Status registers in the Arduino firmware (with T45).** First read the firmware
+  (actuators, pumps, lights) to see which Modbus registers exist. Add status registers:
+  commands received and rejected, last error code, restart count, time since power-up. The
+  control program reads and logs them at session start, session end and after any failed
+  command. No debug serial line over USB.
 - **T23 Show the video area when there's no feed.** `label_video_display` is an empty `QLabel`
   until frames arrive, so the area is invisible. Give it a fixed frame and border, and show
   "No connection" (or "Video not connected") until the first frame, and again when the stream

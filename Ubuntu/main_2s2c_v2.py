@@ -10,6 +10,14 @@ import zmq
 import MazeControl_ZMQ as mzc
 import local_config
 import sim
+from mazecontrol import log
+
+# One logger for each part of the program (see mazecontrol/log.py).
+log_gui = log.get('gui')
+log_session = log.get('session')
+log_devices = log.get('devices')
+log_video = log.get('video')
+log_sound = log.get('sound')
 
 import copy
 import csv
@@ -111,54 +119,54 @@ class WorkerDeviceControlThread(QObject):
                 self.action_vector[0] == 0 or
                 self.action_vector[0] == 1 or
                 self.action_vector[0] == 3):
-            print('bef:')
-            print(self.state_barrier_list)
+            log_devices.info(log.printed('bef:'))
+            log_devices.info(log.printed(self.state_barrier_list))
             for i in range(16):
                 if self.action_vector[i + 3] != self.state_barrier_list[i]:
                     self.barrier_index.emit(i)
                     time.sleep(intermodbus_sleep_time)
-            print('aft:')
-            print(self.action_vector[3:19])
-            print(self.state_barrier_list)
+            log_devices.info(log.printed('aft:'))
+            log_devices.info(log.printed(self.action_vector[3:19]))
+            log_devices.info(log.printed(self.state_barrier_list))
         # Check if pretrial in north start arm
         elif self.action_vector[0] == 2 and self.action_vector[1] == 12:
             indexes = [(i + 3) % 16 for i in range(16)]
-            print('bef:')
-            print(self.state_barrier_list)
+            log_devices.info(log.printed('bef:'))
+            log_devices.info(log.printed(self.state_barrier_list))
             for i in indexes:
                 if self.action_vector[i + 3] != self.state_barrier_list[i]:
                     self.barrier_index.emit(i)
                     time.sleep(intermodbus_sleep_time)
-            print('aft:')
-            print(indexes)
-            print(self.action_vector[3:19])
-            print(self.state_barrier_list)
+            log_devices.info(log.printed('aft:'))
+            log_devices.info(log.printed(indexes))
+            log_devices.info(log.printed(self.action_vector[3:19]))
+            log_devices.info(log.printed(self.state_barrier_list))
         # Check if pretrial in east start arm
         elif self.action_vector[0] == 2 and self.action_vector[1] == 7:
             indexes = [(i + 6) % 16 for i in range(16)]
-            print('bef:')
-            print(self.state_barrier_list)
+            log_devices.info(log.printed('bef:'))
+            log_devices.info(log.printed(self.state_barrier_list))
             for i in indexes:
                 if self.action_vector[i + 3] != self.state_barrier_list[i]:
                     self.barrier_index.emit(i)
                     time.sleep(intermodbus_sleep_time)
-            print('aft:')
-            print(indexes)
-            print(self.action_vector[3:19])
-            print(self.state_barrier_list)
+            log_devices.info(log.printed('aft:'))
+            log_devices.info(log.printed(indexes))
+            log_devices.info(log.printed(self.action_vector[3:19]))
+            log_devices.info(log.printed(self.state_barrier_list))
         # Check if pretrial in south start arm
         elif self.action_vector[0] == 2 and self.action_vector[1] == 10:
             indexes = [(i + 9) % 16 for i in range(16)]
-            print('bef:')
-            print(self.state_barrier_list)
+            log_devices.info(log.printed('bef:'))
+            log_devices.info(log.printed(self.state_barrier_list))
             for i in indexes:
                 if self.action_vector[i + 3] != self.state_barrier_list[i]:
                     self.barrier_index.emit(i)
                     time.sleep(intermodbus_sleep_time)
-            print('aft:')
-            print(indexes)
-            print(self.action_vector[3:19])
-            print(self.state_barrier_list)
+            log_devices.info(log.printed('aft:'))
+            log_devices.info(log.printed(indexes))
+            log_devices.info(log.printed(self.action_vector[3:19]))
+            log_devices.info(log.printed(self.state_barrier_list))
         else:
             # passing on reward conditions
             pass
@@ -187,7 +195,7 @@ class WorkerDeviceControlThread(QObject):
         time.sleep(self.action_vector[2])
 
         self.finished.emit()
-        print('finished thd')
+        log_devices.info(log.printed('finished thd'))
 
 
 # noinspection PyTypeChecker
@@ -297,13 +305,13 @@ class WorkerSessionControlThread(QObject):
         self.score_string += goal_location
         if self.action_vector_read[self.action_idx - 1][9] == 'Fixed Switch 1':
             trial_switch_check = 23  # random.randint(21,28)
-            print('switch check: ', trial_switch_check)
+            log_session.info(log.printed('switch check: ', trial_switch_check))
         elif self.action_vector_read[self.action_idx - 1][9] == 'Fixed Switch N':
             trial_switch_check = 8  # random.randint(9,12)
-            print('switch check: ', trial_switch_check)
+            log_session.info(log.printed('switch check: ', trial_switch_check))
         elif self.action_vector_read[self.action_idx - 1][9] == 'Diff LGT Switch':
             trial_switch_check = 16
-            print('switch check: ', trial_switch_check)
+            log_session.info(log.printed('switch check: ', trial_switch_check))
         elif self.action_vector_read[self.action_idx - 1][9] in ['Fixed Cue Switch', 'Dark Reverse', 'Rotate Reverse',
                                                                  'Rotate Reverse Imaging', 'Fixed Cue Switch Twist',
                                                                  'Fixed No Cue Switch Imaging',
@@ -311,17 +319,17 @@ class WorkerSessionControlThread(QObject):
                                                                  'Fixed Cue On Switch Imaging'
                                                                  ]:
             trial_switch_check = 16
-            print('switch check: ', trial_switch_check)
+            log_session.info(log.printed('switch check: ', trial_switch_check))
         elif self.action_vector_read[self.action_idx - 1][9] in ['Fixed No Cue Detour Imaging','Fixed Cue 2a Imaging','Fixed Cue On 2a Imaging']:
             trial_detour_check = 16
-            print('detour check: ', trial_detour_check)
+            log_session.info(log.printed('detour check: ', trial_detour_check))
         else:
             trial_switch_check = 0
 
         if 'Imaging' in self.session_type:
-            print('imaging session')
+            log_session.info(log.printed('imaging session'))
         else:
-            print('This is not an imaging session')
+            log_session.info(log.printed('This is not an imaging session'))
         trial_switch_1 = False
         trial_switch_2 = False
         trial_detour = False
@@ -339,7 +347,7 @@ class WorkerSessionControlThread(QObject):
                 goal_list.remove(goal_location)
                 new_goal = random.choice(goal_list)
                 # past_goals.append(new_goal)
-                print(new_goal)
+                log_session.info(log.printed(new_goal))
                 if new_goal == 'NE':
                     trig_zone = 21
                     goal_vector_list = [1, 0, 0, 0]
@@ -369,11 +377,11 @@ class WorkerSessionControlThread(QObject):
                   self.action_vector_read[self.action_idx - 1][9] == 'Fixed Switch N' and
                   trial_number >= trial_switch_check and
                   sum(self.score_last_eight) >= 7):
-                print('switch code start')
+                log_session.info(log.printed('switch code start'))
                 temp_goal = goal_location
                 while goal_location == temp_goal:
                     temp_goal = random.choice(goal_list)
-                print(temp_goal)
+                log_session.info(log.printed(temp_goal))
                 goal_location = temp_goal
                 if goal_location == 'NE':
                     trig_zone = 21
@@ -413,8 +421,8 @@ class WorkerSessionControlThread(QObject):
                 elif goal_location == 'NW':
                     new_goal = 'SE'
                 # past_goals.append(new_goal)
-                print('Switch 1')
-                print('Old goal switched to:', new_goal)
+                log_session.info(log.printed('Switch 1'))
+                log_session.info(log.printed('Old goal switched to:', new_goal))
                 if new_goal == 'NE':
                     trig_zone = 21
                     goal_vector_list = [1, 0, 0, 0]
@@ -458,8 +466,8 @@ class WorkerSessionControlThread(QObject):
                 elif goal_location == 'NW':
                     new_goal = 'SE'
                 # past_goals.append(new_goal)
-                print('Switch 1')
-                print('Old goal switched to:', new_goal)
+                log_session.info(log.printed('Switch 1'))
+                log_session.info(log.printed('Old goal switched to:', new_goal))
                 if new_goal == 'NE':
                     trig_zone = 21
                     goal_vector_list = [1, 0, 0, 0]
@@ -495,7 +503,7 @@ class WorkerSessionControlThread(QObject):
                                                                       'Fixed Cue On Switch Imaging'] and
                   trial_number >= trial_switch_check and
                   sum(self.score_last_sixteen) >= 14):
-                print('Switch 2, goal at: ', new_goal)
+                log_session.info(log.printed('Switch 2, goal at: ', new_goal))
                 if new_goal == 'NE':
                     new_goal = 'SW'
                 elif new_goal == 'SE':
@@ -505,7 +513,7 @@ class WorkerSessionControlThread(QObject):
                 elif new_goal == 'NW':
                     new_goal = 'SE'
                 # past_goals.append(new_goal)
-                print('Old goal switched to:', new_goal)
+                log_session.info(log.printed('Old goal switched to:', new_goal))
                 if new_goal == 'NE':
                     trig_zone = 21
                     goal_vector_list = [1, 0, 0, 0]
@@ -552,7 +560,7 @@ class WorkerSessionControlThread(QObject):
                 trig_zone_nw = 5
                 goal_read_nw = 'Northwest'
                 goal_vector_list_nw = [0, 0, 0, 1]
-                print('Rotate Reverse')
+                log_session.info(log.printed('Rotate Reverse'))
                 for i, act_vec in enumerate(self.action_vector_list[self.action_idx:]):
                     if self.action_vector_read[self.action_idx + i][5] == 'Northeast':
                         self.action_vector_read[self.action_idx + i][5] = goal_read_sw
@@ -580,7 +588,7 @@ class WorkerSessionControlThread(QObject):
                 total_switches += 1
                 trial_switch_1 = True
 
-            print(self.action_vector_list[self.action_idx])
+            log_session.info(log.printed(self.action_vector_list[self.action_idx]))
             self.update_label_action.emit(self.action_vector_list[self.action_idx])
             time_dur, error_count, turns, cue_on = self.run_action_vector(self.action_vector_list[self.action_idx])
             self.start_reward_locations.emit([self.action_vector_read[self.action_idx][4],
@@ -611,8 +619,8 @@ class WorkerSessionControlThread(QObject):
                         self.score_last_sixteen.insert(0, 0)
                     trial_number += 1
                     total_errors += error_count
-                    print(self.score_last_eight)
-                    print(self.score_last_sixteen)
+                    log_session.info(log.printed(self.score_last_eight))
+                    log_session.info(log.printed(self.score_last_sixteen))
                     trial_list.append([trial_number,
                                        self.action_vector_read[self.action_idx][4],
                                        self.action_vector_read[self.action_idx][5],
@@ -647,7 +655,7 @@ class WorkerSessionControlThread(QObject):
 
                 self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
                 trial_detour = True
-                print('Detour starts, trial number: ', trial_number)
+                log_session.info(log.printed('Detour starts, trial number: ', trial_number))
                 #print(self.score_last_eight)
 
             self.action_idx += 1
@@ -700,7 +708,7 @@ class WorkerSessionControlThread(QObject):
                            0]
         self.trigger_action_vector.emit(temp_action_vec)
         self.finished.emit()
-        print('Control Session Finished')
+        log_session.info(log.printed('Control Session Finished'))
 
     def run_action_vector(self, action_vector):
         # 0 wait for action before proceeding
@@ -737,7 +745,7 @@ class WorkerSessionControlThread(QObject):
              self.session_type == 'Diff LGT Split Cue Delay' or self.session_type == 'Diff LGT Cue Delay 1a' or
              self.session_type == 'Diff LGT Cue Delay 1b') and
                 action_vector[0] == 2):
-            print(self.start_goal_pairs[sgp_idx])
+            log_session.info(log.printed(self.start_goal_pairs[sgp_idx]))
 
         if trigger_zone == 0:
             zone_check = False
@@ -753,7 +761,7 @@ class WorkerSessionControlThread(QObject):
         # Checks for zone entrance before moving on the configuration changes
         # Zone check variables:
         if action_vector[0] == 4:
-            print('Trial: Goal Zone Check Loop')
+            log_session.info(log.printed('Trial: Goal Zone Check Loop'))
             error_count = 0
             error_zones = [1, 5, 17, 21]
             error_zones.remove(action_vector[1])
@@ -867,7 +875,7 @@ class WorkerSessionControlThread(QObject):
                     if time_in_trigger_zone >= pass_time_reward_zone:
                         zone_check = False
                         self.goal_zones_visited.append(WorkerSessionVideoThread.zone)
-                        print('Trial: Exiting Zone Check Loop')
+                        log_session.info(log.printed('Trial: Exiting Zone Check Loop'))
                         break
                     in_trigger_zone = True
                     time.sleep(0.010)
@@ -876,7 +884,7 @@ class WorkerSessionControlThread(QObject):
                     time.sleep(0.010)
 
         elif self.session_type == 'Exposure' and action_vector[0] == 5:
-            print('Waiting to enter zone')
+            log_session.info(log.printed('Waiting to enter zone'))
             trigger_zone = [1, 5, 21, 17]
             temp_trigger_zone = trigger_zone.copy()
             if self.reward_zone != None:
@@ -897,7 +905,7 @@ class WorkerSessionControlThread(QObject):
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
                     if time_in_trigger_zone >= pass_time_reward_zone:
-                        print(f'Reward zone {self.reward_zone} entered: Time out for {action_vector[2]} secs')
+                        log_session.info(log.printed(f'Reward zone {self.reward_zone} entered: Time out for {action_vector[2]} secs'))
                         zone_check = False
                         break
                     in_trigger_zone = True
@@ -965,7 +973,7 @@ class WorkerSessionControlThread(QObject):
                 # Get the last cue configuration and pass it to temp_action_vec so the cue stays on during the ITI
                 temp_action_vec = action_vector.copy()
                 temp_action_vec[19:23] = self.action_vector_list[self.action_idx - 1][19:23]
-                print(f'Caught Cue On Condition: \nbefore: {temp_action_vec[19:23]}\nafter: {temp_action_vec[19:23]}')
+                log_session.info(log.printed(f'Caught Cue On Condition: \nbefore: {temp_action_vec[19:23]}\nafter: {temp_action_vec[19:23]}'))
             else:
                 temp_action_vec = action_vector.copy()
             # Proximal start ITI conditions
@@ -1207,7 +1215,7 @@ class WorkerSessionControlThread(QObject):
             temp_action_vec[19:23] = [0, 0, 0, 0]
             self.trigger_action_vector.emit(temp_action_vec)
         elif self.session_type == 'Exposure' and action_vector[0] == 5:
-            print(f'Reward given at zone {self.reward_zone}')
+            log_session.info(log.printed(f'Reward given at zone {self.reward_zone}'))
             if self.reward_zone == 21:
                 reward_list = [1, 0, 0, 0]
             elif self.reward_zone == 17:
@@ -1321,7 +1329,7 @@ class WorkerSessionVideoThread(QObject):
         # Start sending frames
         client_req.send_string('Start')
         msg = client_req.recv_string()
-        print('Video PID: ', msg)
+        log_video.info(log.printed('Video PID: ', msg))
 
         # Connect to server
         while self.thread_running:
@@ -1330,7 +1338,7 @@ class WorkerSessionVideoThread(QObject):
                 image_frame = msgpack.unpackb(encoded_data, object_hook=m.decode)
                 np.copyto(prv_image_frame, image_frame)
             except Exception as exp:
-                print('Exception occurred: ', exp)
+                log_video.info(log.printed('Exception occurred: ', exp))
                 traceback.print_exception(type(exp), exp, exp.__traceback__)
                 image_frame = copy.deepcopy(prv_image_frame)
 
@@ -1376,14 +1384,14 @@ class WorkerSessionVideoThread(QObject):
 
         client_req.send_string('Stop')
         msg = client_req.recv_string()
-        print(msg)
+        log_video.info(log.printed(msg))
         client_sub.close()
         client_req.close()
         # download the Unix timestamp (in seconds) of the video start time
         cmd = f"scp raspberrypi-d@{self.HOST}:/home/raspberrypi-d/ntp_start_time.csv '{self.path_to_dir}'/"
         if not sim.enabled():
             subprocess.call(cmd, shell=True)
-        print('ntp_start_time.csv downloaded to ' + self.path_to_dir + '/')
+        log_video.info(log.printed('ntp_start_time.csv downloaded to ' + self.path_to_dir + '/'))
         self.finished.emit()
 
 
@@ -1432,7 +1440,7 @@ class WorkerVideoThread(QObject):
         # Start sending frames
         client_req.send_string('Start')
         msg = client_req.recv_string()
-        print('Video PID: ', msg)
+        log_video.info(log.printed('Video PID: ', msg))
 
         while self.thread_open_video:
             try:
@@ -1440,7 +1448,7 @@ class WorkerVideoThread(QObject):
                 image_frame = msgpack.unpackb(encoded_data, object_hook=m.decode)
                 np.copyto(prv_image_frame, image_frame)
             except Exception as exp:
-                print('Exception occurred: ', exp)
+                log_video.info(log.printed('Exception occurred: ', exp))
                 traceback.print_exception(type(exp), exp, exp.__traceback__)
                 image_frame = copy.deepcopy(prv_image_frame)
 
@@ -1455,17 +1463,17 @@ class WorkerVideoThread(QObject):
 
         client_req.send_string('Stop')
         msg = client_req.recv_string()
-        print(msg)
+        log_video.info(log.printed(msg))
         client_sub.close()
         client_req.close()
         self.update_button.emit()
         self.finished.emit()
-        print('Socket Client Disconnected')
+        log_video.info(log.printed('Socket Client Disconnected'))
 
         cmd = f"scp raspberrypi-d@{self.HOST}:/home/raspberrypi-d/ntp_start_time.csv ~/Downloads/"
         if not sim.enabled():
             subprocess.call(cmd, shell=True)
-        print('ntp_start_time.csv downloaded to ~/Downloads/')
+        log_video.info(log.printed('ntp_start_time.csv downloaded to ~/Downloads/'))
 
 
 class TableStaticModel(QAbstractTableModel):
@@ -1810,16 +1818,16 @@ class SoundControl:
                 deviceFlag = True
                 break
         if not deviceFlag:
-            print('Cannot find the sound dac&amp!')
+            log_sound.info(log.printed('Cannot find the sound dac&amp!'))
         else:
-            print('Sound start ' + str(stream.is_active()))
+            log_sound.info(log.printed('Sound start ' + str(stream.is_active())))
             # close stream if leave the loop
             while stream.is_active():
                 time.sleep(0.1)
             stream.stop_stream()
             stream.close()
         p.terminate()
-        print('Sound ended')
+        log_sound.info(log.printed('Sound ended'))
 
     def callback_maker(self, sampling_freq, secs):
         def make_sound(in_data, frame_count, time_info, status):
@@ -3100,7 +3108,7 @@ class MainWindow(QMainWindow):
         data = []
         idx = self.subjects_table.selectionModel().currentIndex()
         if idx.sibling(idx.row(), idx.column()).data() == None:
-            print('A Subject has not been selected')
+            log_gui.info(log.printed('A Subject has not been selected'))
             return
 
         for i in range(7):
@@ -3130,7 +3138,7 @@ class MainWindow(QMainWindow):
         data = []
         idx = self.subjects_table.selectionModel().currentIndex()
         if idx.sibling(idx.row(), idx.column()).data() == None:
-            print('A Subject has not been selected')
+            log_gui.info(log.printed('A Subject has not been selected'))
             return
 
         for i in range(8):
@@ -3672,12 +3680,12 @@ class MainWindow(QMainWindow):
 
         def generate_sg_differentiate_1(list_size, ort):
             # Third index is tell if reward is to the right or to the left.
-            print(ort)
+            log_gui.info(log.printed(ort))
             if ort == 'N/NE' or ort == 'N/SW':
-                print('NE or SW')
+                log_gui.info(log.printed('NE or SW'))
                 sg_pairs_list = [(i, (i + 1) % 4, 0) for i in range(4)] + [(i, (i - 1) % 4, 1) for i in range(4)]
             else:
-                print('SE or NW')
+                log_gui.info(log.printed('SE or NW'))
                 sg_pairs_list = [(i, i, 0) for i in range(4)] + [(i, (i + 2) % 4, 1) for i in range(4)]
 
             sg_pairs = []
@@ -3713,12 +3721,12 @@ class MainWindow(QMainWindow):
 
         def generate_sg_differentiate_1_twist(list_size, ort):
             # Third index is tell if reward is to the right or to the left.
-            print(ort)
+            log_gui.info(log.printed(ort))
             if ort == 'N/NE' or ort == 'N/SW':
-                print('NE or SW')
+                log_gui.info(log.printed('NE or SW'))
                 sg_pairs_list = [((i + 1) % 4, i, 0) for i in range(4)] + [((i + 2) % 4, i, 1) for i in range(4)]
             else:
-                print('SE or NW')
+                log_gui.info(log.printed('SE or NW'))
                 sg_pairs_list = [((i - 1) % 4, i, 1) for i in range(4)] + [(i, i, 0) for i in range(4)]
 
             sg_pairs = []
@@ -3754,10 +3762,10 @@ class MainWindow(QMainWindow):
 
         def generate_sg_differentiate_2a(list_size, ort):
             if ort == 'N/NE' or ort == 'N/SW':
-                print('NE or SW')
+                log_gui.info(log.printed('NE or SW'))
                 sg_pairs_list_warmup = [(i, (i + 1) % 4, 0) for i in range(4)] + [(i, (i - 1) % 4, 1) for i in range(4)]
             else:
-                print('SE or NW')
+                log_gui.info(log.printed('SE or NW'))
                 sg_pairs_list_warmup = [(i, i, 0) for i in range(4)] + [(i, (i + 2) % 4, 1) for i in range(4)]
 
             if ort == 'N/NW':
@@ -5242,15 +5250,15 @@ class MainWindow(QMainWindow):
 
         def generate_sg_differentiate_cue_delay_1a(list_size, ort):
             # Third index is tell if reward is to the right or to the left.
-            print(ort)
+            log_gui.info(log.printed(ort))
             if ort == 'N/NE' or ort == 'N/SW':
-                print('NE or SW')
+                log_gui.info(log.printed('NE or SW'))
                 sg_pairs_list_on = [(i, (i + 1) % 4, 0, 1) for i in range(4)] + [(i, (i - 1) % 4, 1, 1) for i in
                                                                                  range(4)]
                 sg_pairs_list_off = [(i, (i + 1) % 4, 0, 0) for i in range(4)] + [(i, (i - 1) % 4, 1, 0) for i in
                                                                                   range(4)]
             else:
-                print('SE or NW')
+                log_gui.info(log.printed('SE or NW'))
                 sg_pairs_list_on = [(i, i, 0, 1) for i in range(4)] + [(i, (i + 2) % 4, 1, 1) for i in range(4)]
                 sg_pairs_list_off = [(i, i, 0, 0) for i in range(4)] + [(i, (i + 2) % 4, 1, 0) for i in range(4)]
 
@@ -5405,16 +5413,16 @@ class MainWindow(QMainWindow):
 
         def generate_sg_differentiate_cue_delay_1b(list_size, ort):
             # Third index is tell if reward is to the right or to the left.
-            print(ort)
+            log_gui.info(log.printed(ort))
             if ort == 'N/NE' or ort == 'N/SW':
-                print('NE or SW')
+                log_gui.info(log.printed('NE or SW'))
                 sg_pairs_list_on = [(i, (i + 1) % 4, 0, 1) for i in range(4)] + [(i, (i - 1) % 4, 1, 1) for i in
                                                                                  range(4)]
                 sg_pairs_list_off = [(i, (i + 1) % 4, 0, 0) for i in range(4)] + [(i, (i - 1) % 4, 1, 0) for i in
                                                                                   range(4)]
                 sg_pairs_list = sg_pairs_list_on + sg_pairs_list_off
             else:
-                print('SE or NW')
+                log_gui.info(log.printed('SE or NW'))
                 sg_pairs_list_on = [(i, i, 0, 1) for i in range(4)] + [(i, (i + 2) % 4, 1, 1) for i in range(4)]
                 sg_pairs_list_off = [(i, i, 0, 0) for i in range(4)] + [(i, (i + 2) % 4, 1, 0) for i in range(4)]
                 sg_pairs_list = sg_pairs_list_on + sg_pairs_list_off
@@ -5984,7 +5992,7 @@ class MainWindow(QMainWindow):
 
         def generate_sg_fixed_cue_1(list_size, ort):
             index_size = list_size * 8
-            print(index_size)
+            log_gui.info(log.printed(index_size))
             # NE:0, SE:1, SW:2, NW:3
             goal_loc = random.randint(0, 3)
             # LL:0, RR:1, RL:2, LR:3
@@ -6046,13 +6054,13 @@ class MainWindow(QMainWindow):
                     fails += 1
                     passed = False
                     continue
-            print('fails: ', fails)
-            print('Repeat loc: ', start_repeat_loc)
+            log_gui.info(log.printed('fails: ', fails))
+            log_gui.info(log.printed('Repeat loc: ', start_repeat_loc))
             return sg_pairs
 
         def generate_sg_fixed_cue_1_twist(list_size, ort):
             index_size = list_size * 8
-            print(index_size)
+            log_gui.info(log.printed(index_size))
             # NE:0, SE:1, SW:2, NW:3
             goal_loc = random.randint(0, 3)
             # LL:0, RR:1, RL:2, LR:3
@@ -6115,8 +6123,8 @@ class MainWindow(QMainWindow):
                     fails += 1
                     passed = False
                     continue
-            print('fails: ', fails)
-            print('Repeat loc: ', start_repeat_loc)
+            log_gui.info(log.printed('fails: ', fails))
+            log_gui.info(log.printed('Repeat loc: ', start_repeat_loc))
             return sg_pairs
 
         def generate_sg_fixed_cue_2a(list_size, ort):
@@ -6205,9 +6213,9 @@ class MainWindow(QMainWindow):
                     passed = False
                     continue
 
-            print('fails: ', fails)
-            print('threepeat: ', start_threepeat)
-            print('threepeat loc: ', start_repeat_loc)
+            log_gui.info(log.printed('fails: ', fails))
+            log_gui.info(log.printed('threepeat: ', start_threepeat))
+            log_gui.info(log.printed('threepeat loc: ', start_repeat_loc))
             return sg_pairs
 
         def generate_sg_detour_32PLUS24(list_size, ort):
@@ -6296,9 +6304,9 @@ class MainWindow(QMainWindow):
                     passed = False
                     continue
 
-            print('fails: ', fails)
-            print('threepeat: ', start_threepeat)
-            print('threepeat loc: ', start_repeat_loc)
+            log_gui.info(log.printed('fails: ', fails))
+            log_gui.info(log.printed('threepeat: ', start_threepeat))
+            log_gui.info(log.printed('threepeat loc: ', start_repeat_loc))
             return sg_pairs
 
         def generate_sg_fixed_cue_2a_twist(list_size, ort):
@@ -6348,7 +6356,7 @@ class MainWindow(QMainWindow):
             fails = 0
 
             while not passed:
-                print('looping')
+                log_gui.info(log.printed('looping'))
                 passed = True
                 sg_pairs.clear()
                 for i in range(list_size):
@@ -6387,9 +6395,9 @@ class MainWindow(QMainWindow):
                     passed = False
                     continue
 
-            print('fails: ', fails)
-            print('threepeat: ', start_threepeat)
-            print('threepeat loc: ', start_repeat_loc)
+            log_gui.info(log.printed('fails: ', fails))
+            log_gui.info(log.printed('threepeat: ', start_threepeat))
+            log_gui.info(log.printed('threepeat loc: ', start_repeat_loc))
             return sg_pairs
 
         def generate_sg_fixed_cue_2b(list_size, ort):
@@ -7748,7 +7756,7 @@ class MainWindow(QMainWindow):
                 break
             else:
                 cue_index = 4
-        print(cue_index)
+        log_gui.info(log.printed(cue_index))
         # make sure display is in state that needs to actually be changed
         if self.state_cue_list[cue_index] == 0:
             self.control_cue(cue_index)
@@ -7763,7 +7771,7 @@ class MainWindow(QMainWindow):
     def test_action_vector_thd(self):
         if self.action_vector_idx[0] != '':
             action_vector = self.action_vector_list[self.action_vector_idx[0]]
-            print(self.action_vector_list[self.action_vector_idx[0]])
+            log_gui.info(log.printed(self.action_vector_list[self.action_vector_idx[0]]))
             self.thread_tav = QThread(parent=self)
             self.worker_tav = WorkerDeviceControlThread(action_vector,
                                                         self.state_barrier_list, self.state_cue_list)
@@ -7781,7 +7789,7 @@ class MainWindow(QMainWindow):
 
             self.thread_tav.start()
         else:
-            print('ERROR: action_vector_list not initialized!')
+            log_gui.info(log.printed('ERROR: action_vector_list not initialized!'))
 
     def mp_start_sound_process(self):
         self.sound_control.start_player()
@@ -7796,11 +7804,11 @@ class MainWindow(QMainWindow):
         self.mp_start_sound_process()
         pass_sound_type = int(self.line_edit_sound.text())
         if pass_sound_type == 1:
-            print('setting sound to noise')
+            log_gui.info(log.printed('setting sound to noise'))
             self.mp_play_sound(pass_sound_type)
             time.sleep(10)
         else:
-            print('setting sound to quite')
+            log_gui.info(log.printed('setting sound to quite'))
             self.mp_play_sound(pass_sound_type)
         self.mp_stop_sound_process()
 
