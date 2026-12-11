@@ -324,20 +324,24 @@ serial timing).
   `main_ryan.py` goes in a commit of its own with no other change, checked by the reference
   comparison. Arduino firmware: compile with warnings as errors (T7) and a `clang-format` file.
 
-- **T51 [P2] An Exposure session's seed does not reproduce it (found 2026-12-11).**
-  `main_ryan.py` calls `random.seed` only in `generate_start_goal_pairs`. Exposure does not go
-  through it and draws its time-outs with `random.gauss(45, 10)` unseeded, so the seed stored
-  for an Exposure session cannot recreate its action vectors. The harness now seeds the
-  generator itself in `sim/rat_session.py`; the program is unchanged. Decide for v2 whether
-  the session seed should cover the time-outs (a behaviour change, in its own commit).
+- ~~**T51 [P2] An Exposure session's seed does not reproduce it (found 2026-12-11).**~~
+  **Fixed in v2 2026-12-11.** `main_ryan.py` calls `random.seed` only in
+  `generate_start_goal_pairs`. Exposure does not go through it and draws its time-outs with
+  `random.gauss(45, 10)` unseeded, so the stored seed could not recreate the session.
+  `main_2s2c_v2.py` now seeds the generator from the session's seed at the top of its Exposure
+  branch. This is the copy's first and so far only difference from `main_ryan.py`, which is
+  unchanged (the harness seeds for it in `sim/rat_session.py`). Checked with the harness's
+  own seeding removed: the eight Exposure conditions repeat, and equal the reference captures.
 
-- **T52 [P2] A simulated run can differ once in a while under load (found 2026-12-11).**
-  One of 64 sessions run eight at a time on the rig's twelve cores differed from its
-  reference from 44 s on. The same condition then equalled the reference in eight reruns
-  with the old and the new harness. Suspect: the frame-locked clock treats a thread that has
-  shown no activity for 50 ms of real time (`GRACE` in `sim/clock.py`) as finished, which a
-  busy machine can trigger early. Until this is settled, rerun a differing session once
-  before reading the difference as a change, and keep to five sessions at a time.
+- ~~**T52 [P2] A simulated run can differ once in a while under load (found 2026-12-11).**~~
+  **Fixed 2026-12-11.** The frame-locked clock gave up on a woken thread after 50 ms of real
+  time without clock activity, which a busy machine could run out while the thread was still
+  working (caught once with the rat's thread in the middle of planning a path). The scheduler
+  now asks Linux (`/proc/self/task`) whether any thread of the process is running, waiting
+  for a processor or waiting for the disk, and gives a thread up only when none is. Measured
+  with sixteen sessions at a time on twelve cores, 40 sessions: 6 differed from the reference
+  before, 0 after, in the same total time. The allowance runs out about four times per
+  session, so the extra look costs nothing. Outside Linux the 50 ms alone still decides.
 
 - **T8 [P1] Schema startup check**: refuse to start if the database's `user_version` or columns
   don't match `schema.sql`; stamp the rig's copy (version 0, same layout) as version 1.
