@@ -28,6 +28,7 @@ import csv
 import glob
 import json
 import os
+import random
 import sqlite3
 import sys
 from typing import Any
@@ -197,6 +198,10 @@ def main() -> None:
     window.label_delay_data.setText('0')
     window.line_edit_reward_volume.setText('150')
     sim.seed = args.seed
+    # The program seeds Python's random generator from the session's seed only when it draws
+    # start and goal pairs. An Exposure session draws its time-outs without that, so seed here
+    # as well, or no two Exposure runs would be the same.
+    random.seed(args.seed)
     window.init_session_data()
     action_vectors = window.session_general_info['action_vector_list']
 
