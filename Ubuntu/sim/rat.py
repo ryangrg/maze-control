@@ -27,7 +27,12 @@ from sim.tracker import subject
 
 ARM_OF_JUNCTION = {13: 12, 19: 15, 9: 10, 3: 7}
 WELL_ZONES = (1, 5, 17, 21)
-ARM_DIRECTION = {12: (1, 0), 15: (0, 1), 10: (-1, 0), 7: (0, -1)}  # (north, east) out from the centre
+ARM_DIRECTION = {
+    12: (1, 0),
+    15: (0, 1),
+    10: (-1, 0),
+    7: (0, -1),
+}  # (north, east) out from the centre
 JUNCTION_OF_ARM = {arm: junction for junction, arm in ARM_OF_JUNCTION.items()}
 
 _NEIGHBOURS = {}
@@ -55,7 +60,8 @@ def _closed(doors_up):
 
 def route(start, target, doors_up):
     """Regions to walk through from `start` toward `target`, `start` first. If the doors shut the
-    target off, the route ends at the reachable region with the fewest steps left to the target."""
+    target off, the route ends at the reachable region with the fewest steps left to the target.
+    """
     closed = _closed(doors_up)
     reach = _hops(start, closed)
     if target not in reach:
@@ -64,9 +70,16 @@ def route(start, target, doors_up):
     back = _hops(target, closed)
     path = [start]
     while path[-1] != target:
-        path.append(min((region for region in _NEIGHBOURS[path[-1]]
-                         if frozenset((path[-1], region)) not in closed and region in back),
-                        key=lambda region: (back[region], region)))
+        path.append(
+            min(
+                (
+                    region
+                    for region in _NEIGHBOURS[path[-1]]
+                    if frozenset((path[-1], region)) not in closed and region in back
+                ),
+                key=lambda region: (back[region], region),
+            )
+        )
     return path
 
 
@@ -82,7 +95,8 @@ def _off_centre_line(point):
 
 def _leg(a, b):
     """Points to walk through from a to b (both on the track's centre lines, in one region or
-    in neighbouring ones), b last: straight where they line up, otherwise round the ring corner."""
+    in neighbouring ones), b last: straight where they line up, otherwise round the ring corner.
+    """
     if abs(a[0] - b[0]) < 1e-6 or abs(a[1] - b[1]) < 1e-6:
         return [b]
     a_on_spur = abs(a[0]) > maze.RING + 1e-6 and abs(a[1]) > maze.RING + 1e-6
@@ -152,15 +166,25 @@ class Rat:
             if trial in self.mistakes:
                 wrong = list(self.mistakes[trial])
             elif self.random.random() < self.error_rate:
-                others = [zone for zone in WELL_ZONES if zone != trigger
-                          and zone in maze.reachable(self._region, maze.rig.doors_up)]
+                others = [
+                    zone
+                    for zone in WELL_ZONES
+                    if zone != trigger and zone in maze.reachable(self._region, maze.rig.doors_up)
+                ]
                 self.random.shuffle(others)
-                wrong = others[:2 if self.random.random() < 0.25 else 1]
+                wrong = others[: 2 if self.random.random() < 0.25 else 1]
             else:
                 wrong = []
             self._queue = wrong + [trigger]
-            self._trial = {'trial': trial, 'action_idx': index, 'start_arm': start_arm, 'goal': trigger,
-                           'wrong': list(wrong), 'visited': [], 'regions': [self._region]}
+            self._trial = {
+                'trial': trial,
+                'action_idx': index,
+                'start_arm': start_arm,
+                'goal': trigger,
+                'wrong': list(wrong),
+                'visited': [],
+                'regions': [self._region],
+            }
             self.ledger.append(self._trial)
         elif kind == 5:
             last = worker.reward_zone
@@ -178,7 +202,7 @@ class Rat:
             return trigger if self._phase == 0 else ARM_OF_JUNCTION[trigger]
         if trigger != 0:
             return trigger
-        for later in vectors[index + 1:]:  # nothing to wait for now: get ready for what comes next
+        for later in vectors[index + 1 :]:  # nothing to wait for now: get ready for what comes next
             if int(later[1]) != 0:
                 return int(later[1]) if int(later[0]) in (2, 3) else None
         return None
@@ -207,8 +231,12 @@ class Rat:
             subject.move_to(first if first not in WELL_ZONES else 11)
         region = maze.region_at(subject.north, subject.east)
         if region:
-            if region != self._region and self._index is not None and self.ledger \
-                    and self._index == self.ledger[-1]['action_idx']:
+            if (
+                region != self._region
+                and self._index is not None
+                and self.ledger
+                and self._index == self.ledger[-1]['action_idx']
+            ):
                 self.ledger[-1]['regions'].append(region)
             self._region = region
         current = self._vector()
@@ -220,21 +248,26 @@ class Rat:
         target = self._target(index, vectors)
         if target is None:
             return
-        if int(vectors[index][0]) == 4 and self._region in WELL_ZONES \
-                and (not self._trial['visited'] or self._trial['visited'][-1] != self._region):
+        if (
+            int(vectors[index][0]) == 4
+            and self._region in WELL_ZONES
+            and (not self._trial['visited'] or self._trial['visited'][-1] != self._region)
+        ):
             if math.dist((subject.north, subject.east), maze.REGION_CENTRE[self._region]) < 1e-6:
                 self._trial['visited'].append(self._region)
         path = route(self._region, target, maze.rig.doors_up)
         here = (subject.north, subject.east)
         points = []
-        for region in (path[1:] if len(path) > 1 else path):
+        for region in path[1:] if len(path) > 1 else path:
             points += _leg(points[-1] if points else here, maze.REGION_CENTRE[region])
         left = self.speed * dt
         for point in points:
             distance = math.dist(here, point)
             if distance > left:
-                here = (here[0] + (point[0] - here[0]) * left / distance,
-                        here[1] + (point[1] - here[1]) * left / distance)
+                here = (
+                    here[0] + (point[0] - here[0]) * left / distance,
+                    here[1] + (point[1] - here[1]) * left / distance,
+                )
                 left = 0.0
                 break
             here, left = point, left - distance
@@ -264,7 +297,8 @@ class Rat:
     @staticmethod
     def expected_turns(entry):
         """The first and second turn of a trial from the regions the rat walked through, by
-        geometry: the turn out of the start arm at the centre, then the turn at the next junction."""
+        geometry: the turn out of the start arm at the centre, then the turn at the next junction.
+        """
         regions = entry['regions']
         start = entry['start_arm']
         first = second = ''
@@ -272,13 +306,24 @@ class Rat:
         if arm is not None and start in ARM_DIRECTION:
             into_centre = tuple(-v for v in ARM_DIRECTION[start])
             first = _turn(into_centre, ARM_DIRECTION[arm])
-            after = regions[regions.index(arm) + 1:]
-            ring = next((r for r in after if r not in ARM_DIRECTION and r not in ARM_OF_JUNCTION and r != 11
-                         and r not in WELL_ZONES), None)
+            after = regions[regions.index(arm) + 1 :]
+            ring = next(
+                (
+                    r
+                    for r in after
+                    if r not in ARM_DIRECTION
+                    and r not in ARM_OF_JUNCTION
+                    and r != 11
+                    and r not in WELL_ZONES
+                ),
+                None,
+            )
             if ring is not None:
                 junction = maze.REGION_CENTRE[JUNCTION_OF_ARM[arm]]
                 centre = maze.REGION_CENTRE[ring]
-                second = _turn(ARM_DIRECTION[arm], (centre[0] - junction[0], centre[1] - junction[1]))
+                second = _turn(
+                    ARM_DIRECTION[arm], (centre[0] - junction[0], centre[1] - junction[1])
+                )
         return [first, second]
 
 

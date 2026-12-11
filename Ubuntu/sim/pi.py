@@ -35,8 +35,8 @@ BLANK_LEVEL = 40  # grey level of the blank picture
 def make_frame(step, time_stamp, x, y, zone, picture=None):
     frame = np.full((480, 480, 3), BLANK_LEVEL, dtype=np.uint8) if picture is None else picture
     for row in range(4):
-        frame[row, 0, 0] = (step // 100 ** row) % 100
-        frame[4 + row, 0, 0] = (time_stamp // 100 ** row) % 100
+        frame[row, 0, 0] = (step // 100**row) % 100
+        frame[4 + row, 0, 0] = (time_stamp // 100**row) % 100
     frame[8, 0, 0] = x
     frame[9, 0, 0] = y
     frame[10, 0, 0] = zone
@@ -55,6 +55,7 @@ class SubjectSource:
     def next(self):
         """Return (session seconds since start at which the frame is due, step, time_stamp, x, y, zone)."""
         from sim.rat import rat
+
         rat.step(1.0 / self.fps)  # the walking rat, when one is running, moves once per frame
         self.step += 1
         due = self.step / self.fps
@@ -103,7 +104,9 @@ class MockPi:
         self.ready = threading.Barrier(3)
         self.frames = 0
         self.consumed = None  # set by the harness: consumed(time_stamp) -> has the worker taken it?
-        self.took = None  # set by the harness: took(time_stamp) -> did the session video worker take it?
+        self.took = (
+            None  # set by the harness: took(time_stamp) -> did the session video worker take it?
+        )
         self.stopping = None  # set by the harness: has that worker been told to stop?
         self.written = None  # set by the harness: frames the program has written to video files
         self._session_stream = False  # this stream's frames are taken by the session video worker
@@ -150,7 +153,9 @@ class MockPi:
             self.streaming.wait()
             source = self.source
             source.start()
-            real_time.sleep(0.3)  # let the worker's subscription settle, so no first frames are lost
+            real_time.sleep(
+                0.3
+            )  # let the worker's subscription settle, so no first frames are lost
             t_start = time.time()
             clock.release()
             while self.streaming.is_set():
@@ -159,8 +164,12 @@ class MockPi:
                 if not self.streaming.is_set():
                     break
                 written = self.written() if self.written else 0
-                server_pub.send(msgpack.packb(make_frame(step, time_stamp, x, y, zone, self._picture(x, y, zone)),
-                                              default=msgpack_numpy.encode))
+                server_pub.send(
+                    msgpack.packb(
+                        make_frame(step, time_stamp, x, y, zone, self._picture(x, y, zone)),
+                        default=msgpack_numpy.encode,
+                    )
+                )
                 self.frames += 1
                 self._wait_until_consumed(time, time_stamp, written)
 
@@ -169,6 +178,7 @@ class MockPi:
         if sim.headless():
             return None
         from sim import draw, maze, tracker
+
         if isinstance(self.source, SubjectSource):
             self.displayed = subject
         else:  # a replay: draw a rat where the recorded coordinates put it
@@ -178,9 +188,15 @@ class MockPi:
                 self.displayed.present = False
             else:
                 north, east = maze.tracking_to_world(x, y)
-                self.displayed.north, self.displayed.east, self.displayed.present = north, east, True
+                self.displayed.north, self.displayed.east, self.displayed.present = (
+                    north,
+                    east,
+                    True,
+                )
                 if (x, y) != self._last_xy and self._last_xy is not None:
-                    self.displayed.heading = float(np.degrees(np.arctan2(y - self._last_xy[1], x - self._last_xy[0])) % 360)
+                    self.displayed.heading = float(
+                        np.degrees(np.arctan2(y - self._last_xy[1], x - self._last_xy[0])) % 360
+                    )
                 self._last_xy = (x, y)
         return draw.camera_frame(self.displayed, maze.rig.doors_up)
 
@@ -189,12 +205,15 @@ class MockPi:
         and, when it is the session video worker, until that worker has finished with the frame
         (its last step is to write it to the video file; `written` is the count before sending).
         Otherwise a stop that falls while the worker is still busy with a frame is or is not seen
-        before the next frame, by chance."""
+        before the next frame, by chance.
+        """
         if not clock.frame_locked() or self.consumed is None:
             return
         deadline = real_time.time() + 2.0
         while self.streaming.is_set() and real_time.time() < deadline:
-            if self.consumed(time_stamp) and not (self.took(time_stamp) and self.written() <= written):
+            if self.consumed(time_stamp) and not (
+                self.took(time_stamp) and self.written() <= written
+            ):
                 break
             time.touch()
             real_time.sleep(0.0001)

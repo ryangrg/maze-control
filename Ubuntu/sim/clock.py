@@ -94,7 +94,8 @@ class FrameTime:
 
     def thread_starting(self):
         """A thread is being started. Session time waits until it parks for the first time (or the
-        grace period passes), so its first wait is counted from the time it was started at."""
+        grace period passes), so its first wait is counted from the time it was started at.
+        """
         with self.cv:
             self.starting += 1
             self._touch()
@@ -132,7 +133,11 @@ class FrameTime:
         finally:
             self.cv.acquire()
         deadline = real_time.time() + 1.0
-        while self.pong < number and self.gui_thread not in self.parked and real_time.time() < deadline:
+        while (
+            self.pong < number
+            and self.gui_thread not in self.parked
+            and real_time.time() < deadline
+        ):
             self.cv.wait(0.05)
 
     def _schedule(self):
@@ -141,13 +146,21 @@ class FrameTime:
                 # 1. wait until some thread is parked and none is still reacting
                 while not self.parked or self.busy or self.holds or self.starting:
                     self.cv.wait(GRACE if self.busy or self.starting else None)
-                    if (self.busy or self.starting) and real_time.time() - self.last_activity >= GRACE:
+                    if (
+                        self.busy or self.starting
+                    ) and real_time.time() - self.last_activity >= GRACE:
                         self.busy.clear()
                         self.starting = 0
                 # 2. let the GUI thread finish what those threads queued for it
                 changes = self.changes
                 self._drain_gui()
-                if self.changes != changes or self.busy or self.holds or self.starting or not self.parked:
+                if (
+                    self.changes != changes
+                    or self.busy
+                    or self.holds
+                    or self.starting
+                    or not self.parked
+                ):
                     continue
                 # 3. move session time to the earliest wake time and release those threads
                 self.now = max(self.now, min(self.parked.values()))
@@ -177,7 +190,9 @@ def time_module():
 
 def sleep_until(session_time):
     clock = time_module()
-    clock.sleep(max(session_time - clock.time(), 0))  # a frame that took long to draw is already due
+    clock.sleep(
+        max(session_time - clock.time(), 0)
+    )  # a frame that took long to draw is already due
 
 
 def attach_gui():

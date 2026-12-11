@@ -34,8 +34,19 @@ program = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM n
 from PyQt5.QtCore import QEventLoop, QObject, QTimer, pyqtSlot
 from PyQt5.QtWidgets import QApplication
 
-EVENT_COLUMNS = ['act_idx', 'act_type', 'frame', 'time_stamp', 'zone', 'x_cord', 'y_cord', 'time_dur',
-                 'start_arm', 'goal_loc', 'cue_ort']
+EVENT_COLUMNS = [
+    'act_idx',
+    'act_type',
+    'frame',
+    'time_stamp',
+    'zone',
+    'x_cord',
+    'y_cord',
+    'time_dur',
+    'start_arm',
+    'goal_loc',
+    'cue_ort',
+]
 # what must be equal for the replay to count as the same session
 EXACT = ['act_idx', 'act_type', 'zone', 'start_arm', 'goal_loc', 'cue_ort']
 
@@ -50,8 +61,9 @@ def run_until(condition, timeout=None):
     deadline = None if timeout is None else time.time() + timeout
     timer = QTimer()
     timer.setInterval(1)
-    timer.timeout.connect(lambda: (condition() or (deadline is not None and time.time() >= deadline))
-                          and loop.quit())
+    timer.timeout.connect(
+        lambda: (condition() or (deadline is not None and time.time() >= deadline)) and loop.quit()
+    )
     timer.start()
     loop.exec_()
     timer.stop()
@@ -101,7 +113,9 @@ class SessionEnder(QObject):
     def _close(self):
         if self.clicked and self.worker_done and not self.done:
             self.done = True
-            clock.time_module().sleep(3.0137)  # session time; an odd length, so the GUI thread wakes alone
+            clock.time_module().sleep(
+                3.0137
+            )  # session time; an odd length, so the GUI thread wakes alone
             QApplication.processEvents()  # the video worker's last signals
             self.window.close()
 
@@ -117,14 +131,18 @@ def compare(recorded, replayed):
     for rec, rep in zip(recorded, replayed):
         fields = [name for name in EXACT if str(rec[name]) != str(rep[name])]
         if fields:
-            different.append((rec['act_idx'], fields, [rec[n] for n in fields], [rep[n] for n in fields]))
+            different.append(
+                (rec['act_idx'], fields, [rec[n] for n in fields], [rep[n] for n in fields])
+            )
         worst_ms = max(worst_ms, abs(int(rec['time_stamp']) - int(rep['time_stamp'])))
         worst_frames = max(worst_frames, abs(int(rec['frame']) - int(rep['frame'])))
     for line in different[:10]:
         print('[SIM] differs at action vector', *line)
     compared = min(len(recorded), len(replayed))
-    print(f'[SIM] {compared - len(different)} of {compared} events equal in {EXACT}; largest difference '
-          f'in time stamp {worst_ms} ms, in frame {worst_frames}')
+    print(
+        f'[SIM] {compared - len(different)} of {compared} events equal in {EXACT}; largest difference '
+        f'in time stamp {worst_ms} ms, in frame {worst_frames}'
+    )
     return same and not different
 
 
@@ -151,7 +169,9 @@ def main(case_dir):
     window.label_sex_data.setText(case['sex'])
     window.label_behavior_data.setText(case['behavior'])
     # the inverse of the program's session-number rule (Exposure sessions are '1e' and '2e')
-    window.label_last_session_data.setText({'1': 'None', '1e': 'None', '2e': '1e'}.get(number) or str(int(number) - 1))
+    window.label_last_session_data.setText(
+        {'1': 'None', '1e': 'None', '2e': '1e'}.get(number) or str(int(number) - 1)
+    )
     window.label_cue_conf_data.setText(case['cue_conf'])
     window.label_session_type_data.setText(case['session_type'])
     window.label_delay_data.setText(str(case['delay']))
@@ -162,8 +182,18 @@ def main(case_dir):
 
     def confirm_at_recorded_time(message):
         """Stands in for the "Place rat in starting arm" dialog: Ok at the recorded moment."""
-        run_until(lambda: case['ok_time_stamp'] <= window.worker_trsv.session_video_offset_time <= last_time_stamp)
-        record.log('replay', 'session_start_confirmed', time_stamp=int(window.worker_trsv.session_video_offset_time))
+        run_until(
+            lambda: (
+                case['ok_time_stamp']
+                <= window.worker_trsv.session_video_offset_time
+                <= last_time_stamp
+            )
+        )
+        record.log(
+            'replay',
+            'session_start_confirmed',
+            time_stamp=int(window.worker_trsv.session_video_offset_time),
+        )
         return True
 
     window.run_session_dialog = confirm_at_recorded_time
@@ -180,9 +210,14 @@ def main(case_dir):
     # stops the control and video workers, so the recording's last frame is one second after the
     # click. Click it at that moment.
     ender = SessionEnder(
-        window, click_when=lambda time_stamp: source.extra > 0 or time_stamp >= last_time_stamp - 1000,
-        on_click=lambda: record.log('replay', 'close_session_clicked',
-                                    time_stamp=int(window.worker_trsv.session_video_offset_time)))
+        window,
+        click_when=lambda time_stamp: source.extra > 0 or time_stamp >= last_time_stamp - 1000,
+        on_click=lambda: record.log(
+            'replay',
+            'close_session_clicked',
+            time_stamp=int(window.worker_trsv.session_video_offset_time),
+        ),
+    )
     window.worker_trsv.update_coordinates.connect(ender.frame)
     window.worker_trsc.finished.connect(ender.worker_finished)
     # the control worker then writes its files, waits 5 s and lowers the doors; then the program closes
@@ -195,11 +230,13 @@ def main(case_dir):
     connection = sqlite3.connect(sim.db_path())
     connection.row_factory = sqlite3.Row
     rows = connection.execute(
-        '''SELECT action_vector_idx AS act_idx, action_vector_type AS act_type, frame, time_stamp, zone,
+        """SELECT action_vector_idx AS act_idx, action_vector_type AS act_type, frame, time_stamp, zone,
                   x_coordinate AS x_cord, y_coordinate AS y_cord, time_duration AS time_dur,
                   start_arm, goal_location AS goal_loc, cue_orientation AS cue_ort
            FROM session_event WHERE session_id = ? AND action_vector_type != 'Presession'
-           ORDER BY rowid''', (session_id,)).fetchall()
+           ORDER BY rowid""",
+        (session_id,),
+    ).fetchall()
     connection.close()
     replayed = [dict(row) for row in rows]
     # this run's device commands with their session times, for comparing runs
@@ -211,8 +248,10 @@ def main(case_dir):
         writer = csv.DictWriter(f, fieldnames=EVENT_COLUMNS)
         writer.writeheader()
         writer.writerows(replayed)
-    print(f"[SIM] replayed session {case['session_id']} ({case['session_type']}, {case['cue_conf']}); "
-          f'recording ends at {last_time_stamp} ms')
+    print(
+        f'[SIM] replayed session {case["session_id"]} ({case["session_type"]}, {case["cue_conf"]}); '
+        f'recording ends at {last_time_stamp} ms'
+    )
     ok = compare(recorded, replayed)
     print('[SIM] replay matches the recording' if ok else '[SIM] replay DIFFERS from the recording')
     sys.exit(0 if ok else 1)

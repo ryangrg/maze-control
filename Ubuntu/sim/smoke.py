@@ -54,7 +54,11 @@ def main():
     window.mp_start_sound_process()
     window.mp_play_sound(1)
     window.mp_stop_sound_process()
-    assert [e['command'] for e in commands('sound')] == ['start_player', 'play_sound', 'stop_player']
+    assert [e['command'] for e in commands('sound')] == [
+        'start_player',
+        'play_sound',
+        'stop_player',
+    ]
 
     # the real video-only worker, reading the mock Pi stream (it waits 3 s before asking for frames)
     window.thread_run_video()

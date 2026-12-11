@@ -6,11 +6,13 @@ from PyQt5.QtWidgets import QGridLayout, QLabel, QPushButton, QWidget
 from sim.tracker import subject
 
 # Tracker zone numbers laid out as on the maze with north at the top (None: no zone there)
-ZONE_GRID = [[5, 8, 13, 16, 21],
-             [4, None, 12, None, 20],
-             [3, 7, 11, 15, 19],
-             [2, None, 10, None, 18],
-             [1, 6, 9, 14, 17]]
+ZONE_GRID = [
+    [5, 8, 13, 16, 21],
+    [4, None, 12, None, 20],
+    [3, 7, 11, 15, 19],
+    [2, None, 10, None, 18],
+    [1, 6, 9, 14, 17],
+]
 
 
 class SubjectPanel(QWidget):

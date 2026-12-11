@@ -33,10 +33,19 @@ def log(device, command, **details):
         if _log_file is None:
             os.makedirs(sim.run_dir(), exist_ok=True)
             _log_file = open(os.path.join(sim.run_dir(), 'device_log.jsonl'), 'a')
-            _log_file.write(json.dumps({'t': 0, 'device': 'sim', 'command': 'start',
-                                        'wall_time': real_time.strftime('%Y-%m-%d %H:%M:%S'),
-                                        'speed': sim.clock.speed()}) + '\n')
+            _log_file.write(
+                json.dumps(
+                    {
+                        't': 0,
+                        'device': 'sim',
+                        'command': 'start',
+                        'wall_time': real_time.strftime('%Y-%m-%d %H:%M:%S'),
+                        'speed': sim.clock.speed(),
+                    }
+                )
+                + '\n'
+            )
         _log_file.write(json.dumps(event) + '\n')
         _log_file.flush()
     text = ' '.join(f'{key}={value}' for key, value in details.items())
-    print(f"[SIM +{event['t']:.3f}] {device} {command} {text}")
+    print(f'[SIM +{event["t"]:.3f}] {device} {command} {text}')

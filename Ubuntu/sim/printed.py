@@ -28,6 +28,7 @@ class _Recorder:
 
     def write(self, text):
         from sim import record
+
         ident = threading.get_ident()
         with _lock:
             *lines, rest = (self._pending.pop(ident, '') + text).split('\n')
@@ -35,7 +36,9 @@ class _Recorder:
                 self._pending[ident] = rest
             for line in lines:
                 self._stream.write(line + '\n')
-                _log_file.write(json.dumps({'t': record.now(), 'stream': self._name, 'text': line}) + '\n')
+                _log_file.write(
+                    json.dumps({'t': record.now(), 'stream': self._name, 'text': line}) + '\n'
+                )
             if lines:
                 self._stream.flush()
                 _log_file.flush()

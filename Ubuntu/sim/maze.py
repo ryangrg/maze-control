@@ -39,16 +39,31 @@ RING = 1.0  # distance of the ring's centreline from the maze centre
 
 # Regions joined by track with no door between them come first, then the pairs a door separates
 _DOOR_PAIRS = [frozenset(door['closes_zones']) for door in DOORS]
-_EDGES = ([frozenset(edge) for edge in _ZONES['walkable_edges']]
-          + [frozenset(pair) for pair in _ZONES['corner_pairs']['pairs']]
-          + [frozenset(pair) for pair in ((2, 6), (4, 8), (14, 18), (16, 20))])  # ring halves meet at the corners
+_EDGES = (
+    [frozenset(edge) for edge in _ZONES['walkable_edges']]
+    + [frozenset(pair) for pair in _ZONES['corner_pairs']['pairs']]
+    + [frozenset(pair) for pair in ((2, 6), (4, 8), (14, 18), (16, 20))]
+)  # ring halves meet at the corners
 
 # A point in the middle of each region, for placing the simulated rat by zone number
 REGION_CENTRE = {
-    11: (0.0, 0.0), 12: (0.5, 0.0), 10: (-0.5, 0.0), 15: (0.0, 0.5), 7: (0.0, -0.5),
-    13: (RING, 0.0), 9: (-RING, 0.0), 19: (0.0, RING), 3: (0.0, -RING),
-    8: (RING, -0.55), 16: (RING, 0.55), 6: (-RING, -0.55), 14: (-RING, 0.55),
-    4: (0.55, -RING), 2: (-0.55, -RING), 20: (0.55, RING), 18: (-0.55, RING),
+    11: (0.0, 0.0),
+    12: (0.5, 0.0),
+    10: (-0.5, 0.0),
+    15: (0.0, 0.5),
+    7: (0.0, -0.5),
+    13: (RING, 0.0),
+    9: (-RING, 0.0),
+    19: (0.0, RING),
+    3: (0.0, -RING),
+    8: (RING, -0.55),
+    16: (RING, 0.55),
+    6: (-RING, -0.55),
+    14: (-RING, 0.55),
+    4: (0.55, -RING),
+    2: (-0.55, -RING),
+    20: (0.55, RING),
+    18: (-0.55, RING),
     **{well['zone']: (well['north_m'], well['east_m']) for well in WELLS.values()},
 }
 
@@ -86,6 +101,7 @@ def tracking_to_world(x, y):
 
 # ---------------------------------------------------------------- regions and reachability
 
+
 def region_at(north, east):
     """The stretch of track (numbered like its zone) that a point lies in, 0 if off the track."""
     an, ae = abs(north), abs(east)
@@ -108,7 +124,9 @@ def _region(north, east, an, ae):
             return 15 if east > 0 else 7
         return 19 if east > 0 else 3
     if an > 0.95 and ae > 0.95 and an + ae > 2.12:  # the diagonal spur that holds the well
-        return {(True, False): 5, (True, True): 21, (False, False): 1, (False, True): 17}[(north > 0, east > 0)]
+        return {(True, False): 5, (True, True): 21, (False, False): 1, (False, True): 17}[
+            (north > 0, east > 0)
+        ]
     if an >= ae:  # north or south ring
         if north > 0:
             return 8 if east < 0 else 16
@@ -180,9 +198,11 @@ def region_map():
 
 # ---------------------------------------------------------------- simulated hardware state
 
+
 class RigState:
     """What the simulated hardware is doing now, as set by the stand-in devices (sim/devices.py):
-    which doors are raised, what the cue displays were last sent and the rewards delivered."""
+    which doors are raised, what the cue displays were last sent and the rewards delivered.
+    """
 
     # StimulusDisplay commands (MazeControl_ZMQ.py): which monitor shows the cue, if any
     CUE_MONITOR = {'2': 'N', '3': 'E', '4': 'S', '5': 'W'}

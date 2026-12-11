@@ -46,18 +46,36 @@ class FakeInstrument:
     def write_register(self, register, value):
         self.registers[register] = value
         self._apply(register, [int(value)])
-        record.log(node_name(self.address), 'write_register', id=self.address, register=register, value=value)
+        record.log(
+            node_name(self.address),
+            'write_register',
+            id=self.address,
+            register=register,
+            value=value,
+        )
 
     def write_registers(self, register, values):
         values = [int(v) for v in values]
         for offset, value in enumerate(values):
             self.registers[register + offset] = value
         self._apply(register, values)
-        record.log(node_name(self.address), 'write_registers', id=self.address, register=register, values=values)
+        record.log(
+            node_name(self.address),
+            'write_registers',
+            id=self.address,
+            register=register,
+            values=values,
+        )
 
     def read_register(self, register):
         value = self.registers.get(register, 0)
-        record.log(node_name(self.address), 'read_register', id=self.address, register=register, value=value)
+        record.log(
+            node_name(self.address),
+            'read_register',
+            id=self.address,
+            register=register,
+            value=value,
+        )
         return value
 
 

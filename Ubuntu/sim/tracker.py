@@ -9,7 +9,8 @@ class Subject:
     """The rat's position in metres north and east of the maze centre, its heading in degrees
     (0 = facing north, 90 = east), and what the tracker reports for that position: x and y in
     tracking units (240 grid) and the zone the Pi's rule gives them. `present` is False while
-    the rat is off the maze; the tracker then reports x = y = 0 and zone 0."""
+    the rat is off the maze; the tracker then reports x = y = 0 and zone 0.
+    """
 
     def __init__(self):
         self.present = False

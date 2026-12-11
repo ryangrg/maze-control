@@ -1,5 +1,4 @@
-"""
-Software-in-the-loop (SIL) mode: run the control program with no rig hardware.
+"""Software-in-the-loop (SIL) mode: run the control program with no rig hardware.
 
 Set the environment variable MAZE_CONTROL_SIM=1 before starting main_ryan.py. In this mode:
 
@@ -34,7 +33,7 @@ seed = None
 # The mock Pi's address. MAZE_CONTROL_SIM_INSTANCE=<n> gives each of several simulated programs
 # running side by side its own loopback address (127.0.0.1 + n; Linux answers on all of 127/8),
 # so their tracker streams, which use fixed ports, do not collide.
-HOST = f"127.0.0.{1 + int(os.environ.get('MAZE_CONTROL_SIM_INSTANCE', '0') or 0)}"
+HOST = f'127.0.0.{1 + int(os.environ.get("MAZE_CONTROL_SIM_INSTANCE", "0") or 0)}'
 
 # Stand-in for local_config.json; only the mock Pi is ever connected to in SIL mode
 CONFIG = {'video_pi_host': HOST, 'display_a_host': HOST, 'display_b_host': HOST}
@@ -44,9 +43,11 @@ def load_program():
     """The control program under test, as a module. MAZE_CONTROL_SIM_PROGRAM names it (the file
     name without .py); the default is main_ryan. The harness loads the program only through
     here, so the same checks run on the original and on a refactored copy and their captures
-    can be compared."""
+    can be compared.
+    """
     import importlib
     import sys
+
     if CODE_DIR not in sys.path:
         sys.path.insert(0, CODE_DIR)
     return importlib.import_module(os.environ.get('MAZE_CONTROL_SIM_PROGRAM') or 'main_ryan')
@@ -93,6 +94,7 @@ def prepare():
         connection.close()
     os.chdir(run_dir())
     from sim import pi, printed
+
     printed.install()
     pi.start()
     print(f'[SIM] simulated rig; working folder {run_dir()}')
@@ -101,7 +103,8 @@ def prepare():
 def headless():
     """MAZE_CONTROL_SIM_HEADLESS=1: a run for checking logic only. The session video worker still
     receives and decodes every frame, and the coordinate CSV and database rows are written, but
-    no frame is drawn in the window and no video file is written."""
+    no frame is drawn in the window and no video file is written.
+    """
     return os.environ.get('MAZE_CONTROL_SIM_HEADLESS', '') == '1'
 
 
@@ -111,7 +114,9 @@ video_frames_written = 0  # frames the program has handed to a video file, in th
 class _CountingVideoWriter:
     """Stands in for cv2.VideoWriter: counts the frames written, and in a headless run writes no
     file. Writing a frame is the last thing a video worker does with it, so the count tells the
-    mock Pi when the worker has finished with a frame (see MockPi._wait_until_consumed)."""
+    mock Pi when the worker has finished with a frame (see MockPi._wait_until_consumed).
+    """
+
     real = None  # the real cv2.VideoWriter; None in a headless run
 
     def __init__(self, *args):
@@ -130,6 +135,7 @@ class _CountingVideoWriter:
 
 class _Cv2WithCountedVideoFiles:
     """cv2 as the program sees it: everything unchanged but VideoWriter."""
+
     VideoWriter = _CountingVideoWriter
 
     def __init__(self, cv2):
@@ -141,6 +147,7 @@ class _Cv2WithCountedVideoFiles:
 
 def _count_video_output(window):
     import sys
+
     program = sys.modules[type(window).__module__]
     if not isinstance(program.cv2, _Cv2WithCountedVideoFiles):
         _CountingVideoWriter.real = None if headless() else program.cv2.VideoWriter
@@ -151,8 +158,10 @@ def _count_video_output(window):
 
 def attach(window):
     """Call after the main window exists: lets the frame-locked clock wait on the GUI thread and
-    lets the mock Pi see whether the session video worker has taken a frame."""
+    lets the mock Pi see whether the session video worker has taken a frame.
+    """
     from sim import clock, pi
+
     clock.attach_gui()
     _count_video_output(window)
 
@@ -188,4 +197,5 @@ def attach(window):
     # every session started in this program (sim/rat.py). Without it the subject is moved by hand.
     if os.environ.get('MAZE_CONTROL_SIM_RAT', '') != '':
         from sim.rat import rat
+
         rat.start(window, error_rate=float(os.environ['MAZE_CONTROL_SIM_RAT']), place_at_start=True)

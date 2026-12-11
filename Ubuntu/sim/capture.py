@@ -28,7 +28,11 @@ import sqlite3
 import sys
 
 STAMP = re.compile(r'\d{8}_\d{6}')
-RUNTIME_FILES = ['actuator_parameters.json', 'state_variables_ryan.json', 'syringe_pump_parameters_list_30ml.json']
+RUNTIME_FILES = [
+    'actuator_parameters.json',
+    'state_variables_ryan.json',
+    'syringe_pump_parameters_list_30ml.json',
+]
 SHOWN = 3  # differing lines shown per file
 
 
@@ -60,7 +64,12 @@ def make(run_dir, capture_dir):
 
     lines = []
     connection = sqlite3.connect(os.path.join(run_dir, 'MazeControl.db'))
-    tables = [row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+    tables = [
+        row[0]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+        )
+    ]
     for table in tables:
         cursor = connection.execute(f'SELECT * FROM [{table}] ORDER BY rowid')
         columns = [column[0] for column in cursor.description]
@@ -85,7 +94,9 @@ def make(run_dir, capture_dir):
         try:
             output[name] = clean(data.decode('utf-8')).splitlines()
         except UnicodeDecodeError:
-            output[name] = [f'not text: {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}']
+            output[name] = [
+                f'not text: {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}'
+            ]
 
     manifest = {}
     for name, lines in sorted(output.items()):
@@ -120,10 +131,14 @@ def compare_one(reference, new, label=''):
             with open(os.path.join(new, name)) as f:
                 b = f.read().splitlines()
             different = [i for i in range(min(len(a), len(b))) if a[i] != b[i]]
-            print(f'{label}{name}: {len(a)} lines in the reference, {len(b)} in the new run, '
-                  f'{len(different)} of the shared lines differ')
+            print(
+                f'{label}{name}: {len(a)} lines in the reference, {len(b)} in the new run, '
+                f'{len(different)} of the shared lines differ'
+            )
             for i in different[:SHOWN]:
-                print(f'    line {i + 1}\n      reference: {a[i][:200]}\n      new run:   {b[i][:200]}')
+                print(
+                    f'    line {i + 1}\n      reference: {a[i][:200]}\n      new run:   {b[i][:200]}'
+                )
             if not different and len(a) != len(b):
                 longer, which = (a, 'reference') if len(a) > len(b) else (b, 'new run')
                 print(f'    first extra line, in the {which}: {longer[min(len(a), len(b))][:200]}')
@@ -133,8 +148,11 @@ def compare_one(reference, new, label=''):
 def compare(reference, new):
     if os.path.exists(os.path.join(reference, 'MANIFEST.json')):
         return compare_one(reference, new)
-    runs = sorted(name for name in os.listdir(reference)
-                  if os.path.exists(os.path.join(reference, name, 'MANIFEST.json')))
+    runs = sorted(
+        name
+        for name in os.listdir(reference)
+        if os.path.exists(os.path.join(reference, name, 'MANIFEST.json'))
+    )
     equal = 0
     for run in runs:
         if not os.path.exists(os.path.join(new, run, 'MANIFEST.json')):
@@ -148,7 +166,7 @@ def compare(reference, new):
 if __name__ == '__main__':
     if len(sys.argv) == 4 and sys.argv[1] == 'make':
         for name, entry in make(sys.argv[2], sys.argv[3]).items():
-            print(f"{entry['lines']:8d} lines  {name}")
+            print(f'{entry["lines"]:8d} lines  {name}')
     elif len(sys.argv) == 4 and sys.argv[1] == 'compare':
         same = compare(sys.argv[2], sys.argv[3])
         print('captures are equal' if same else 'captures DIFFER')

@@ -83,13 +83,21 @@ def main():
     worker = window.worker_trsc
     deadline = time.time() + TIME_BUDGET
     arrived = {}  # action vector index -> when the subject reached its trigger zone
-    while worker.action_idx < ACTION_VECTORS_TO_RUN and worker.thread_open_session and time.time() < deadline:
+    while (
+        worker.action_idx < ACTION_VECTORS_TO_RUN
+        and worker.thread_open_session
+        and time.time() < deadline
+    ):
         index = worker.action_idx
         action_vector = worker.action_vector_list[index]
         target = int(action_vector[1])
         if index not in arrived:
             arrived[index] = time.time()
-        elif action_vector[0] == 3 and target in START_ARM_OF_END_ZONE and time.time() - arrived[index] > 1:
+        elif (
+            action_vector[0] == 3
+            and target in START_ARM_OF_END_ZONE
+            and time.time() - arrived[index] > 1
+        ):
             target = START_ARM_OF_END_ZONE[target]
         if target != 0 and target != subject.zone:  # trigger zone 0: nothing to wait for
             subject.move_to(target)
@@ -103,12 +111,15 @@ def main():
 
     counts = collections.Counter(e['device'].split('[')[0] for e in record.events)
     connection = sqlite3.connect(sim.db_path())
-    events = connection.execute('SELECT COUNT(*) FROM session_event WHERE session_id = ?',
-                                (session_id,)).fetchone()[0]
+    events = connection.execute(
+        'SELECT COUNT(*) FROM session_event WHERE session_id = ?', (session_id,)
+    ).fetchone()[0]
     connection.close()
     print(f'[SIM] reached action vector {reached}; commands by device: {dict(counts)}')
     print(f'[SIM] session_event rows: {events}; session files: {sorted(os.listdir(path_to_dir))}')
-    assert reached >= ACTION_VECTORS_TO_RUN, 'the session did not advance far enough in the time budget'
+    assert reached >= ACTION_VECTORS_TO_RUN, (
+        'the session did not advance far enough in the time budget'
+    )
     assert path_to_dir.startswith(sim.data_dir())
     assert counts['actuator'] > 0 and counts['pump'] > 0 and counts['sound'] > 0
     assert counts['pump'] == 2, 'expected one reward per trial'

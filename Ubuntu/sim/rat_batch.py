@@ -32,16 +32,35 @@ from sim import capture
 
 # session type -> the "last session" the program is told (it sets the session number)
 SESSION_TYPES = {
-    'Exposure': 'None', 'Fixed Cue 1': '2', 'Fixed Cue 2a': '8', 'Fixed Cue Rotate': '9', 'Fixed No Cue': '4',
-    'Fixed Cue Switch': '13', 'Dark Train': '3', 'Dark Detour': '7', 'Dark Detour No Cue': '3',
-    'Dark Reverse': '7', 'Rotate Train': '3', 'Rotate Detour': '8', 'Rotate Detour Moving': '6',
-    'Rotate Reverse': '10', 'Fixed Cue 1 Twist': '2', 'Fixed No Cue Twist': '23',
-    'Fixed Cue Rotate Twist': '24', 'Fixed Cue Novel Route Twist': '3', 'Fixed Cue Switch Twist': '11',
+    'Exposure': 'None',
+    'Fixed Cue 1': '2',
+    'Fixed Cue 2a': '8',
+    'Fixed Cue Rotate': '9',
+    'Fixed No Cue': '4',
+    'Fixed Cue Switch': '13',
+    'Dark Train': '3',
+    'Dark Detour': '7',
+    'Dark Detour No Cue': '3',
+    'Dark Reverse': '7',
+    'Rotate Train': '3',
+    'Rotate Detour': '8',
+    'Rotate Detour Moving': '6',
+    'Rotate Reverse': '10',
+    'Fixed Cue 1 Twist': '2',
+    'Fixed No Cue Twist': '23',
+    'Fixed Cue Rotate Twist': '24',
+    'Fixed Cue Novel Route Twist': '3',
+    'Fixed Cue Switch Twist': '11',
 }
 PAIRINGS = ['N/NE', 'N/SE', 'N/SW', 'N/NW']
 # name, share of trials with a mistake, walking speed (m/s), seed
-RATS = [('perfect', 0.0, 0.6, 1), ('errs25a', 0.25, 0.6, 2), ('errs25b', 0.25, 0.6, 3),
-        ('errs70', 0.7, 0.6, 4), ('slow', 0.0, 0.2, 5)]
+RATS = [
+    ('perfect', 0.0, 0.6, 1),
+    ('errs25a', 0.25, 0.6, 2),
+    ('errs25b', 0.25, 0.6, 3),
+    ('errs70', 0.7, 0.6, 4),
+    ('slow', 0.0, 0.2, 5),
+]
 
 
 def conditions(only=None):
@@ -52,7 +71,7 @@ def conditions(only=None):
             for name, errors, speed, seed in RATS:
                 if session_type == 'Exposure' and name.startswith('errs'):
                     continue  # Exposure has no wrong wells
-                run = f"{session_type.replace(' ', '_')}__{pairing.replace('/', '-')}__{name}"
+                run = f'{session_type.replace(" ", "_")}__{pairing.replace("/", "-")}__{name}'
                 yield run, session_type, pairing, last_session, errors, speed, seed
 
 
@@ -63,22 +82,52 @@ def work(instance, jobs, out, lock):
         except queue.Empty:
             return
         summary_path = os.path.join(out, run + '.json')
-        environment = dict(os.environ, MAZE_CONTROL_SIM='1', MAZE_CONTROL_SIM_CLOCK='frame',
-                           MAZE_CONTROL_SIM_HEADLESS='1', QT_QPA_PLATFORM='offscreen', OMP_NUM_THREADS='1',
-                           MAZE_CONTROL_SIM_INSTANCE=str(instance), MAZE_CONTROL_SIM_DIR=os.path.join(out, run))
+        environment = dict(
+            os.environ,
+            MAZE_CONTROL_SIM='1',
+            MAZE_CONTROL_SIM_CLOCK='frame',
+            MAZE_CONTROL_SIM_HEADLESS='1',
+            QT_QPA_PLATFORM='offscreen',
+            OMP_NUM_THREADS='1',
+            MAZE_CONTROL_SIM_INSTANCE=str(instance),
+            MAZE_CONTROL_SIM_DIR=os.path.join(out, run),
+        )
         started = time.time()
         shutil.rmtree(os.path.join(out, run), ignore_errors=True)  # an earlier, interrupted try
         with open(os.path.join(out, run + '.log'), 'w') as log:
             code = subprocess.call(
-                [sys.executable, '-u', '-m', 'sim.rat_session', session_type, pairing, '--seed', str(seed),
-                 '--errors', str(errors), '--speed', str(speed), '--last-session', last_session,
-                 '--timeout', '2400', '--out', summary_path],
-                stdout=log, stderr=subprocess.STDOUT, env=environment, preexec_fn=lambda: os.nice(15))
+                [
+                    sys.executable,
+                    '-u',
+                    '-m',
+                    'sim.rat_session',
+                    session_type,
+                    pairing,
+                    '--seed',
+                    str(seed),
+                    '--errors',
+                    str(errors),
+                    '--speed',
+                    str(speed),
+                    '--last-session',
+                    last_session,
+                    '--timeout',
+                    '2400',
+                    '--out',
+                    summary_path,
+                ],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env=environment,
+                preexec_fn=lambda: os.nice(15),
+            )
         try:
             with open(summary_path) as f:
                 summary = json.load(f)
-            text = (f"{summary['reached']}/{summary['action_vectors']} trials={summary['trials']} "
-                    f"errs={summary['trials_with_errors']} end={summary['ended_by']} problems={len(summary['problems'])}")
+            text = (
+                f'{summary["reached"]}/{summary["action_vectors"]} trials={summary["trials"]} '
+                f'errs={summary["trials_with_errors"]} end={summary["ended_by"]} problems={len(summary["problems"])}'
+            )
             capture.make(os.path.join(out, run), os.path.join(out, 'captures', run))
         except (OSError, ValueError, KeyError) as problem:
             text = f'NO SUMMARY OR CAPTURE (crashed or timed out): {problem!r}'
@@ -91,11 +140,18 @@ def main():
     parser.add_argument('out')
     parser.add_argument('--workers', type=int, default=5)
     parser.add_argument('--only', help='run one session type')
-    parser.add_argument('--names', help='a file of run names (first word of each line, as in progress.txt); '
-                                        'only these are run')
-    parser.add_argument('--first-instance', type=int, default=1,
-                        help='first MAZE_CONTROL_SIM_INSTANCE number; give batches that run at the same '
-                             'time ranges that do not overlap')
+    parser.add_argument(
+        '--names',
+        help='a file of run names (first word of each line, as in progress.txt); '
+        'only these are run',
+    )
+    parser.add_argument(
+        '--first-instance',
+        type=int,
+        default=1,
+        help='first MAZE_CONTROL_SIM_INSTANCE number; give batches that run at the same '
+        'time ranges that do not overlap',
+    )
     args = parser.parse_args()
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
@@ -109,12 +165,17 @@ def main():
         if names is not None and condition[0] not in names:
             continue
         total += 1
-        if not (os.path.exists(os.path.join(out, condition[0] + '.json')) and
-                os.path.exists(os.path.join(out, 'captures', condition[0], 'MANIFEST.json'))):
+        if not (
+            os.path.exists(os.path.join(out, condition[0] + '.json'))
+            and os.path.exists(os.path.join(out, 'captures', condition[0], 'MANIFEST.json'))
+        ):
             jobs.put(condition)
     print(f'{total} conditions, {jobs.qsize()} to run, {args.workers} at a time')
     lock = threading.Lock()
-    threads = [threading.Thread(target=work, args=(instance, jobs, out, lock)) for instance in range(args.first_instance, args.first_instance + args.workers)]
+    threads = [
+        threading.Thread(target=work, args=(instance, jobs, out, lock))
+        for instance in range(args.first_instance, args.first_instance + args.workers)
+    ]
     for thread in threads:
         thread.start()
     for thread in threads:

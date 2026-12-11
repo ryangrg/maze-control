@@ -23,7 +23,9 @@ from sim import pi
 def decode(frame):
     """The video worker's decoding of the data pixels (main_ryan.py, WorkerSessionVideoThread.run)."""
     step = int(frame[3, 0, 0] * 1e6 + frame[2, 0, 0] * 1e4 + frame[1, 0, 0] * 1e2 + frame[0, 0, 0])
-    time_stamp = int(frame[7, 0, 0] * 1e6 + frame[6, 0, 0] * 1e4 + frame[5, 0, 0] * 1e2 + frame[4, 0, 0])
+    time_stamp = int(
+        frame[7, 0, 0] * 1e6 + frame[6, 0, 0] * 1e4 + frame[5, 0, 0] * 1e2 + frame[4, 0, 0]
+    )
     return [step, time_stamp, int(frame[8, 0, 0]), int(frame[9, 0, 0]), int(frame[10, 0, 0])]
 
 
@@ -51,8 +53,10 @@ def main(csv_path, speed):
     client_req.recv_string()
     equal = sum(a == b for a, b in zip(decoded, rows))
     recorded = (rows[-1][1] - rows[0][1]) / 1000
-    print(f'[SIM] {equal} of {len(rows)} frames equal the CSV; {recorded:.1f} s of recording '
-          f'played in {elapsed:.1f} s (speed {speed:g})')
+    print(
+        f'[SIM] {equal} of {len(rows)} frames equal the CSV; {recorded:.1f} s of recording '
+        f'played in {elapsed:.1f} s (speed {speed:g})'
+    )
     assert equal == len(rows)
 
 
