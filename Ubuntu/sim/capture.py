@@ -6,9 +6,9 @@
 `make` reads a finished run's scratch folder and writes plain text files:
     device_log.txt   every command sent to a simulated device, with its session time
     printed.txt      every line the program printed, with its session time (the harness's own
-                     "[SIM" lines are left out; they repeat the device log)
+                     "[SIM" lines are left out, because they repeat the device log)
     database.txt     every row of every table
-    files/...        every file the run saved (session files, runtime JSON files); a file that
+    files/...        every file the run saved (session files, runtime JSON files). A file that
                      is not text is represented by its size and hash
     MANIFEST.json    line count and SHA-256 of each of the above
 Only what cannot be equal between two runs is replaced: the scratch folder's path (<RUN>), the
@@ -26,6 +26,7 @@ import os
 import re
 import sqlite3
 import sys
+from typing import Any
 
 STAMP = re.compile(r'\d{8}_\d{6}')
 RUNTIME_FILES = [
@@ -34,24 +35,24 @@ RUNTIME_FILES = [
     'syringe_pump_parameters_list_30ml.json',
 ]
 SHOWN = 3  # differing lines shown per file
+ARGUMENT_COUNT = 4  # entries of sys.argv: the script, the command and its two folders
 
 
-def make(run_dir, capture_dir):
-    run_dir = os.path.abspath(run_dir)
+def _clean(text: str, run_dir: str) -> str:
+    return STAMP.sub('<STAMP>', text.replace(run_dir, '<RUN>'))
 
-    def clean(text):
-        return STAMP.sub('<STAMP>', text.replace(run_dir, '<RUN>'))
 
-    output = {}
-
+def _device_log_lines(run_dir: str) -> list[str]:
     lines = []
     with open(os.path.join(run_dir, 'device_log.jsonl')) as f:
         for line in f:
             event = json.loads(line)
             event.pop('wall_time', None)
-            lines.append(clean(json.dumps(event)))
-    output['device_log.txt'] = lines
+            lines.append(_clean(json.dumps(event), run_dir))
+    return lines
 
+
+def _printed_lines(run_dir: str) -> list[str]:
     printed = []
     path = os.path.join(run_dir, 'printed_log.jsonl')
     if os.path.exists(path):
@@ -59,9 +60,11 @@ def make(run_dir, capture_dir):
             for line in f:
                 entry = json.loads(line)
                 if not entry['text'].startswith('[SIM'):
-                    printed.append((entry['t'], entry['stream'], clean(entry['text'])))
-    output['printed.txt'] = [f'{t:.3f} {stream} {text}' for t, stream, text in sorted(printed)]
+                    printed.append((entry['t'], entry['stream'], _clean(entry['text'], run_dir)))
+    return [f'{t:.3f} {stream} {text}' for t, stream, text in sorted(printed)]
 
+
+def _database_lines(run_dir: str) -> list[str]:
     lines = []
     connection = sqlite3.connect(os.path.join(run_dir, 'MazeControl.db'))
     tables = [
@@ -75,29 +78,35 @@ def make(run_dir, capture_dir):
         columns = [column[0] for column in cursor.description]
         lines.append(f'TABLE {table}: ' + ', '.join(columns))
         for row in cursor:
-            row = [clean(value) if isinstance(value, str) else value for value in row]
+            values = [_clean(value, run_dir) if isinstance(value, str) else value for value in row]
             if table == 'session':
-                row[columns.index('date')], row[columns.index('time')] = '<DATE>', '<TIME>'
-            lines.append(json.dumps(row))
+                values[columns.index('date')], values[columns.index('time')] = '<DATE>', '<TIME>'
+            lines.append(json.dumps(values))
     connection.close()
-    output['database.txt'] = lines
+    return lines
 
+
+def _saved_files(run_dir: str) -> dict[str, list[str]]:
+    output = {}
     saved = [os.path.join(run_dir, name) for name in RUNTIME_FILES]
     for folder, _, names in os.walk(os.path.join(run_dir, 'Session Data')):
         saved += [os.path.join(folder, name) for name in names]
     for path in sorted(saved):
         if not os.path.exists(path):
             continue
-        name = 'files/' + clean(os.path.relpath(path, run_dir))
+        name = 'files/' + _clean(os.path.relpath(path, run_dir), run_dir)
         with open(path, 'rb') as f:
             data = f.read()
         try:
-            output[name] = clean(data.decode('utf-8')).splitlines()
+            output[name] = _clean(data.decode('utf-8'), run_dir).splitlines()
         except UnicodeDecodeError:
             output[name] = [
                 f'not text: {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}'
             ]
+    return output
 
+
+def _write(output: dict[str, list[str]], capture_dir: str) -> dict[str, dict[str, Any]]:
     manifest = {}
     for name, lines in sorted(output.items()):
         text = '\n'.join(lines) + '\n'
@@ -111,13 +120,52 @@ def make(run_dir, capture_dir):
     return manifest
 
 
-def _manifest(capture_dir):
+def make(run_dir: str, capture_dir: str) -> dict[str, dict[str, Any]]:
+    """Write the capture of one finished run.
+
+    The run's device log, printed lines, database and saved files are read in that order, and
+    then the capture's text files and MANIFEST.json are written. In every text the scratch
+    folder's path is replaced by <RUN> and a date-time stamp by <STAMP>. See the module
+    docstring for what each file holds.
+
+    Args:
+        run_dir: The run's scratch folder (device_log.jsonl, printed_log.jsonl, MazeControl.db,
+            the runtime JSON files and the Session Data folder).
+        capture_dir: The folder to write the capture into. It is made if it does not exist.
+
+    Returns:
+        The manifest as written to MANIFEST.json: for each capture file, by its name, a dict
+        with its line count ('lines') and the SHA-256 of its text ('sha256').
+    """
+    run_dir = os.path.abspath(run_dir)
+    output: dict[str, list[str]] = {}
+    output['device_log.txt'] = _device_log_lines(run_dir)
+    output['printed.txt'] = _printed_lines(run_dir)
+    output['database.txt'] = _database_lines(run_dir)
+    output.update(_saved_files(run_dir))
+    return _write(output, capture_dir)
+
+
+def _manifest(capture_dir: str) -> dict[str, dict[str, Any]]:
     with open(os.path.join(capture_dir, 'MANIFEST.json')) as f:
         return json.load(f)
 
 
-def compare_one(reference, new, label=''):
-    """Print the differences between two captures. True when there are none."""
+def compare_one(reference: str, new: str, label: str = '') -> bool:
+    """Print the differences between two captures.
+
+    Files are compared by the SHA-256 in each capture's MANIFEST.json. For a file that differs,
+    the first SHOWN differing lines are printed, or the first extra line when one file only
+    continues the other.
+
+    Args:
+        reference: The folder of the reference capture.
+        new: The folder of the capture to compare with the reference.
+        label: Text printed in front of each reported file name.
+
+    Returns:
+        True when the two captures hold the same files with the same text.
+    """
     want, got = _manifest(reference), _manifest(new)
     equal = True
     for name in sorted(set(want) | set(got)):
@@ -137,7 +185,8 @@ def compare_one(reference, new, label=''):
             )
             for i in different[:SHOWN]:
                 print(
-                    f'    line {i + 1}\n      reference: {a[i][:200]}\n      new run:   {b[i][:200]}'
+                    f'    line {i + 1}\n      reference: {a[i][:200]}\n'
+                    f'      new run:   {b[i][:200]}'
                 )
             if not different and len(a) != len(b):
                 longer, which = (a, 'reference') if len(a) > len(b) else (b, 'new run')
@@ -145,7 +194,21 @@ def compare_one(reference, new, label=''):
     return equal
 
 
-def compare(reference, new):
+def compare(reference: str, new: str) -> bool:
+    """Compare two captures, or two folders that hold one capture per run, and print the result.
+
+    A folder with a MANIFEST.json is taken as one capture. Otherwise every subfolder of the
+    reference that holds a MANIFEST.json is one run, and it is compared with the subfolder of
+    the same name in the new set. Runs that exist only in the new set are not reported.
+
+    Args:
+        reference: The reference capture, or the folder of reference captures.
+        new: The capture, or the folder of captures, to compare with the reference.
+
+    Returns:
+        True when everything is equal. For folders of captures, that means every run of the
+        reference has an equal capture in the new set and the reference holds at least one run.
+    """
     if os.path.exists(os.path.join(reference, 'MANIFEST.json')):
         return compare_one(reference, new)
     runs = sorted(
@@ -164,10 +227,10 @@ def compare(reference, new):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 4 and sys.argv[1] == 'make':
+    if len(sys.argv) == ARGUMENT_COUNT and sys.argv[1] == 'make':
         for name, entry in make(sys.argv[2], sys.argv[3]).items():
             print(f'{entry["lines"]:8d} lines  {name}')
-    elif len(sys.argv) == 4 and sys.argv[1] == 'compare':
+    elif len(sys.argv) == ARGUMENT_COUNT and sys.argv[1] == 'compare':
         same = compare(sys.argv[2], sys.argv[3])
         print('captures are equal' if same else 'captures DIFFER')
         sys.exit(0 if same else 1)

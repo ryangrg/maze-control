@@ -37,6 +37,7 @@ select = [
     "S105", "S106", "S107",  # no passwords in code
 ]
 ignore = [
+    "ANN401",  # Any is the honest type for the control program's objects, chosen at run time
     "D105",  # a magic method's name says what it does
     "D107",  # __init__ is described in the class docstring
     "D203", "D213",  # the two docstring layouts this standard does not use

@@ -31,7 +31,8 @@ found=$( (git ls-files; git diff --cached --name-only --diff-filter=A) | sort -u
     [ -f "$file" ] || continue
     case "$file" in (*.png|*.jpg|*.pdf|*.xlsx|*.stl|*.step|*.f3d|*.mp4|*.avi) continue ;; esac
     grep -nHIE '\b[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\b' "$file" |
-        grep -vE '\b(127\.[0-9]+\.[0-9]+\.[0-9]+|0\.0\.0\.0|192\.0\.2\.[0-9]+|255\.255\.255\.[0-9]+)\b'
+        grep -vE '\b(127\.[0-9]+\.[0-9]+\.[0-9]+|0\.0\.0\.0|192\.0\.2\.[0-9]+|255\.255\.255\.[0-9]+)\b' |
+        grep -vE '==[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'  # a pinned package version, not an address
     grep -nHIE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(com|edu|org|net)\b' "$file" | grep -v 'noreply@'
     grep -nHIiE '(password|passwd|secret|api_key|token)\s*=\s*["'"'"'][^"'"'"']+' "$file"
 done)

@@ -8,24 +8,37 @@ import json
 import os
 import threading
 import time as real_time
+from typing import Any, TextIO
 
 import sim
 import sim.clock
 
 time = sim.clock.time_module()  # session time, so logs from runs at different speeds are comparable
 
-events = []
+events: list[dict[str, Any]] = []
 _lock = threading.Lock()
 _t0 = time.time()
-_log_file = None
+_log_file: TextIO | None = None
 
 
-def now():
-    """Session seconds since the record began."""
+def now() -> float:
+    """Return the session seconds since the record began, rounded to the millisecond."""
     return round(time.time() - _t0, 3)
 
 
-def log(device, command, **details):
+def log(device: str, command: str, **details: object) -> None:
+    """Record one command sent to a simulated device.
+
+    The event is added to `events`, appended as one line to device_log.jsonl and printed. The
+    first call opens the log file and writes a start line first, which carries the real date
+    and time and the clock speed.
+
+    Args:
+        device: The device's name, for example 'actuator[3]', 'display' or 'sound'.
+        command: The command's name, for example 'write_register'.
+        **details: The command's values. They are written into the event as given, so each
+            must be a value that JSON can hold.
+    """
     global _log_file
     event = {'t': round(time.time() - _t0, 3), 'device': device, 'command': command, **details}
     with _lock:

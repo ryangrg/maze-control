@@ -9,9 +9,15 @@ every position.
 """
 
 
-def zone_at(x, y):
-    """The Pi tracker's zone rule (MotionTrack_ZeroMQ_picam2_mwb.py, return_zone), unchanged.
-    x and y are tracking units: x from the south edge, y from the west edge, 0 to 239.
+def zone_at(x: int, y: int) -> int:
+    """Return the zone the Pi tracker reports for a position.
+
+    Args:
+        x: Tracking units from the south edge, 0 to 239.
+        y: Tracking units from the west edge, 0 to 239.
+
+    Returns:
+        The zone number, 1 to 21, or 0 where no zone covers the position.
     """
     if 0 <= x <= 47 and 0 <= y <= 47 and x <= (47 - y):
         return 1
@@ -57,6 +63,3 @@ def zone_at(x, y):
         return 21
     else:
         return 0
-
-
-# ---------------------------------------------------------------- the virtual tracker camera

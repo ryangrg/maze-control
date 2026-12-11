@@ -1,12 +1,13 @@
 """Build a replay case from one recorded session (runs where the recorded data is).
 
-    python -m sim.make_case <session_id> --processed <folder with sessions.parquet, subjects.parquet>
+    python -m sim.make_case <session_id>
+        --processed <folder with sessions.parquet, subjects.parquet>
         --session-dir <the session's raw data folder> --out <cases folder>
 
 Writes <cases folder>/<session_id>/ with case.json (the settings the session was run with, its
 seed and the time the session was started), cord_data.csv (the per-frame tracker data, which
 the mock Pi stream replays) and sess_data.csv (the recorded session events, which the replay is
-compared with). Needs pandas; no GUI. The recorded data is not part of this repository.
+compared with). Needs pandas and no GUI. The recorded data is not part of this repository.
 """
 
 import argparse
@@ -15,10 +16,15 @@ import json
 import os
 import shutil
 
-import pandas as pd
+import pandas as pd  # type: ignore[import-untyped]  # the checks run without pandas-stubs
 
 
-def main():
+def main() -> None:
+    """Read the command line, then write the case folder for one recorded session.
+
+    The time at which the session was started (ok_time_stamp, milliseconds of session time) is
+    worked out from the first event row, because the moment itself was not logged.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('session_id', type=int)
     parser.add_argument('--processed', required=True)

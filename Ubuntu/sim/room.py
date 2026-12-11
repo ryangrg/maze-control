@@ -1,14 +1,18 @@
-"""The simulated room: a window that shows the maze from above as a person standing over it
-would see it (north at the top, no lens bend), the four cue monitors around it and what the
-session is doing. The control program's own video panel shows the tracker camera's picture.
+"""The simulated room: a window that shows the maze from above.
+
+The window shows the maze as a person standing over it would see it (north at the top, no lens
+bend), the four cue monitors around it and what the session is doing. The control program's
+own video panel shows the tracker camera's picture.
 """
+
+from typing import Any
 
 import cv2
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt5.QtGui import QColor, QFont, QImage, QPainter, QPolygonF
+from PyQt5.QtGui import QColor, QFont, QImage, QPainter, QPaintEvent, QPolygonF
 from PyQt5.QtWidgets import QWidget
 
-from sim import clock, draw, maze, pi, record
+from sim import clock, draw, maze, pi, record, vectors
 
 SIDE, PLAN, EDGE = 860, 600, 130  # window, plan and margin, in pixels
 MONITORS = {
@@ -17,14 +21,33 @@ MONITORS = {
     'W': (34, 370, 66, 120),
     'E': (760, 370, 66, 120),
 }
-# The vector the session is waiting on or running (action vector column 0)
-PHASES = {0: 'PRESESSION', 1: 'ITI', 2: 'PRETRIAL', 3: 'TRIAL START', 4: 'TRIAL'}
+# The vector the session is waiting on or running (action vector column 0). The key type
+# admits None because the lookup is made with whatever type the session reports.
+PHASES: dict[int | None, str] = {
+    vectors.PRESESSION: 'PRESESSION',
+    vectors.ITI: 'ITI',
+    vectors.PRETRIAL: 'PRETRIAL',
+    vectors.TRIAL_START: 'TRIAL START',
+    vectors.TRIAL: 'TRIAL',
+}
 PUMP_WELLS = ['NE', 'SE', 'SW', 'NW']  # pump order in the action vector, columns 23 to 26
 ORANGE = QColor(235, 150, 30)
+REWARD_SHOWN_S = 1.5  # how long a delivered reward stays marked at its well, in session seconds
 
 
 class RoomWindow(QWidget):
-    def __init__(self, main_window):
+    """The "Simulated room" window: the plan of the maze, the cue monitors and the session.
+
+    The window redraws itself on a timer. It reads the control program's state and changes
+    none of it. Positions inside the window are in pixels from its top left corner.
+
+    Attributes:
+        main_window: The control program's main window. It is typed `Any` because the
+            program module is chosen at run time.
+        timer: The timer that asks for a redraw every 16 milliseconds.
+    """
+
+    def __init__(self, main_window: Any) -> None:
         super().__init__()
         self.main_window = main_window
         self.setWindowTitle('Simulated room')
@@ -35,9 +58,18 @@ class RoomWindow(QWidget):
         self.timer.start(16)  # a paced run sends frames faster than real time
 
     # ---- what the session is doing, read from the control program without changing it
-    def session(self):
+    def session(self) -> dict[str, Any]:
+        """Read what the session is doing from the control program.
+
+        Returns:
+            A dictionary whose 'running' is False when no session is open. While one is open
+            it also holds 'index' (the action vector waited on or running), 'count' (the
+            number of action vectors), 'type' and 'trigger' (that vector's type and trigger
+            zone), 'errors', 'score' and 'pumps' (the vector's four pump columns, in the
+            order NE, SE, SW, NW).
+        """
         window = self.main_window
-        info = {'running': False}
+        info: dict[str, Any] = {'running': False}
         try:
             worker = window.worker_trsc  # exists once a session has been started
             if window.state_session[0] == 1 and worker.thread_open_session:
@@ -47,21 +79,35 @@ class RoomWindow(QWidget):
                     running=True,
                     index=index,
                     count=len(worker.action_vector_list),
-                    type=int(vector[0]),
-                    trigger=int(vector[1]),
+                    type=int(vector[vectors.TYPE]),
+                    trigger=int(vector[vectors.TRIGGER_ZONE]),
                     errors=worker.total_errors,
                     score=worker.score_string,
-                    pumps=[int(v) for v in vector[23:27]],
+                    pumps=[int(v) for v in vector[vectors.PUMPS]],
                 )
         except (AttributeError, RuntimeError, IndexError, ValueError, TypeError):
             pass
         return info
 
-    def label_text(self, name):
+    def label_text(self, name: str) -> str:
+        """Return the text of one of the control program's labels.
+
+        Args:
+            name: The label's attribute name on the main window.
+
+        Returns:
+            The label's text, or an empty string if the main window has no such label.
+        """
         label = getattr(self.main_window, name, None)
         return label.text() if label is not None else ''
 
-    def session_time(self):
+    def session_time(self) -> str:
+        """Return the session video's time as text.
+
+        Returns:
+            The time as hours:minutes:seconds with hundredths, or '--:--:--' when no session
+            video is running.
+        """
         try:
             if self.main_window.state_session_video[0] == 1:
                 ms = int(self.main_window.worker_trsv.session_video_offset_time)
@@ -71,7 +117,17 @@ class RoomWindow(QWidget):
         return '--:--:--'
 
     @staticmethod
-    def spot(north, east):
+    def spot(north: float, east: float) -> tuple[float, float, float]:
+        """Convert a position on the maze floor to a position in the window.
+
+        Args:
+            north: Distance north of the maze centre, in metres.
+            east: Distance east of the maze centre, in metres.
+
+        Returns:
+            (x, y, scale): x and y in pixels from the window's top left corner (north is up),
+            and the plan's scale in pixels per metre.
+        """
         scale = PLAN / maze.EXTENT
         return (
             EDGE + (east / maze.EXTENT + 0.5) * PLAN,
@@ -79,7 +135,12 @@ class RoomWindow(QWidget):
             scale,
         )
 
-    def paintEvent(self, event):
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 the name is fixed by Qt
+        """Draw the window: the plan with the rat, the monitors, the wells and the text.
+
+        Args:
+            event: Qt's paint request. It is not used, because the whole window is redrawn.
+        """
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillRect(self.rect(), Qt.black)
@@ -94,7 +155,12 @@ class RoomWindow(QWidget):
         self.paint_text(painter, session)
         painter.end()
 
-    def paint_monitors(self, painter):
+    def paint_monitors(self, painter: QPainter) -> None:
+        """Draw the four cue monitors around the plan and the cue on the lit one.
+
+        Args:
+            painter: The painter of the window.
+        """
         display = maze.rig.display
         lit = maze.rig.cue_monitor()
         fill = {'6': QColor(235, 235, 235), '7': QColor(110, 110, 110)}.get(
@@ -129,10 +195,18 @@ class RoomWindow(QWidget):
         painter.setFont(QFont('Arial', 10, QFont.Bold))
         painter.drawText(QRectF(370, 10, 120, 20), Qt.AlignCenter, 'NORTH')
 
-    def paint_wells(self, painter, session):
+    def paint_wells(self, painter: QPainter, session: dict[str, Any]) -> None:
+        """Mark the well that this trial rewards and a well where a reward was just delivered.
+
+        Args:
+            painter: The painter of the window.
+            session: What the session is doing, as `session` returns it.
+        """
         painter.setFont(QFont('Arial', 30, QFont.Bold))
-        if session['running'] and session['type'] == 4:  # the well this trial's vector rewards
-            for name, on in zip(PUMP_WELLS, session['pumps']):
+        if (
+            session['running'] and session['type'] == vectors.TRIAL
+        ):  # the well this trial's vector rewards
+            for name, on in zip(PUMP_WELLS, session['pumps'], strict=False):
                 if on:
                     well = maze.WELLS[name]
                     x, y, _ = self.spot(
@@ -142,14 +216,20 @@ class RoomWindow(QWidget):
                     painter.setPen(Qt.white)
                     painter.drawText(QRectF(x - 20, y - 16, 40, 40), Qt.AlignCenter, '*')
         last = maze.rig.last_reward
-        if last is not None and record.now() - last[1] < 1.5:  # a reward just delivered
+        if last is not None and record.now() - last[1] < REWARD_SHOWN_S:  # a reward just delivered
             well = maze.WELLS[PUMP_WELLS[last[0]]]
             x, y, scale = self.spot(well['north_m'], well['east_m'])
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(70, 170, 255))
             painter.drawEllipse(QPointF(x, y), 0.05 * scale, 0.05 * scale)
 
-    def paint_text(self, painter, session):
+    def paint_text(self, painter: QPainter, session: dict[str, Any]) -> None:
+        """Write the session's state, the tracker's report, the program's labels and the legend.
+
+        Args:
+            painter: The painter of the window.
+            session: What the session is doing, as `session` returns it.
+        """
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(30, 160, 80) if session['running'] else QColor(90, 90, 96))
         painter.drawRoundedRect(12, 12, 238, 28, 6, 6)

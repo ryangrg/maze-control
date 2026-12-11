@@ -1,5 +1,7 @@
-"""Checks of the simulated maze that need no window: run `python -m sim.maze_check [folder]`
-from the Ubuntu folder with MAZE_CONTROL_SIM=1. With a folder given, example pictures are saved there.
+"""Checks of the simulated maze that need no window.
+
+Run `python -m sim.maze_check [folder]` from the Ubuntu folder with MAZE_CONTROL_SIM=1. With a
+folder given, example pictures are saved there.
 """
 
 import hashlib
@@ -13,7 +15,7 @@ from sim import draw, maze, pi_zones
 from sim.tracker import Subject
 
 
-def main():
+def _check_assets() -> None:
     # the vendored files are the ones the manifest names
     with open(os.path.join(maze.ASSETS, 'MANIFEST.sha256')) as f:
         for line in f:
@@ -23,11 +25,13 @@ def main():
                     f'{name} does not match the manifest'
                 )
 
+
+def _check_zone_rule() -> None:
     # the zone rule copied from the Pi agrees with the zone registry at every tracking position
     with open(os.path.join(maze.ASSETS, 'zones.json')) as f:
         zones = json.load(f)['zones']
 
-    def registry_zone(x, y):
+    def registry_zone(x: int, y: int) -> int:
         for zone in zones:
             if zone['x'][0] <= x <= zone['x'][1] and zone['y'][0] <= y <= zone['y'][1]:
                 if zone['constraint'] is None or eval(
@@ -40,9 +44,10 @@ def main():
         pi_zones.zone_at(x, y) == registry_zone(x, y) for x in range(240) for y in range(240)
     )
 
+
+def _check_region_centres(subject: Subject) -> None:
     # a rat put in the middle of each stretch of track is on the track, and the camera and the
     # Pi's rule report the zone of the same number
-    subject = Subject()
     for zone, (north, east) in sorted(maze.REGION_CENTRE.items()):
         assert maze.region_at(north, east) == zone, (
             f'centre of region {zone} is in region {maze.region_at(north, east)}'
@@ -54,14 +59,18 @@ def main():
         back = maze.tracking_to_world(subject.x, subject.y)
         assert abs(back[0] - north) < 0.01 and abs(back[1] - east) < 0.01
 
+
+def _check_doors(trial_north: list[int]) -> None:
     # doors: a trial from the north arm shuts off the south arm and its junction
-    trial_north = [0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1]
     assert maze.reachable(12, trial_north) == set(range(1, 22)) - {9, 10}
     assert maze.reachable(12, [0] * 16) == set(range(1, 22))
     assert maze.reachable(12, [1] * 16) == {12}
 
+
+def _check_walks() -> None:
     # the walking rat, sent from every stretch of track to every other with all doors down,
-    # arrives and never leaves the centre lines of the track (it turns at the middle of an intersection)
+    # arrives and never leaves the centre lines of the track (it turns at the middle of an
+    # intersection)
     import itertools
     import math
 
@@ -71,7 +80,7 @@ def main():
         here, region = maze.REGION_CENTRE[start], start
         for _ in range(4000):
             path = route(region, target, [0] * 16)
-            points = []
+            points: list[tuple[float, float]] = []
             for step in path[1:] if len(path) > 1 else path:
                 points += _leg(points[-1] if points else here, maze.REGION_CENTRE[step])
             left = 0.02
@@ -95,6 +104,8 @@ def main():
         else:
             raise AssertionError(f'the rat never arrived walking {start} to {target}')
 
+
+def _check_pictures(subject: Subject, trial_north: list[int]) -> None:
     subject.place(0.5, 0.0, heading=180)
     frame = draw.camera_frame(subject, trial_north)
     plan = draw.plan_picture(subject, trial_north)
@@ -105,6 +116,27 @@ def main():
             cv2.rotate(frame, cv2.ROTATE_90_COUNTERCLOCKWISE),
         )
         cv2.imwrite(os.path.join(sys.argv[1], 'plan_picture.png'), plan)
+
+
+def main() -> None:
+    """Run every check of the simulated maze and print one line when all pass.
+
+    The checks, in order: the vendored asset files match their manifest. The zone rule copied
+    from the Pi agrees with the zone registry at every tracking position. The middle of each
+    region is on the track and is tracked in the zone of the same number. Raised doors shut
+    off the regions they should. The walking rat gets from every region to every other on the
+    centre lines of the track. The two pictures have the expected sizes. A failed check raises
+    AssertionError. With a folder as the first command line argument, the camera frame (turned
+    so that north is up) and the plan picture are saved there as PNG files.
+    """
+    _check_assets()
+    _check_zone_rule()
+    subject = Subject()
+    _check_region_centres(subject)
+    trial_north = [0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1]
+    _check_doors(trial_north)
+    _check_walks()
+    _check_pictures(subject, trial_north)
     print('maze checks passed')
 
 

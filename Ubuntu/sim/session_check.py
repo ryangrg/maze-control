@@ -1,5 +1,7 @@
-"""Headless check that a session runs in SIL mode: the simulated tracker drives the real
-session control worker through the first trials of a Fixed Cue 1 session.
+"""Headless check that a session runs in SIL mode.
+
+The simulated tracker drives the real session control worker through the first trials of a
+Fixed Cue 1 session.
 
 Run from the Ubuntu folder:
     MAZE_CONTROL_SIM=1 QT_QPA_PLATFORM=offscreen python -m sim.session_check
@@ -13,6 +15,7 @@ import os
 import sqlite3
 import sys
 import time
+from typing import Any
 
 import sim
 
@@ -29,8 +32,8 @@ import MazeControl_ZMQ as mzc
 
 assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 
-program = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
-from PyQt5.QtWidgets import QApplication
+program: Any = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
+from PyQt5.QtWidgets import QApplication  # noqa: E402 (Qt is loaded after the simulation guard and the program)
 
 # Two complete trials (pretrial, trial start, trial, ITI, twice). The ITI that follows needs a
 # subject that walks a path toward the next start arm, which the scripted subject (T31) will do.
@@ -42,14 +45,26 @@ START_ARM_OF_END_ZONE = {9: 10, 3: 7, 13: 12, 19: 15}
 ARMS_NEXT_TO_REWARD_ZONE = {5: (12, 7), 21: (15, 12), 17: (10, 15), 1: (7, 10)}
 
 
-def pump(app, seconds):
+def pump(app: QApplication, seconds: float) -> None:
+    """Keep the GUI thread handling its events for a while.
+
+    Args:
+        app: The Qt application.
+        seconds: How long to go on, in seconds of real time.
+    """
     deadline = time.time() + seconds
     while time.time() < deadline:
         app.processEvents()
         time.sleep(0.01)
 
 
-def main():
+def main() -> None:
+    """Run the first two trials of a Fixed Cue 1 session and check what the program did.
+
+    The subject is moved to whichever zone the pending action vector waits for. Afterwards the
+    recorded device commands, the session_event rows and the session files are checked. Any
+    failed assertion ends the check. TIME_BUDGET and the other waits are in real time.
+    """
     sim.prepare()
     app = QApplication(sys.argv)
     window = program.MainWindow()

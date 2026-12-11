@@ -1,4 +1,7 @@
-"""Clocks for SIL runs. main_ryan.py's `time` is whatever time_module() returns.
+"""Clocks for SIL runs.
+
+main_ryan.py's `time` is whatever time_module() returns. Session time is the time the program
+sees through that object, in seconds. Real time is the machine's own clock.
 
 - Real clock (default): the `time` module itself.
 - Scaled clock (MAZE_CONTROL_SIM_SPEED=N): N times faster than real. Simple, but a run only
@@ -16,60 +19,109 @@
 import os
 import threading
 import time as real_time
+from types import ModuleType
+from typing import Any
 
 GRACE = 0.05  # real seconds without clock activity after which a busy thread is taken to have ended
 
 
-def speed():
+def speed() -> float:
+    """Return the scaled clock's speed as a multiple of real time (MAZE_CONTROL_SIM_SPEED).
+
+    The default is 1, which means the real clock.
+    """
     return float(os.environ.get('MAZE_CONTROL_SIM_SPEED', '1'))
 
 
-def frame_locked():
+def frame_locked() -> bool:
+    """Say whether the frame-locked clock is selected (MAZE_CONTROL_SIM_CLOCK=frame)."""
     return os.environ.get('MAZE_CONTROL_SIM_CLOCK', '') == 'frame'
 
 
 class ScaledTime:
-    """Stands in for the `time` module: scaled time() and sleep(), everything else unchanged."""
+    """Stands in for the `time` module: scaled time() and sleep(), everything else unchanged.
 
-    def __init__(self, speed):
+    Attributes:
+        speed: How many session seconds pass in one real second.
+    """
+
+    def __init__(self, speed: float) -> None:
         self.speed = speed
         self._t0 = real_time.time()
 
-    def time(self):
+    def time(self) -> float:
+        """Return the session time in seconds, on the scale of time.time().
+
+        Session time starts at the real time this clock was made and then runs `speed` times
+        faster than real time.
+        """
         return self._t0 + (real_time.time() - self._t0) * self.speed
 
-    def sleep(self, seconds):
+    def sleep(self, seconds: float) -> None:
+        """Wait for a length of session time.
+
+        Args:
+            seconds: The wait in session seconds. The real wait is this divided by `speed`.
+        """
         real_time.sleep(seconds / self.speed)
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         return getattr(real_time, name)
 
 
 class FrameTime:
-    """Stands in for the `time` module with scheduler-driven session time (see the module text)."""
+    """Stands in for the `time` module with scheduler-driven session time (see the module text).
 
-    def __init__(self):
+    Attributes:
+        now: The session time in seconds, on the scale of time.time(). It starts at the real
+            time this clock was made and is moved only by the scheduler thread.
+        cv: The condition variable that guards every attribute below and wakes parked threads.
+        parked: For each parked thread (by thread ident), the session time at which it wakes.
+        busy: The threads woken by the scheduler that have not parked again.
+        holds: While above zero, session time stands still (see hold()).
+        starting: The number of threads started (QThread.start) that have not parked yet.
+        last_activity: The real time, in seconds, of the last clock activity.
+        changes: A count of the state changes, which the scheduler uses to see that something
+            happened while it waited for the GUI thread.
+        gui_thread: The GUI thread's ident, or None before attach_gui().
+        pinger: The Qt object whose `ping` signal reaches the GUI thread, or None before
+            attach_gui().
+        pong: The number of the last ping the GUI thread has handled.
+        ticks: The number of times the scheduler has moved session time.
+    """
+
+    def __init__(self) -> None:
         self.now = real_time.time()
         self.cv = threading.Condition()
-        self.parked = {}  # thread ident -> session time at which it wakes
-        self.busy = set()  # threads woken by the scheduler that have not parked again
+        self.parked: dict[int, float] = {}  # thread ident -> session time at which it wakes
+        self.busy: set[int] = set()  # threads woken by the scheduler that have not parked again
         self.holds = 0  # while above zero, session time stands still (see hold())
         self.starting = 0  # threads started (QThread.start) that have not parked yet
         self.last_activity = real_time.time()
         self.changes = 0
-        self.gui_thread = None
-        self.pinger = None
+        self.gui_thread: int | None = None
+        self.pinger: Any = None
         self.pong = 0
         self.ticks = 0
         threading.Thread(target=self._schedule, daemon=True, name='sim-clock').start()
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         return getattr(real_time, name)
 
-    def time(self):
+    def time(self) -> float:
+        """Return the session time in seconds, on the scale of time.time()."""
         return self.now
 
-    def sleep(self, seconds):
+    def sleep(self, seconds: float) -> None:
+        """Park the calling thread until session time has advanced by `seconds`.
+
+        The thread is recorded with its wake time and waits until the scheduler thread moves
+        session time to that wake time. A wait of zero or less returns at once and does not
+        park the thread.
+
+        Args:
+            seconds: The wait in session seconds.
+        """
         if seconds <= 0:
             return
         me = threading.get_ident()
@@ -82,48 +134,69 @@ class FrameTime:
             while me in self.parked:
                 self.cv.wait()
 
-    def hold(self):
+    def hold(self) -> None:
         """Stop session time until release(), for work that takes real time but no session time."""
         with self.cv:
             self.holds += 1
 
-    def release(self):
+    def release(self) -> None:
+        """Undo one hold(). Session time may move again once every hold has been released."""
         with self.cv:
             self.holds -= 1
             self._touch()
 
-    def thread_starting(self):
-        """A thread is being started. Session time waits until it parks for the first time (or the
-        grace period passes), so its first wait is counted from the time it was started at.
+    def thread_starting(self) -> None:
+        """Tell the clock that a thread is being started.
+
+        Session time waits until the thread parks for the first time (or the grace period
+        passes), so its first wait is counted from the time it was started at.
         """
         with self.cv:
             self.starting += 1
             self._touch()
 
-    def touch(self):
+    def touch(self) -> None:
         """Called by a busy thread that is still working, so the scheduler keeps waiting for it."""
         with self.cv:
             self.last_activity = real_time.time()
 
-    def _touch(self):
+    def _touch(self) -> None:
         self.last_activity = real_time.time()
         self.changes += 1
         self.cv.notify_all()
 
-    def attach_gui(self, pinger):
-        """Give the scheduler a way to wait until the GUI thread has handled what is queued for it."""
+    def attach_gui(self, pinger: object) -> None:
+        """Give the scheduler a way to wait until the GUI thread has handled what is queued for it.
+
+        Call from the GUI thread, because the calling thread is recorded as the GUI thread.
+
+        Args:
+            pinger: A Qt object that lives in the GUI thread and has a `ping` signal carrying
+                an int, connected to gui_handled().
+        """
         with self.cv:
             self.gui_thread = threading.get_ident()
             self.pinger = pinger
             self.busy.discard(self.gui_thread)
 
-    def gui_handled(self, number):
+    def gui_handled(self, number: int) -> None:
+        """Record that the GUI thread has handled a ping, and wake the scheduler.
+
+        The GUI thread runs this as the slot of the pinger's signal, so everything queued for
+        the GUI thread before that ping has been handled.
+
+        Args:
+            number: The number the scheduler sent with the ping.
+        """
         with self.cv:
             self.pong = number
             self.cv.notify_all()
 
-    def _drain_gui(self):
-        """Wait (lock held on entry and exit) until the GUI thread has run what was queued, or is parked."""
+    def _drain_gui(self) -> None:
+        """Wait until the GUI thread has run what was queued, or is parked.
+
+        The lock is held on entry and on exit.
+        """
         if self.pinger is None:
             return
         number = self.pong + 1
@@ -140,7 +213,7 @@ class FrameTime:
         ):
             self.cv.wait(0.05)
 
-    def _schedule(self):
+    def _schedule(self) -> None:
         with self.cv:
             while True:
                 # 1. wait until some thread is parked and none is still reacting
@@ -172,11 +245,19 @@ class FrameTime:
                 self._touch()
 
 
-_clock = None
+_clock: ModuleType | ScaledTime | FrameTime | None = None
 
 
-def time_module():
-    """The `time` to use: one shared FrameTime or ScaledTime, or the real module."""
+def time_module() -> ModuleType | ScaledTime | FrameTime:
+    """Return the `time` to use: one shared FrameTime or ScaledTime, or the real module.
+
+    The choice is made on the first call, from the environment variables in the module text,
+    and every later call returns the same object.
+
+    Returns:
+        An object with the `time` module's interface. Its time() and sleep() work in session
+        seconds.
+    """
     global _clock
     if _clock is None:
         if frame_locked():
@@ -188,15 +269,23 @@ def time_module():
     return _clock
 
 
-def sleep_until(session_time):
+def sleep_until(session_time: float) -> None:
+    """Wait until the shared clock reaches a session time.
+
+    Args:
+        session_time: The time to wait for, in session seconds on the scale of time.time().
+            A time already past gives no wait.
+    """
     clock = time_module()
-    clock.sleep(
-        max(session_time - clock.time(), 0)
-    )  # a frame that took long to draw is already due
+    # a frame that took long to draw is already due
+    clock.sleep(max(session_time - clock.time(), 0))
 
 
-def attach_gui():
-    """Call once from the GUI thread after QApplication exists. Does nothing for the other clocks."""
+def attach_gui() -> None:
+    """Let the frame-locked clock wait on the GUI thread and learn of each thread start.
+
+    Call once from the GUI thread after QApplication exists. Does nothing for the other clocks.
+    """
     clock = time_module()
     if not isinstance(clock, FrameTime):
         return
@@ -205,11 +294,12 @@ def attach_gui():
     # tell the clock whenever the program starts a thread
     start_thread = QThread.start
 
-    def start_and_tell_clock(thread, *args):
+    def start_and_tell_clock(thread: QThread, *args: 'QThread.Priority') -> None:
         clock.thread_starting()
         return start_thread(thread, *args)
 
-    QThread.start = start_and_tell_clock
+    # The wrapper replaces a method of the Qt class on purpose, which mypy does not allow
+    QThread.start = start_and_tell_clock  # type: ignore[method-assign, assignment]  # see above
 
     class Pinger(QObject):
         ping = pyqtSignal(int)
@@ -219,13 +309,15 @@ def attach_gui():
     clock.attach_gui(pinger)
 
 
-def hold():
+def hold() -> None:
+    """Stop session time until release(). Does nothing unless the clock is frame-locked."""
     clock = time_module()
     if isinstance(clock, FrameTime):
         clock.hold()
 
 
-def release():
+def release() -> None:
+    """Undo one hold(). Does nothing unless the clock is frame-locked."""
     clock = time_module()
     if isinstance(clock, FrameTime):
         clock.release()

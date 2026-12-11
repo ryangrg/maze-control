@@ -1,17 +1,25 @@
-"""Run one whole session with the walking rat and check what the program recorded against what
-the rat did.
+r"""Run one whole session with the walking rat and check the program's record of the session.
+
+What the program recorded is checked against what the rat did.
 
 Run from the Ubuntu folder (frame-locked and headless for speed):
-    MAZE_CONTROL_SIM=1 MAZE_CONTROL_SIM_CLOCK=frame MAZE_CONTROL_SIM_HEADLESS=1 QT_QPA_PLATFORM=offscreen \\
+    MAZE_CONTROL_SIM=1 MAZE_CONTROL_SIM_CLOCK=frame MAZE_CONTROL_SIM_HEADLESS=1 \
+        QT_QPA_PLATFORM=offscreen \
         python -m sim.rat_session "Fixed Cue 1" N/NE --seed 3 --errors 0.25
 
 Add --watch (and leave out the headless and offscreen settings) to see the run in the control
-program's window and the simulated room; MAZE_CONTROL_SIM_PACE=4 holds it to four times real time.
+program's window and the simulated room. MAZE_CONTROL_SIM_PACE=4 holds it to four times real
+time.
 
-Checks: the session ran to its last action vector; the rat walked through no raised door; every
-trial's error count, turns and wells visited in the program's trial file equal the rat's own
-record (read from the trial table); and each trial was rewarded once, at the goal well's pump. Refuses to run without
-MAZE_CONTROL_SIM=1.
+The checks are:
+  - the session ran to its last action vector
+  - the rat walked through no raised door
+  - every trial's error count, turns and wells visited in the program's trial file equal the
+    rat's own record (read from the trial table)
+  - each trial was rewarded once, at the goal well's pump
+
+One line with a JSON summary is printed, and the exit status is 0 when every check passed and
+1 otherwise. Refuses to run without MAZE_CONTROL_SIM=1.
 """
 
 import argparse
@@ -22,6 +30,7 @@ import json
 import os
 import sqlite3
 import sys
+from typing import Any
 
 import sim
 
@@ -32,24 +41,27 @@ PLATFORM_GIVEN = os.environ.get('QT_QPA_PLATFORM')
 if not WATCH:
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from sim import maze, record
-from sim.rat import Rat, rat
-from sim.replay import SessionEnder, run_until
-from sim.tracker import subject
+from sim import maze, record, vectors  # noqa: E402 (after the simulation guard above)
+from sim.rat import Rat, rat  # noqa: E402 (after the simulation guard above)
+from sim.replay import SessionEnder, run_until  # noqa: E402 (after the simulation guard above)
+from sim.tracker import subject  # noqa: E402 (after the simulation guard above)
 
 if WATCH and PLATFORM_GIVEN is None:
-    os.environ.pop(
-        'QT_QPA_PLATFORM', None
-    )  # sim.replay defaults it to offscreen; a watched run needs the screen
+    # sim.replay defaults it to offscreen, and a watched run needs the screen
+    os.environ.pop('QT_QPA_PLATFORM', None)
 
 sys.path.insert(0, sim.CODE_DIR)
-program = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
-from PyQt5.QtWidgets import QApplication
+# main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
+program: Any = sim.load_program()
+from PyQt5.QtWidgets import QApplication  # noqa: E402 (Qt is loaded after the platform is set)
 
 PUMP_OF_WELL = {21: 0, 17: 1, 1: 2, 5: 3}  # action vector columns 23 to 26: NE, SE, SW, NW
+CENTRE_ZONE = 11  # the zone at the middle of the maze
+WELL_ZONES = (1, 5, 17, 21)  # the zones of the four reward wells
+TRIAL_FILE_ERRORS = 5  # column of the error count in the program's trial file
 
 
-def main():
+def _parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument('session_type')
     parser.add_argument('cue_conf')
@@ -70,10 +82,102 @@ def main():
         help='show the control program and the simulated room while the session runs '
         '(set MAZE_CONTROL_SIM_CLOCK=frame and MAZE_CONTROL_SIM_PACE for the speed)',
     )
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def _run_problems(finished: bool, ended_by: str, reached: int, count: int) -> list[str]:
+    problems = []
+    if not finished:
+        problems.append(f'the session stopped at action vector {reached} of {count} (time budget)')
+    elif ended_by == 'unknown':
+        problems.append(
+            f'the session ended at action vector {reached} of {count} before its time limit'
+        )
+    if rat.crossings:
+        problems.append(
+            f'the rat walked through {len(rat.crossings)} raised doors: {rat.crossings[:3]}'
+        )
+    return problems
+
+
+def _check_trials(
+    session_id: int, path_to_dir: str, exposure: bool, reached: int, problems: list[str]
+) -> list[Any]:
+    # The trial table is the record checked. The trial file's wells-visited column is not usable:
+    # every row holds the same list object, so all rows show the last trial's wells (to-do T48).
+    connection = sqlite3.connect(sim.db_path())
+    rows = connection.execute(
+        """SELECT errors, turn_1, turn_2, goal_zones_visited FROM trial
+                                 WHERE session_id = ? ORDER BY trial_number""",
+        (session_id,),
+    ).fetchall()
+    connection.close()
+    trial_files = glob.glob(os.path.join(path_to_dir, '*trial_data*.csv'))
+    if trial_files:
+        with open(trial_files[0], newline='') as f:
+            file_rows = list(csv.reader(f))[1:]
+        if [int(row[TRIAL_FILE_ERRORS]) for row in file_rows] != [int(row[0]) for row in rows]:
+            problems.append('the trial file and the trial table disagree on the error counts')
+    else:
+        problems.append('no trial file was written')
+    if not exposure:
+        if len(rows) != len([entry for entry in rat.ledger if entry['action_idx'] < reached]):
+            problems.append(
+                f'{len(rows)} trials in the trial file, {len(rat.ledger)} run by the rat'
+            )
+        for row, entry in zip(rows, rat.ledger, strict=False):
+            errors, turns, visited = (
+                int(row[0]),
+                [row[1], row[2]],
+                [int(z) for z in ast.literal_eval(row[3])],
+            )
+            want_turns = Rat.expected_turns(entry)
+            want_visited = entry['wrong'] + [entry['goal']]
+            if errors != len(entry['wrong']) or turns != want_turns or visited != want_visited:
+                problems.append(
+                    f'trial {entry["trial"]} (start {entry["start_arm"]}, goal {entry["goal"]}): '
+                    f'program scored errors {errors}, turns {turns}, wells {visited}; '
+                    f'the rat made {len(entry["wrong"])} errors, turns {want_turns}, '
+                    f'wells {want_visited}'
+                )
+    return rows
+
+
+def _check_rewards(
+    exposure: bool, reached: int, rows: list[Any], problems: list[str]
+) -> list[dict[str, Any]]:
+    rewards = [
+        e
+        for e in record.events
+        if e['device'].startswith('pump')
+        and e['command'] == 'write_registers'
+        and e['register'] == 0
+    ]
+    if not exposure:
+        want = [
+            PUMP_OF_WELL[entry['goal']] for entry in rat.ledger if entry['action_idx'] < reached
+        ]
+        got = [int(e['device'][5:-1]) for e in rewards]
+        if got != want[: len(got)] or len(got) < len(rows):
+            problems.append(f'rewards at pumps {got}, expected {want}')
+    return rewards
+
+
+def main() -> None:
+    """Run the session named on the command line, check it, print the summary and exit.
+
+    The program's window is filled in as selecting a subject would fill it, the session is
+    started with the given seed, and the walking rat is started when the program asks for the
+    rat to be placed. The session runs until the control worker ends it or until --timeout
+    seconds of real time have passed. Then the program is closed and its trial table, trial
+    file and reward commands are checked against the rat's own record. Never returns: it ends
+    with sys.exit(), status 0 when there are no problems and 1 otherwise.
+    """
+    args = _parse_arguments()
 
     sim.prepare()
-    app = QApplication(sys.argv)
+    # held in a variable so that the application object lives until main() ends
+    _app = QApplication(sys.argv)
     window = program.MainWindow()
     sim.attach(window)
     if args.watch:
@@ -94,15 +198,24 @@ def main():
     window.line_edit_reward_volume.setText('150')
     sim.seed = args.seed
     window.init_session_data()
-    vectors = window.session_general_info['action_vector_list']
+    action_vectors = window.session_general_info['action_vector_list']
 
-    def place_rat_and_confirm(message):
-        """Stands in for the "Place rat in starting arm" dialog: put the rat where the first
-        vector with a trigger zone wants it (the centre if there is none), then Ok.
+    def place_rat_and_confirm(message: str) -> bool:
+        """Stands in for the "Place rat in starting arm" dialog.
+
+        Puts the rat where the first vector with a trigger zone wants it (the centre if there
+        is none), then answers Ok.
         """
-        first = next((int(v[1]) for v in vectors if int(v[1]) != 0), 11)
+        first = next(
+            (
+                int(v[vectors.TRIGGER_ZONE])
+                for v in action_vectors
+                if int(v[vectors.TRIGGER_ZONE]) != 0
+            ),
+            CENTRE_ZONE,
+        )
         subject.move_to(
-            first if first in maze.REGION_CENTRE and first not in (1, 5, 17, 21) else 11
+            first if first in maze.REGION_CENTRE and first not in WELL_ZONES else CENTRE_ZONE
         )
         rat.start(window, error_rate=args.errors, seed=args.seed, speed=args.speed)
         return True
@@ -117,7 +230,7 @@ def main():
     finished = not worker.thread_open_session
     reached, count = worker.action_idx, len(worker.action_vector_list)
     elapsed, time_limit = program.time.time() - worker.time_start, worker.time_limit
-    # the program ends a session at the first ITI after its time limit; that is not a fault
+    # the program ends a session at the first ITI after its time limit, and that is not a fault
     ended_by = (
         'time budget'
         if not finished
@@ -128,9 +241,8 @@ def main():
         else 'unknown'
     )
     path_to_dir = worker.path_to_dir
-    if (
-        finished
-    ):  # the worker writes its files, waits 5 s and lowers the doors; then the closer ends the run
+    if finished:
+        # the worker writes its files, waits 5 s and lowers the doors. Then the closer ends the run
         run_until(lambda: closer.done, timeout=120)
     if not closer.done:  # out of time budget, or the worker never signalled its end
         worker.finished.disconnect(closer.worker_finished)
@@ -139,70 +251,10 @@ def main():
         run_until(lambda: False, timeout=1)
         window.close()
 
-    problems = []
-    if not finished:
-        problems.append(f'the session stopped at action vector {reached} of {count} (time budget)')
-    elif ended_by == 'unknown':
-        problems.append(
-            f'the session ended at action vector {reached} of {count} before its time limit'
-        )
-    if rat.crossings:
-        problems.append(
-            f'the rat walked through {len(rat.crossings)} raised doors: {rat.crossings[:3]}'
-        )
-
-    # The trial table is the record checked. The trial file's wells-visited column is not usable:
-    # every row holds the same list object, so all rows show the last trial's wells (to-do T48).
-    connection = sqlite3.connect(sim.db_path())
-    rows = connection.execute(
-        """SELECT errors, turn_1, turn_2, goal_zones_visited FROM trial
-                                 WHERE session_id = ? ORDER BY trial_number""",
-        (session_id,),
-    ).fetchall()
-    connection.close()
-    trial_files = glob.glob(os.path.join(path_to_dir, '*trial_data*.csv'))
-    if trial_files:
-        with open(trial_files[0], newline='') as f:
-            file_rows = list(csv.reader(f))[1:]
-        if [int(row[5]) for row in file_rows] != [int(row[0]) for row in rows]:
-            problems.append('the trial file and the trial table disagree on the error counts')
-    else:
-        problems.append('no trial file was written')
+    problems = _run_problems(finished, ended_by, reached, count)
     exposure = args.session_type == 'Exposure'
-    if not exposure:
-        if len(rows) != len([entry for entry in rat.ledger if entry['action_idx'] < reached]):
-            problems.append(
-                f'{len(rows)} trials in the trial file, {len(rat.ledger)} run by the rat'
-            )
-        for row, entry in zip(rows, rat.ledger):
-            errors, turns, visited = (
-                int(row[0]),
-                [row[1], row[2]],
-                [int(z) for z in ast.literal_eval(row[3])],
-            )
-            want_turns = Rat.expected_turns(entry)
-            want_visited = entry['wrong'] + [entry['goal']]
-            if errors != len(entry['wrong']) or turns != want_turns or visited != want_visited:
-                problems.append(
-                    f'trial {entry["trial"]} (start {entry["start_arm"]}, goal {entry["goal"]}): program '
-                    f'scored errors {errors}, turns {turns}, wells {visited}; the rat made '
-                    f'{len(entry["wrong"])} errors, turns {want_turns}, wells {want_visited}'
-                )
-
-    rewards = [
-        e
-        for e in record.events
-        if e['device'].startswith('pump')
-        and e['command'] == 'write_registers'
-        and e['register'] == 0
-    ]
-    if not exposure:
-        want = [
-            PUMP_OF_WELL[entry['goal']] for entry in rat.ledger if entry['action_idx'] < reached
-        ]
-        got = [int(e['device'][5:-1]) for e in rewards]
-        if got != want[: len(got)] or len(got) < len(rows):
-            problems.append(f'rewards at pumps {got}, expected {want}')
+    rows = _check_trials(session_id, path_to_dir, exposure, reached, problems)
+    rewards = _check_rewards(exposure, reached, rows, problems)
 
     summary = {
         'program': program.__name__,

@@ -8,6 +8,7 @@ Refuses to run without MAZE_CONTROL_SIM=1, so it can never drive the real rig.
 import os
 import sys
 import time
+from typing import Any
 
 import sim
 import sim.tracker
@@ -24,15 +25,29 @@ import MazeControl_ZMQ as mzc
 
 assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 
-program = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
-from PyQt5.QtWidgets import QApplication
+program: Any = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
+from PyQt5.QtWidgets import QApplication  # noqa: E402 (Qt is loaded after the simulation guard and the program)
 
 
-def commands(device):
+def commands(device: str) -> list[dict[str, Any]]:
+    """List the recorded commands sent to one simulated device, oldest first.
+
+    Args:
+        device: The device's name in the record (sim/record.py), such as 'pi' or 'actuator[0]'.
+
+    Returns:
+        The matching entries of record.events.
+    """
     return [e for e in record.events if e['device'] == device]
 
 
-def main():
+def main() -> None:
+    """Start the program in SIL mode and check its device commands one device at a time.
+
+    The checks cover the window and its database, a door raised and lowered, the infrared
+    lights, the sound player and the video-only worker reading the mock Pi stream. Any failed
+    assertion ends the check. The waits are in real time.
+    """
     sim.prepare()
     app = QApplication(sys.argv)
     window = program.MainWindow()
