@@ -300,6 +300,10 @@ serial timing).
   not pass (20 files to reformat, 718 lint findings of which 349 are missing type hints, 117
   bare numbers and 114 long lines; 167 from mypy). Next: bring `Ubuntu/sim/` up to the
   standard, reformatting in a commit of its own, then turn the hook on, then T49 (logging).
+  *`Ubuntu/sim/` brought up to the standard 2026-12-11 and the commit hook turned on*
+  (`git config core.hooksPath .githooks`, once per clone). The reformat is its own commit.
+  Behaviour was checked on the rig against the stage 3 reference captures, the picture
+  hashes and the replays. `checks/check.sh` passes on every covered file.
   Still open in the rules: mypy strictness and the docstring style (drafted as normal mode
   and Google style), and whether to move to PyQt6 (not planned; its own item if wanted).
   Write the standard as `Docs/coding_standard.md` and hold its settings in one `pyproject.toml`,
@@ -319,6 +323,21 @@ serial timing).
   part of `main_ryan.py` comes off that list as the refactor reaches it. Reformatting
   `main_ryan.py` goes in a commit of its own with no other change, checked by the reference
   comparison. Arduino firmware: compile with warnings as errors (T7) and a `clang-format` file.
+
+- **T51 [P2] An Exposure session's seed does not reproduce it (found 2026-12-11).**
+  `main_ryan.py` calls `random.seed` only in `generate_start_goal_pairs`. Exposure does not go
+  through it and draws its time-outs with `random.gauss(45, 10)` unseeded, so the seed stored
+  for an Exposure session cannot recreate its action vectors. The harness now seeds the
+  generator itself in `sim/rat_session.py`; the program is unchanged. Decide for v2 whether
+  the session seed should cover the time-outs (a behaviour change, in its own commit).
+
+- **T52 [P2] A simulated run can differ once in a while under load (found 2026-12-11).**
+  One of 64 sessions run eight at a time on the rig's twelve cores differed from its
+  reference from 44 s on. The same condition then equalled the reference in eight reruns
+  with the old and the new harness. Suspect: the frame-locked clock treats a thread that has
+  shown no activity for 50 ms of real time (`GRACE` in `sim/clock.py`) as finished, which a
+  busy machine can trigger early. Until this is settled, rerun a differing session once
+  before reading the difference as a change, and keep to five sessions at a time.
 
 - **T8 [P1] Schema startup check**: refuse to start if the database's `user_version` or columns
   don't match `schema.sql`; stamp the rig's copy (version 0, same layout) as version 1.

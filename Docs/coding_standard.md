@@ -7,7 +7,7 @@ this repository. The settings are in `pyproject.toml`. The checks are run by `ch
 
 | Code | Status |
 |---|---|
-| `Ubuntu/sim/` (the simulation harness) | Covered. Being brought up to the standard. |
+| `Ubuntu/sim/` (the simulation harness) | Covered. Passes since 2026-12-11. |
 | `Ubuntu/mazecontrol/` (code taken out of the program during the refactor) | Covered from its first line. |
 | `Ubuntu/main_2s2c_v2.py` | Excluded for now. Each part is covered once the refactor moves it into `mazecontrol/`. |
 | `Ubuntu/main_ryan.py`, `Ubuntu/main_2c2s.py` | Never covered. They are frozen records and must not be edited. |
