@@ -28,11 +28,9 @@ from sim.devices import FakeInstrument
 from sim.tracker import subject
 
 sys.path.insert(0, sim.CODE_DIR)
-import MazeControl_ZMQ as mzc
-
-assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 
 program: Any = sim.load_program()  # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
+assert program.mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 from PyQt5.QtWidgets import QApplication  # noqa: E402 (Qt is loaded after the simulation guard and the program)
 
 # Two complete trials (pretrial, trial start, trial, ITI, twice). The ITI that follows needs a

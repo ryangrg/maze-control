@@ -7,7 +7,7 @@ Created on Tue Aug 17 12:50:46 2021
 """
 import zmq
 
-import MazeControl_ZMQ as mzc
+from mazecontrol import devices as mzc
 import local_config
 import sim
 from mazecontrol import log

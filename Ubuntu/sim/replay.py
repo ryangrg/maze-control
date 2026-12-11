@@ -34,12 +34,10 @@ from sim import clock, pi, record
 from sim.devices import FakeInstrument
 
 sys.path.insert(0, sim.CODE_DIR)
-import MazeControl_ZMQ as mzc
-
-assert mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 
 # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
 program: Any = sim.load_program()
+assert program.mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
 from PyQt5.QtCore import (  # noqa: E402 (Qt is loaded after the simulation guard and the program)
     QEventLoop,
     QObject,

@@ -400,8 +400,15 @@ serial timing).
     traceback (confirm that the Qt slot's error reaches the hook before PyQt5 aborts); raw
     output written to the terminal's file descriptor must appear in the uptime log.
   - *Stage 1 done 2026-12-11*: the 102 `print` calls of `main_2s2c_v2.py` are log calls at
-    INFO through `log.printed()`, which keeps print's text. `MazeControl_ZMQ.py` keeps its 31
-    prints until the device code is extracted.
+    INFO through `log.printed()`, which keeps print's text.
+  - *Device module copied 2026-12-11* (decided in a side chat, before stage 2):
+    `Ubuntu/mazecontrol/devices.py` is `MazeControl_ZMQ.py` unchanged except that its 31
+    prints are INFO lines on `maze.devices`, and `main_2s2c_v2.py` imports it. Otherwise the
+    device layer's lines (connections, Modbus errors) would reach the terminal and the uptime
+    log only. `MazeControl_ZMQ.py` stays as it is for `main_ryan.py`. The copy is exempt from
+    the coding standard until it is reworked. Note: the simulated devices never reach those
+    31 lines (no Modbus error, the cue display is a stand-in), so the captures prove the
+    import change, not the lines' text. That needs T45.
 - **T53 Log the device and tracker traffic (after T49).** With the logger: every device
   command, answer, retry and time-out, and from the tracker any gap in the frame counter and
   any late frame.

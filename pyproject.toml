@@ -12,6 +12,7 @@ extend-exclude = [
     "Ubuntu/main_ryan.py",
     "Ubuntu/main_2s2c_v2.py",
     "Ubuntu/MazeControl_ZMQ.py",
+    "Ubuntu/mazecontrol/devices.py",  # a straight copy of MazeControl_ZMQ.py, not yet reworked
     "Ubuntu/local_config.py",
     "Ubuntu/zone_overlay_viewer.py",
     "Raspberry-Pi",
@@ -65,6 +66,7 @@ exclude = ["Ubuntu/sim/pi_zones.py"]  # kept in the Pi script's layout
 [tool.mypy]
 python_version = "3.11"
 files = ["Ubuntu/sim", "Ubuntu/mazecontrol"]
+exclude = ["Ubuntu/mazecontrol/devices\\.py$"]  # a straight copy of MazeControl_ZMQ.py, not yet reworked
 mypy_path = "Ubuntu"
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
@@ -73,6 +75,6 @@ warn_return_any = false
 # Libraries without type information
 [[tool.mypy.overrides]]
 module = ["cv2.*", "zmq.*", "msgpack.*", "msgpack_numpy.*", "pyaudio.*", "minimalmodbus.*", "serial.*",
-          "main_ryan", "main_2s2c_v2", "MazeControl_ZMQ", "local_config"]
+          "main_ryan", "main_2s2c_v2", "MazeControl_ZMQ", "local_config", "mazecontrol.devices"]
 ignore_missing_imports = true
 follow_imports = "skip"
