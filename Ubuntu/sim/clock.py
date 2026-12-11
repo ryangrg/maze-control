@@ -14,6 +14,9 @@ sees through that object, in seconds. Real time is the machine's own clock.
   (it sleeps until each frame is due, sends it, and stays "busy" until the video worker has
   taken it), so the frames set the pace and a run is the same at any machine speed. Every wait
   in the program keeps its length in session time.
+  A woken thread that never sleeps on the clock again (it ended, or it waits for a message)
+  is given up after GRACE of real time, but only once the operating system shows that no
+  thread of the process is still working, so a busy machine cannot move session time early.
 """
 
 import os
@@ -22,7 +25,51 @@ import time as real_time
 from types import ModuleType
 from typing import Any
 
-GRACE = 0.05  # real seconds without clock activity after which a busy thread is taken to have ended
+# Real seconds without clock activity after which the scheduler looks at whether the threads it
+# is waiting for have stopped for good (ended, or waiting for something other than the clock).
+GRACE = 0.05
+# Where Linux lists this process's threads. Elsewhere the folder does not exist.
+_THREADS_DIR = '/proc/self/task'
+# The share of a look's real time that the threads may have run, or waited for a processor,
+# and still count as stopped. A thread that is still working takes close to all of it.
+_IDLE_SHARE = 0.5
+_NS_PER_S = 1e9
+
+
+def _threads_at_work() -> tuple[bool, float] | None:
+    """Say whether any other thread of this process is working, from the operating system.
+
+    A woken thread that never sleeps on the clock again has either stopped (it ended, or it
+    waits for a message or a lock) or is still working but slowly, because the machine is busy.
+    Real time cannot tell the two apart. The operating system can: a working thread is running,
+    waiting for a processor or waiting for the disk.
+
+    Returns:
+        None where the operating system does not list threads (anything but Linux). Otherwise
+        a pair: whether a thread other than the caller is running, waiting for a processor or
+        waiting for the disk at this moment, and the seconds that all those threads together
+        have run or waited for a processor so far.
+    """
+    me = str(threading.get_native_id())
+    working = False
+    total_ns = 0
+    try:
+        for thread_id in os.listdir(_THREADS_DIR):
+            if thread_id == me:
+                continue
+            try:
+                with open(f'{_THREADS_DIR}/{thread_id}/stat') as stat_file:
+                    # the state letter follows the thread's name, which is in parentheses
+                    state = stat_file.read().rpartition(')')[2].split()[0]
+                with open(f'{_THREADS_DIR}/{thread_id}/schedstat') as schedstat_file:
+                    ran_ns, waited_ns = schedstat_file.read().split()[:2]
+            except (OSError, IndexError, ValueError):
+                continue  # the thread ended while it was being read
+            working = working or state in ('R', 'D')
+            total_ns += int(ran_ns) + int(waited_ns)
+    except OSError:
+        return None
+    return working, total_ns / _NS_PER_S
 
 
 def speed() -> float:
@@ -81,6 +128,9 @@ class FrameTime:
         holds: While above zero, session time stands still (see hold()).
         starting: The number of threads started (QThread.start) that have not parked yet.
         last_activity: The real time, in seconds, of the last clock activity.
+        idle_look: The real time of the scheduler's last look at the threads it is waiting for,
+            and the seconds they had worked by then. None when there is no such look to compare
+            with (see _threads_still_working()).
         changes: A count of the state changes, which the scheduler uses to see that something
             happened while it waited for the GUI thread.
         gui_thread: The GUI thread's ident, or None before attach_gui().
@@ -98,6 +148,7 @@ class FrameTime:
         self.holds = 0  # while above zero, session time stands still (see hold())
         self.starting = 0  # threads started (QThread.start) that have not parked yet
         self.last_activity = real_time.time()
+        self.idle_look: tuple[float, float] | None = None
         self.changes = 0
         self.gui_thread: int | None = None
         self.pinger: Any = None
@@ -159,6 +210,37 @@ class FrameTime:
         """Called by a busy thread that is still working, so the scheduler keeps waiting for it."""
         with self.cv:
             self.last_activity = real_time.time()
+
+    def _threads_still_working(self) -> bool:
+        """Decide, after GRACE without clock activity, whether to keep waiting for the threads.
+
+        The first call after any clock activity only notes how much the threads have worked and
+        asks for one more GRACE. The next call gives the threads up only if none is working at
+        that moment and they worked for less than _IDLE_SHARE of the time in between. So on a
+        slow or busy machine the scheduler waits longer instead of moving session time early,
+        which made one run in several dozen differ. Call with `cv` held.
+
+        Returns:
+            True to wait another GRACE. False when the threads have stopped, and always where
+            the operating system does not list threads (GRACE alone decides there).
+        """
+        look = _threads_at_work()
+        if look is None:
+            return False
+        now = real_time.time()
+        working, worked = look
+        earlier = self.idle_look
+        self.idle_look = (now, worked)
+        if (
+            earlier is None
+            or earlier[0] < self.last_activity
+            or working
+            or worked - earlier[1] > _IDLE_SHARE * (now - earlier[0])
+        ):
+            self.last_activity = now
+            return True
+        self.idle_look = None
+        return False
 
     def _touch(self) -> None:
         self.last_activity = real_time.time()
@@ -222,6 +304,8 @@ class FrameTime:
                     if (
                         self.busy or self.starting
                     ) and real_time.time() - self.last_activity >= GRACE:
+                        if self._threads_still_working():
+                            continue
                         self.busy.clear()
                         self.starting = 0
                 # 2. let the GUI thread finish what those threads queued for it
