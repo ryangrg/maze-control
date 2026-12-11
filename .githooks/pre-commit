@@ -1,0 +1,4 @@
+#!/bin/bash
+# Runs the coding standard's checks before every commit (Docs/coding_standard.md).
+# Turn on once per clone:  git config core.hooksPath .githooks
+exec "$(git rev-parse --show-toplevel)/checks/check.sh"

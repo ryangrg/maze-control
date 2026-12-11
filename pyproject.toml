@@ -1,0 +1,76 @@
+# Settings for the coding standard (Docs/coding_standard.md). The editor, checks/check.sh and
+# the commit hook all read this file, so there is one set of rules.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+include = ["*.py"]  # Python only; code blocks in the documents are not checked
+# Code that is not held to the standard yet. A file leaves this list when the refactor
+# reaches it; main_2c2s.py and main_ryan.py never do (they are frozen records).
+extend-exclude = [
+    "Ubuntu/main_2c2s.py",
+    "Ubuntu/main_ryan.py",
+    "Ubuntu/main_2s2c_v2.py",
+    "Ubuntu/MazeControl_ZMQ.py",
+    "Ubuntu/local_config.py",
+    "Ubuntu/zone_overlay_viewer.py",
+    "Raspberry-Pi",
+    "tools",
+    "hardware",
+]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes: unused and undefined names
+    "I",       # import order
+    "N",       # PEP 8 names
+    "B",       # likely bugs: mutable defaults, loop variables in closures
+    "A",       # shadowed builtins
+    "UP",      # outdated syntax
+    "C90",     # complexity
+    "ANN",     # type hints on every parameter and return value
+    "D",       # docstrings
+    "T20",     # no print in program code
+    "ERA",     # no commented-out code
+    "PLR2004", # no bare numbers in comparisons
+    "S105", "S106", "S107",  # no passwords in code
+]
+ignore = [
+    "D105",  # a magic method's name says what it does
+    "D107",  # __init__ is described in the class docstring
+    "D203", "D213",  # the two docstring layouts this standard does not use
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+# The harness prints its progress and results to the terminal by design
+"Ubuntu/sim/*" = ["T20"]
+# Check scripts compare results with literal expected values
+"Ubuntu/sim/*_check.py" = ["T20", "PLR2004"]
+"Ubuntu/sim/smoke.py" = ["T20", "PLR2004"]
+# A line-for-line copy of the Pi tracker's zone rule (return_zone); it must stay comparable
+"Ubuntu/sim/pi_zones.py" = ["T20", "PLR2004", "C901", "PLR0911", "PLR0912"]
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.mypy]
+python_version = "3.11"
+files = ["Ubuntu/sim"]
+mypy_path = "Ubuntu"
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_unused_ignores = true
+warn_return_any = false
+# Libraries without type information
+[[tool.mypy.overrides]]
+module = ["cv2.*", "zmq.*", "msgpack.*", "msgpack_numpy.*", "pyaudio.*", "minimalmodbus.*", "serial.*",
+          "main_ryan", "main_2s2c_v2", "MazeControl_ZMQ", "local_config"]
+ignore_missing_imports = true
+follow_imports = "skip"

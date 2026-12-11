@@ -291,6 +291,17 @@ serial timing).
 ## Pool
 
 - **T50 [P1] Coding standard, enforced by CI (added 2026-12-10, draft; Ryan to confirm the rules).**
+  *Started 2026-12-10.* Decided with Ryan: lines of 100 characters; all checks run locally,
+  no hosted CI. Written: `Docs/coding_standard.md` (draft for Ryan to confirm), `pyproject.toml`
+  (ruff and mypy settings, the exclusion list), `checks/check.sh` (format, lint, types, compile,
+  the scan for addresses, emails, passwords and runtime files), `checks/rig_check.sh` (the
+  simulation checks on the Linux machine, with `--set` for an old-against-new capture
+  comparison) and `.githooks/pre-commit`. The hook is not turned on yet: `Ubuntu/sim/` does
+  not pass (20 files to reformat, 718 lint findings of which 349 are missing type hints, 117
+  bare numbers and 114 long lines; 167 from mypy). Next: bring `Ubuntu/sim/` up to the
+  standard, reformatting in a commit of its own, then turn the hook on, then T49 (logging).
+  Still open in the rules: mypy strictness and the docstring style (drafted as normal mode
+  and Google style), and whether to move to PyQt6 (not planned; its own item if wanted).
   Write the standard as `Docs/coding_standard.md` and hold its settings in one `pyproject.toml`,
   so the editor, a pre-commit hook and CI (T7) all run the same checks. Draft rules:
   formatting by `ruff format` (no hand formatting, one line length); lint by `ruff check`
