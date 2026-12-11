@@ -7419,6 +7419,10 @@ class MainWindow(QMainWindow):
                 self.action_vec_table.setColumnHidden(9, True)
 
             elif session_type == 'Exposure' or session_type == 'None':
+                # Seed the generator from the session's seed, so that the seed reproduces the
+                # time-outs drawn below. The other session types are seeded in
+                # generate_start_goal_pairs(), which this branch does not call. (T51)
+                random.seed(session_seed)
                 if session_number == 'None' or session_number == '1e':
                     self.start_goal_pairs = []
                     for _ in range(33):
