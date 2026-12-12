@@ -4,8 +4,7 @@ Each part of the program asks for its own named logger with get(), for example
 get('session'), and writes lines to it with .debug(), .info(), .warning(), .error() and
 .critical(). All of them are children of one logger, 'maze', which holds the destinations:
 
-- The terminal shows INFO and above as the bare message. A line logged with printed()
-  therefore reads exactly as the print() call it replaced.
+- The terminal shows INFO and above as the bare message. DEBUG lines go to the files only.
 - The uptime log (start_uptime()) covers the whole time the program is open: one file per
   day, appended, in a folder kept out of git. The files of earlier days are compressed and
   moved to an archive folder beside the session data, so that they are copied to the lab's
@@ -175,21 +174,6 @@ def get(name: str) -> logging.Logger:
     """
     _configure_once()
     return logging.getLogger(f'{_ROOT}.{name}')
-
-
-def printed(*parts: object) -> str:
-    """Return the text that print(*parts) would write, without the line end.
-
-    For the lines that replaced a print() call and must still read the same: print() turns
-    each part into text with str() and joins the parts with single spaces.
-
-    Args:
-        *parts: The values that were the arguments of print().
-
-    Returns:
-        The joined text.
-    """
-    return ' '.join(str(part) for part in parts)
 
 
 def use_clock(clock: Clock) -> None:

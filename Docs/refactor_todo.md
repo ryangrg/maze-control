@@ -432,6 +432,21 @@ serial timing).
     real GUI on the rig's terminal.
     The archive folder has not been tried with the real data drive (not mounted on
     2026-12-11) or with a real copy to Box (T56).
+  - *Stage 3, done 2026-12-11.* Each of the 133 lines has its level and a plain message
+    (`log.printed()` is gone), and the 32 commented-out prints are deleted. DEBUG, so off
+    the terminal and in the files only: the barrier lists, the bare action vectors and
+    scores, the zone check loop lines ("Trial: Goal Zone Check Loop", "Waiting to enter
+    zone"), the trial order generator's lines ("looping", "fails:"), the orientation
+    lines, the switch and detour checks, and the cue displays' message echoes. INFO:
+    rewards, time-outs, goal switches, "Rotate Reverse", detour start, session finished,
+    video start and stop, sound, display connection. WARNING: "A Subject has not been
+    selected". ERROR: device read and write failures, a failed video frame, a missing sound
+    device, an action vector list that was not made. Checked on the 62 sessions against
+    stage 2's captures: device log, database and data files equal, the session logs equal
+    apart from the level, and the printed output a strict subset (about 31,000 lines down
+    to about 800). The device module's 31 lines are still not reached by the simulated
+    devices (T45). Still not in the logs: the git commit the program ran from, dialog
+    answers and zone entries (T53, T44).
 - **T53 Log the device and tracker traffic (after T49).** With the logger: every device
   command, answer, retry and time-out, and from the tracker any gap in the frame counter and
   any late frame.

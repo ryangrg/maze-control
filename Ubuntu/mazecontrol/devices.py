@@ -65,15 +65,14 @@ class ModbusCommunication:
                 break
             except IOError as error:
                 if attempt <= self.tries:
-                    _log.info(log.printed(error))
-                    _log.info(log.printed('Write failed on device ID ', self.connection_to_server.address))
+                    _log.error('%s', error)
+                    _log.error('Write failed on device ID  %s', self.connection_to_server.address)
                     #      '. Trying again! Retry number: ', attempt + 1)
                     time.sleep(0.50)
                     continue
                 else:
-                    _log.info(log.printed(error))
-                    _log.info(log.printed('Failed to write register ', attempt + 1, ' times on devise ID ',
-                          self.connection_to_server.address, '.'))
+                    _log.error('%s', error)
+                    _log.error('Failed to write register  %s  times on devise ID  %s .', attempt + 1, self.connection_to_server.address)
 
     def mc_write_registers(self, start_address, values):
         for attempt in range(self.tries):
@@ -82,15 +81,14 @@ class ModbusCommunication:
                 return
             except IOError as error:
                 if attempt <= self.tries:
-                    _log.info(log.printed(error))
-                    _log.info(log.printed('Write failed on device ID ', self.connection_to_server.address, '\n'))
+                    _log.error('%s', error)
+                    _log.error('Write failed on device ID  %s \n', self.connection_to_server.address)
                     #      '. Trying again! Retry number: ', attempt + 1)
                     time.sleep(0.50)
                     continue
                 else:
-                    _log.info(log.printed(error))
-                    _log.info(log.printed('Failed to write register ', attempt + 1, ' times on devise ID ',
-                          self.connection_to_server.address, '.\n'))
+                    _log.error('%s', error)
+                    _log.error('Failed to write register  %s  times on devise ID  %s .\n', attempt + 1, self.connection_to_server.address)
 
     def mc_read_register(self, register_address):
         for attempt in range(self.tries):
@@ -98,15 +96,13 @@ class ModbusCommunication:
                 self.connection_to_server.read_register(register_address)
             except IOError as error:
                 if attempt <= self.tries:
-                    _log.info(log.printed(error))
-                    _log.info(log.printed('Read failed on devise ID ', self.connection_to_server.address,
-                          '. trying again! Retry number: ', attempt + 1))
+                    _log.error('%s', error)
+                    _log.error('Read failed on devise ID  %s . trying again! Retry number:  %s', self.connection_to_server.address, attempt + 1)
                     #time.sleep(0.25)
                     continue
                 else:
-                    _log.info(log.printed(error))
-                    _log.info(log.printed('Failed to write register ', attempt + 1, ' times on devise ID ',
-                          self.connection_to_server.address, '.'))
+                    _log.error('%s', error)
+                    _log.error('Failed to write register  %s  times on devise ID  %s .', attempt + 1, self.connection_to_server.address)
 
 
 class Actuator(ModbusCommunication):
@@ -205,22 +201,22 @@ class StimulusDisplay:
             self.client_display_a.send_string('Start')
             self.PID_display_a = self.client_display_a.recv_string()
             update_json('state_variables_ryan.json', 'PID_display_a', self.PID_display_a)
-            _log.info(log.printed(f'Display A connected and recv PID: {self.PID_display_a}'))
+            _log.info(f'Display A connected and recv PID: {self.PID_display_a}')
         else:
             cmd = f"ssh pi@{self.IP_DISPLAY_A} ps -p {self.PID_display_a}"
             process = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             stdout, stderr = process.communicate()
 
             if f'{self.PID_display_a}'.encode() in stdout:
-                _log.info(log.printed(f'Screen set A is running with PID={self.PID_display_a}: Setting up connection to server'))
+                _log.info(f'Screen set A is running with PID={self.PID_display_a}: Setting up connection to server')
                 self.client_display_a = self.zmq_context.socket(zmq.REQ)
                 self.client_display_a.connect(f'tcp://{self.IP_DISPLAY_A}:{self.PORT_DISPLAY_A}')
                 self.client_display_a.send_string('1')
                 a_reply = self.client_display_a.recv_string()
-                _log.info(log.printed(f'Sent value=1 to monitors: monitor a reply = {a_reply}'))
+                _log.debug(f'Sent value=1 to monitors: monitor a reply = {a_reply}')
 
             else:
-                _log.info(log.printed(f'Screen set A PID is not 0 and PID={self.PID_display_a} is not running. Testing Connection'))
+                _log.info(f'Screen set A PID is not 0 and PID={self.PID_display_a} is not running. Testing Connection')
                 self.client_display_a = self.zmq_context.socket(zmq.REQ)
                 self.client_display_a.connect(f'tcp://{self.IP_DISPLAY_A}:{self.PORT_DISPLAY_A}')
                 self.client_display_a.send_string('9')
@@ -228,11 +224,11 @@ class StimulusDisplay:
                     msg = self.client_display_a.recv_string()
                     msg_sent = msg[0]
                     msg_PID = msg[2:]
-                    _log.info(log.printed(f'msg value 9 and received {msg_sent}'))
-                    _log.info(log.printed('Display A is running saving correct PID number. Connection is running.'))
+                    _log.debug(f'msg value 9 and received {msg_sent}')
+                    _log.info('Display A is running saving correct PID number. Connection is running.')
                     update_json('state_variables_ryan.json', 'PID_display_a', msg_PID)
                 else:
-                    _log.info(log.printed('Nothing is running on Display A, launching Display A script and resetting PID'))
+                    _log.info('Nothing is running on Display A, launching Display A script and resetting PID')
                     self.client_display_a.setsockopt(zmq.LINGER, 0)
                     self.client_display_a.close()
                     cmd_a = f"ssh -f pi@{self.IP_DISPLAY_A} \"sh -c 'nohup Run_StimulusDisplayRaspiZeroMQ.sh" \
@@ -243,7 +239,7 @@ class StimulusDisplay:
                     self.client_display_a.send_string('Start')
                     self.PID_display_a = self.client_display_a.recv_string()
                     update_json('state_variables_ryan.json', 'PID_display_a', self.PID_display_a)
-                    _log.info(log.printed(f'Display A connected and recv PID: {self.PID_display_a}'))
+                    _log.info(f'Display A connected and recv PID: {self.PID_display_a}')
 
         self.PID_display_b = get_value_json('state_variables_ryan.json', 'PID_display_b')
         if self.PID_display_b == 0:
@@ -255,21 +251,21 @@ class StimulusDisplay:
             self.client_display_b.send_string('Start')
             self.PID_display_b = self.client_display_b.recv_string()
             update_json('state_variables_ryan.json', 'PID_display_b', self.PID_display_b)
-            _log.info(log.printed(f'Display B connected and recv PID: {self.PID_display_b}'))
+            _log.info(f'Display B connected and recv PID: {self.PID_display_b}')
         else:
             cmd = f"ssh pi@{self.IP_DISPLAY_B} ps -p {self.PID_display_b}"
             process = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             stdout, stderr = process.communicate()
 
             if f'{self.PID_display_b}'.encode() in stdout:
-                _log.info(log.printed(f'Screen set B is running with PID={self.PID_display_b}: Setting up connection to server'))
+                _log.info(f'Screen set B is running with PID={self.PID_display_b}: Setting up connection to server')
                 self.client_display_b = self.zmq_context.socket(zmq.REQ)
                 self.client_display_b.connect(f'tcp://{self.IP_DISPLAY_B}:{self.PORT_DISPLAY_B}')
                 self.client_display_b.send_string('1')
                 b_reply = self.client_display_b.recv_string()
-                _log.info(log.printed(f'Sent value=1 to monitors: monitor a reply = {b_reply}'))
+                _log.debug(f'Sent value=1 to monitors: monitor a reply = {b_reply}')
             else:
-                _log.info(log.printed(f'Screen set B PID is not 0 and PID={self.PID_display_b} is not running. Testing Connection'))
+                _log.info(f'Screen set B PID is not 0 and PID={self.PID_display_b} is not running. Testing Connection')
                 self.client_display_b = self.zmq_context.socket(zmq.REQ)
                 self.client_display_b.connect(f'tcp://{self.IP_DISPLAY_B}:{self.PORT_DISPLAY_B}')
                 self.client_display_b.send_string('9')
@@ -277,11 +273,11 @@ class StimulusDisplay:
                     msg = self.client_display_b.recv_string()
                     msg_sent = msg[0]
                     msg_PID = msg[2:]
-                    _log.info(log.printed(f'msg value 9 and received {msg_sent}'))
-                    _log.info(log.printed('Display B is running saving correct PID number. Connection is running.'))
+                    _log.debug(f'msg value 9 and received {msg_sent}')
+                    _log.info('Display B is running saving correct PID number. Connection is running.')
                     update_json('state_variables_ryan.json', 'PID_display_b', msg_PID)
                 else:
-                    _log.info(log.printed('Nothing is running on Display B, launching Display B script and resetting PID'))
+                    _log.info('Nothing is running on Display B, launching Display B script and resetting PID')
                     self.client_display_b.setsockopt(zmq.LINGER, 0)
                     self.client_display_b.close()
                     cmd_b = f"ssh -f pi@{self.IP_DISPLAY_B} \"sh -c 'nohup Run_StimulusDisplayRaspiZeroMQ.sh" \
@@ -292,14 +288,14 @@ class StimulusDisplay:
                     self.client_display_b.send_string('Start')
                     self.PID_display_b = self.client_display_b.recv_string()
                     update_json('state_variables_ryan.json', 'PID_display_b', self.PID_display_b)
-                    _log.info(log.printed(f'Diplay B connected and recv PID: {self.PID_display_b}'))
+                    _log.info(f'Diplay B connected and recv PID: {self.PID_display_b}')
 
     def send_string_stimulus_display(self, value):
         self.client_display_a.send_string(value)
         self.client_display_b.send_string(value)
         a_reply = self.client_display_a.recv_string()
         b_reply = self.client_display_b.recv_string()
-        _log.info(log.printed(f'Sent {value} to monitors: monitor a reply = {a_reply}, monitor b reply= {b_reply}'))
+        _log.debug(f'Sent {value} to monitors: monitor a reply = {a_reply}, monitor b reply= {b_reply}')
 
     def blankDisplays(self):
         self.send_string_stimulus_display('1')
@@ -333,8 +329,8 @@ class StimulusDisplay:
         a_reply = self.client_display_a.recv_string()
         self.client_display_b.send_string('8')
         b_reply = self.client_display_b.recv_string()
-        _log.info(log.printed(f'Sent 8 to monitors: monitor a reply = {a_reply}, monitor b reply= {b_reply}'))
-        _log.info(log.printed('Exiting monitor control script'))
+        _log.debug(f'Sent 8 to monitors: monitor a reply = {a_reply}, monitor b reply= {b_reply}')
+        _log.info('Exiting monitor control script')
         update_json('state_variables_ryan.json', 'PID_display_a', 0)
         update_json('state_variables_ryan.json', 'PID_display_b', 0)
         self.client_display_a.close()
