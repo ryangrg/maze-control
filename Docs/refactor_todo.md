@@ -385,9 +385,9 @@ serial timing).
     session (start-up, subject selection, device connection, manual door and cue tests). One
     file per day, appended, in a folder kept out of git (`Ubuntu/logs/`). Changed 2026-12-11:
     old files are no longer removed. At start-up and at each change of day the files of
-    earlier days are gzip-compressed and moved to `Uptime Logs` beside the session folders
-    (`UPTIME_ARCHIVE_DIR` in `main_2s2c_v2.py`), so the copy of the session data to Box
-    takes them along. While the data drive is not mounted they wait in `Ubuntu/logs/`,
+    earlier days are gzip-compressed and moved to `Maze Control Data/Uptime Logs` on the
+    data drive, beside `Session Data` (`UPTIME_ARCHIVE_DIR` in `main_2s2c_v2.py`). The
+    program uploads nothing: the copy to Box is T56. While the data drive is not mounted they wait in `Ubuntu/logs/`,
     compressed. An empty crash file is deleted. Tested by the `stored` case of `log_check`.
     During a session, lines go to both files.
   - The terminal keeps showing INFO and above.
@@ -431,8 +431,7 @@ serial timing).
     (stage 3 or T53). `copy_terminal()` has been tested by `log_check` only, not with the
     real GUI on the rig's terminal.
     The archive folder has not been tried with the real data drive (not mounted on
-    2026-12-11) or with the real copy to Box. Sessions of the Landmark Guided Task are
-    written to a different drive, and the archive folder is not on it.
+    2026-12-11) or with a real copy to Box (T56).
 - **T53 Log the device and tracker traffic (after T49).** With the logger: every device
   command, answer, retry and time-out, and from the tracker any gap in the frame counter and
   any late frame.
@@ -446,6 +445,16 @@ serial timing).
   commands received and rejected, last error code, restart count, time since power-up. The
   control program reads and logs them at session start, session end and after any failed
   command. No debug serial line over USB.
+- **T56 Nightly upload of the day's data to Box.** Today the data reaches Box only when
+  someone runs `rclone sync` by hand (the commands are in a note on the rig's desktop). Add
+  a process on the rig that runs each night and uploads the day's session folders and the
+  compressed uptime logs (`Maze Control Data/Uptime Logs`, T49). To settle first: the Box
+  folders it writes to and whether the database goes too; copy and never delete on Box
+  (`rclone copy`, not `sync`); skip a session that is still open; what it does when a data
+  drive is not mounted (Landmark Guided Task sessions are on a second drive); a log of each
+  run with a check that every file arrived, and a visible warning in the control GUI when
+  the last upload failed; started by a systemd timer or cron, outside the control program.
+  The remote's name and Box paths stay out of the repository (ignored local configuration).
 - **T23 Show the video area when there's no feed.** `label_video_display` is an empty `QLabel`
   until frames arrive, so the area is invisible. Give it a fixed frame and border, and show
   "No connection" (or "Video not connected") until the first frame, and again when the stream

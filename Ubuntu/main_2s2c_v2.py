@@ -12,8 +12,9 @@ import local_config
 import sim
 from mazecontrol import log
 
-# Where the compressed uptime logs of earlier days are kept: beside the session folders.
-UPTIME_ARCHIVE_DIR = '/media/blairlab/WD_BLACK/Maze Control Data/Session Data/Uptime Logs'
+# Where the compressed uptime logs of earlier days are kept: on the data drive, beside the
+# Session Data folder.
+UPTIME_ARCHIVE_DIR = '/media/blairlab/WD_BLACK/Maze Control Data/Uptime Logs'
 
 # One logger for each part of the program (see mazecontrol/log.py).
 log_gui = log.get('gui')
@@ -1880,8 +1881,8 @@ class MainWindow(QMainWindow):
     def __init__(self, parent=None):
         super().__init__(parent)
         # The uptime log, kept out of git: the scratch folder in a simulated run, else next
-        # to the program. The files of earlier days are compressed and moved beside the
-        # session data, so the copy to Box takes them along. On the rig, text written
+        # to the program. The files of earlier days are compressed and moved to the data
+        # drive, to be copied to Box with the session data. On the rig, text written
         # straight to the terminal is copied too.
         log.start_uptime(
             os.path.join(sim.run_dir() if sim.enabled()
