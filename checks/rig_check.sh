@@ -25,6 +25,7 @@ for program in main_ryan main_2s2c_v2; do
     run smoke_$program $program smoke
     run session_$program $program session_check
 done
+run log main_2s2c_v2 log_check  # only the program that logs through mazecontrol/log.py
 if [ -n "$SET" ]; then
     $PY -m sim.rat_batch $OUT/reference --workers 4 --first-instance 51 --only "$SET" > /dev/null &
     MAZE_CONTROL_SIM_PROGRAM=main_2s2c_v2 $PY -m sim.rat_batch $OUT/changed --workers 4 --first-instance 61 --only "$SET" > /dev/null &

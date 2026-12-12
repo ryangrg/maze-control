@@ -44,6 +44,9 @@ if sim.enabled():
     import sim.clock
     time = sim.clock.time_module()
 
+# Log lines carry the program's own time (the simulated clock in a simulated run).
+log.use_clock(time)
+
 from functools import partial
 from PyQt5.QtSql import QSqlDatabase, QSqlTableModel
 from PyQt5.QtCore import (Qt, QAbstractTableModel, QPoint, QDate, QMutex, QObject,
@@ -55,13 +58,9 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel,
                              QFormLayout, QDialogButtonBox)
 
 
-# Code to stop GUI from crashing on loop errors:
-# Note you should track down errors and catch them.
-def my_excepthook(type, value, tback):
-    sys.__excepthook__(type, value, tback)
-
-
-sys.excepthook = my_excepthook
+# Uncaught errors, which would otherwise end the program from inside a Qt call, are logged
+# with their traceback: log.start_uptime(), called when the main window is made, puts the
+# hooks in place (mazecontrol/log.py).
 
 # Global Class Object: used to block variable access when multi-threading
 mutex = QMutex()
@@ -82,6 +81,7 @@ class WorkerDeviceControlThread(QObject):
 
     # Make sure video stream is on to get zone
     def run(self):
+        log.name_thread('device-control')
         # 0 wait for action before proceeding
         # print('Current Zone: ', WorkerVideoThread.zone)
         pass_time_trigger_zone = 0.050
@@ -281,6 +281,7 @@ class WorkerSessionControlThread(QObject):
         self.reward_zone = None
 
     def run(self):
+        log.name_thread('session-control')
         event_list = []
         trial_list = []
         turns = []
@@ -1300,6 +1301,7 @@ class WorkerSessionVideoThread(QObject):
         self.session_id = sgi['session_id']
 
     def run(self):
+        log.name_thread('session-video')
         self.thread_running = True
         zone = 0
         image_frame = np.ndarray((480, 480, 3), dtype=np.uint8)
@@ -1418,6 +1420,7 @@ class WorkerVideoThread(QObject):
 
     # Streams video only without running a behavior session
     def run(self):
+        log.name_thread('video')
         zone = 0
         image_frame = np.ndarray((480, 480, 3), dtype=np.uint8)
         prv_image_frame = np.ndarray((480, 480, 3), dtype=np.uint8)
@@ -1873,6 +1876,13 @@ class MainWindow(QMainWindow):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        # The uptime log, kept out of git: the scratch folder in a simulated run, else next
+        # to the program. On the rig, text written straight to the terminal is copied too.
+        log.start_uptime(os.path.join(
+            sim.run_dir() if sim.enabled() else os.path.dirname(os.path.abspath(__file__)), 'logs'))
+        if not sim.enabled():
+            log.copy_terminal()
+        self.session_log = None  # the open session log, from log.start_session_file()
         self.set_window_right()
         self.init_shared_objects()
         self.setup_main_Window()
@@ -8049,6 +8059,10 @@ class MainWindow(QMainWindow):
                 # SIL mode: session files go to the scratch folder
                 path_to_dir = os.path.join(sim.data_dir(), dir_name)
             os.makedirs(path_to_dir)
+            # The session's own log, named like its other files
+            self.end_session_log()
+            self.session_log = log.start_session_file(
+                path_to_dir, f"{name}_log_{session_num}_{sess_date}_{sess_time}")
             # Add session instance to database
             self.session_general_info['session_id'] = self.db_cursor.execute(
                 f'''
@@ -8162,6 +8176,13 @@ class MainWindow(QMainWindow):
         self.thread_trsv.finished.connect(
             lambda: self.label_state_video.setText('Video: Idle')
         )
+        # The session video thread is the last part of a session to stop
+        self.thread_trsv.finished.connect(self.end_session_log)
+
+    def end_session_log(self):
+        if self.session_log is not None:
+            log.end_session_file(self.session_log)
+            self.session_log = None
 
     def thread_run_session_control(self, path_to_dir, testing):
         self.thread_trsc = QThread()

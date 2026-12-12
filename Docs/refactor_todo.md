@@ -409,6 +409,22 @@ serial timing).
     the coding standard until it is reworked. Note: the simulated devices never reach those
     31 lines (no Modbus error, the cue display is a stand-in), so the captures prove the
     import change, not the lines' text. That needs T45.
+  - *Stage 2 done 2026-12-11*: `log.py` has the session log (`<subject>_log_<session
+    number>_<date>_<time>.log` in the session's folder, open from the folder's creation until
+    the session video thread stops), the daily uptime log (`Ubuntu/logs/` on the rig, the
+    scratch folder's `logs/` in a simulated run; `*.log` is already ignored by git), time
+    from the program's clock rounded to the millisecond, thread names, the uncaught-error
+    hooks, Qt's messages, the crash file and `copy_terminal()` (rig only: in a simulated run
+    the harness's own recorder sits on the output stream). Permanent test `sim/log_check.py`,
+    part of `checks/rig_check.sh`: errors in the main thread, in the real session worker's
+    `run` and in a Qt slot, and raw output to both terminal descriptors. Captures show a log
+    file's times as seconds since its first line. The simulated clock now starts on a whole
+    second, without which those times differed by 1 ms between runs. Checked: 62 sessions
+    twice through v2 are equal, session logs included, and differ from the reference only by
+    the new log file.
+    Not yet in the logs: the git commit the program ran from, dialog answers and zone entries
+    (stage 3 or T53). `copy_terminal()` has been tested by `log_check` only, not with the
+    real GUI on the rig's terminal.
 - **T53 Log the device and tracker traffic (after T49).** With the logger: every device
   command, answer, retry and time-out, and from the tracker any gap in the frame counter and
   any late frame.

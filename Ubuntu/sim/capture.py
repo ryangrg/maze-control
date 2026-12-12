@@ -20,6 +20,7 @@ in alphabetical order, because their order between threads is not fixed.
 that differs with its first differing lines. Exit status 0 when everything is equal.
 """
 
+import datetime
 import hashlib
 import json
 import os
@@ -29,6 +30,9 @@ import sys
 from typing import Any
 
 STAMP = re.compile(r'\d{8}_\d{6}')
+# The date and time at the start of a line in a log file written by mazecontrol/log.py
+LOG_TIME = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) ')
+LOG_TIME_FORMAT = '%Y-%m-%d %H:%M:%S.%f'
 RUNTIME_FILES = [
     'actuator_parameters.json',
     'state_variables_ryan.json',
@@ -86,6 +90,31 @@ def _database_lines(run_dir: str) -> list[str]:
     return lines
 
 
+def _times_from_first_line(lines: list[str]) -> list[str]:
+    """Rewrite the time at the start of each log line as seconds since the first such line.
+
+    A session log's lines start with the date and time they were written at. Two runs of one
+    condition are made at different times, so only the time since the log's first line can be
+    compared. Lines without a time (a traceback's lines) are kept as they are.
+
+    Args:
+        lines: The lines of a log file written by mazecontrol/log.py.
+
+    Returns:
+        The lines, each time replaced by a plus sign and the seconds since the first time.
+    """
+    first = None
+    rewritten = []
+    for line in lines:
+        found = LOG_TIME.match(line)
+        if found:
+            written = datetime.datetime.strptime(found.group(1), LOG_TIME_FORMAT).timestamp()
+            first = written if first is None else first
+            line = f'+{written - first:.3f} ' + line[found.end() :]
+        rewritten.append(line)
+    return rewritten
+
+
 def _saved_files(run_dir: str) -> dict[str, list[str]]:
     output = {}
     saved = [os.path.join(run_dir, name) for name in RUNTIME_FILES]
@@ -98,7 +127,8 @@ def _saved_files(run_dir: str) -> dict[str, list[str]]:
         with open(path, 'rb') as f:
             data = f.read()
         try:
-            output[name] = _clean(data.decode('utf-8'), run_dir).splitlines()
+            lines = _clean(data.decode('utf-8'), run_dir).splitlines()
+            output[name] = _times_from_first_line(lines) if path.endswith('.log') else lines
         except UnicodeDecodeError:
             output[name] = [
                 f'not text: {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}'

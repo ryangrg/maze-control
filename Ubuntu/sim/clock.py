@@ -141,7 +141,9 @@ class FrameTime:
     """
 
     def __init__(self) -> None:
-        self.now = real_time.time()
+        # Started on a whole second, so that a time written to the millisecond (a log line's)
+        # is the same distance from the session's start in every run.
+        self.now = float(int(real_time.time()))
         self.cv = threading.Condition()
         self.parked: dict[int, float] = {}  # thread ident -> session time at which it wakes
         self.busy: set[int] = set()  # threads woken by the scheduler that have not parked again
