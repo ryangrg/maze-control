@@ -7,7 +7,9 @@ get('session'), and writes lines to it with .debug(), .info(), .warning(), .erro
 - The terminal shows INFO and above as the bare message. A line logged with printed()
   therefore reads exactly as the print() call it replaced.
 - The uptime log (start_uptime()) covers the whole time the program is open: one file per
-  day, appended, in a folder kept out of git. Files older than KEEP_DAYS are removed.
+  day, appended, in a folder kept out of git. The files of earlier days are compressed and
+  moved to an archive folder beside the session data, so that they are copied to the lab's
+  storage with it. Nothing is deleted except a crash file that is empty.
 - The session log (start_session_file() to end_session_file()) is one file in the session's
   data folder. While it is open, every line goes to both files.
 
@@ -25,8 +27,10 @@ whatever is written straight to the terminal's file descriptors, for example by 
 import atexit
 import datetime
 import faulthandler
+import gzip
 import logging
 import os
+import shutil
 import sys
 import threading
 import time as real_time
@@ -34,9 +38,9 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Protocol, TextIO
 
-KEEP_DAYS = 30  # uptime and crash files older than this many days are removed
 UPTIME_PREFIX = 'maze_control'  # uptime files are named <prefix>_<year>-<month>-<day>.log
 CRASH_PREFIX = 'crash'
+COMPRESSED_ENDING = '.gz'  # added to the name of a file of an earlier day
 
 _ROOT = 'maze'  # the name of the logger that every logger from get() is a child of
 _QT = f'{_ROOT}.qt'  # Qt's own messages
@@ -111,12 +115,15 @@ class _DailyFileHandler(logging.Handler):
     Attributes:
         folder: Where the files are kept.
         prefix: The start of each file's name, before the date.
+        archive: Where the compressed files of earlier days are moved to, or None to keep
+            them in `folder`.
     """
 
-    def __init__(self, folder: Path, prefix: str) -> None:
+    def __init__(self, folder: Path, prefix: str, archive: Path | None) -> None:
         super().__init__()
         self.folder = folder
         self.prefix = prefix
+        self.archive = archive
         self._day: datetime.date | None = None
         self._file: TextIO | None = None
 
@@ -144,7 +151,7 @@ class _DailyFileHandler(logging.Handler):
             self.folder / f'{self.prefix}_{day.isoformat()}.log', 'a', encoding='utf-8'
         )
         self._day = day
-        _remove_old_files(self.folder, day)
+        _store_old_files(self.folder, self.archive, day)
 
     def close(self) -> None:
         """Close the day's file."""
@@ -207,15 +214,22 @@ def name_thread(name: str) -> None:
     threading.current_thread().name = name
 
 
-def start_uptime(folder: str | Path) -> None:
+def start_uptime(folder: str | Path, archive: str | Path | None = None) -> None:
     """Start the uptime log and the capture of errors. Only the first call has an effect.
 
     From here on every line also goes to the day's file in `folder`, uncaught errors in any
     thread are logged as CRITICAL with their traceback, Qt's messages are logged, and a hard
     crash writes every thread's stack to the day's crash file in the same folder.
 
+    The uptime and crash files of earlier days are compressed, at start-up and whenever the
+    day changes, and moved to `archive`. While the folder that holds `archive` cannot be
+    reached (a data drive that is not mounted), they wait in `folder`, compressed.
+
     Args:
         folder: Where the uptime and crash files are kept. It is made if it does not exist.
+        archive: Where the compressed files of earlier days go, for example a folder beside
+            the session data. It is made if the folder that holds it exists. None keeps
+            the compressed files in `folder`.
     """
     global _uptime, _crash_file  # noqa: PLW0603 module state, set once at start-up
     _configure_once()
@@ -224,7 +238,12 @@ def start_uptime(folder: str | Path) -> None:
             return
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
-        _uptime = _DailyFileHandler(folder, UPTIME_PREFIX)
+        ignore = folder / '.gitignore'
+        if not ignore.exists():
+            ignore.write_text('*\n')  # nothing in this folder belongs in git
+        _uptime = _DailyFileHandler(
+            folder, UPTIME_PREFIX, None if archive is None else Path(archive)
+        )
         _uptime.setLevel(logging.DEBUG)
         _uptime.setFormatter(logging.Formatter(_FILE_FORMAT, datefmt=_DATE_FORMAT))
         logging.getLogger(_ROOT).addHandler(_uptime)
@@ -334,16 +353,72 @@ def _configure_once() -> None:
         _configured = True
 
 
-def _remove_old_files(folder: Path, today: datetime.date) -> None:
-    """Delete the uptime and crash files in `folder` that are more than KEEP_DAYS old."""
-    for prefix in (UPTIME_PREFIX, CRASH_PREFIX):
-        for path in folder.glob(f'{prefix}_*.log'):
-            try:
-                written = datetime.date.fromisoformat(path.stem[-_DATE_LENGTH:])
-            except ValueError:
-                continue  # not one of ours
-            if (today - written).days > KEEP_DAYS:
-                path.unlink(missing_ok=True)
+def _store_old_files(folder: Path, archive: Path | None, today: datetime.date) -> None:
+    """Compress the uptime and crash files of earlier days and move them to `archive`.
+
+    An empty crash file is deleted. The crash file that this process has open is left alone.
+    A fault here is logged as a warning and the files are tried again at the next start-up
+    or change of day.
+    """
+    try:
+        in_use = None if _crash_file is None else Path(_crash_file.name).name
+        for prefix in (UPTIME_PREFIX, CRASH_PREFIX):
+            for path in sorted(folder.glob(f'{prefix}_*.log')):
+                written = _day_of(path.name[: -len('.log')])
+                if written is None or written >= today or path.name == in_use:
+                    continue
+                if path.stat().st_size == 0:
+                    path.unlink()
+                else:
+                    _compress(path)
+        if archive is None or not archive.parent.is_dir():
+            return
+        archive.mkdir(exist_ok=True)
+        for prefix in (UPTIME_PREFIX, CRASH_PREFIX):
+            for path in sorted(folder.glob(f'{prefix}_*.log{COMPRESSED_ENDING}')):
+                _move(path, archive / path.name)
+    except OSError as error:
+        logging.getLogger(f'{_ROOT}.log').warning('old log files not stored: %s', error)
+
+
+def _day_of(stem: str) -> datetime.date | None:
+    """Return the date at the end of a log file's name, or None if it has none."""
+    try:
+        return datetime.date.fromisoformat(stem[-_DATE_LENGTH:])
+    except ValueError:
+        return None
+
+
+def _compress(path: Path) -> None:
+    """Replace a file with its gzip-compressed form, named with COMPRESSED_ENDING added."""
+    target = path.with_name(path.name + COMPRESSED_ENDING)
+    part = path.with_name(path.name + '.part')
+    with open(path, 'rb') as source, open(part, 'wb') as raw, gzip.open(raw, 'wb') as packed:
+        shutil.copyfileobj(source, packed)
+    _put(part, target)
+    path.unlink()
+
+
+def _move(path: Path, target: Path) -> None:
+    """Move a compressed file to `target`, which may be on another drive."""
+    part = target.with_name(target.name + '.part')
+    shutil.copyfile(path, part)
+    _put(part, target)
+    path.unlink()
+
+
+def _put(part: Path, target: Path) -> None:
+    """Give the finished file `part` the name `target`, adding to a file that is there.
+
+    Two gzip files written one after the other are one valid gzip file, so a second file for
+    the same day is added to the end of the first and nothing is overwritten.
+    """
+    if target.exists():
+        with open(target, 'ab') as whole:
+            whole.write(part.read_bytes())
+        part.unlink()
+    else:
+        os.replace(part, target)
 
 
 def _log_uncaught(

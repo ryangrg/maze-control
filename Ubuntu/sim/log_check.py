@@ -11,12 +11,18 @@ runs in a process of its own, because an uncaught error in the main thread ends 
           such an error unless a sys.excepthook is in place, so this case also checks that
           the process goes on afterwards.
 - raw:    text written straight to the output and error descriptors, as a C library would.
+- stored: the uptime and crash files of earlier days. The program is started twice: first
+          with the data folder missing, as when the data drive is not mounted, then with it
+          in place.
 
 In the first three the session log must end with a CRITICAL line followed by the traceback,
 and the uptime log must hold the same. In the last the uptime log must hold both lines and
-the terminal must still receive them.
+the terminal must still receive them. In 'stored' the earlier days' files must be compressed
+with nothing lost, wait in the log folder while the data folder is missing, and be in the
+archive folder afterwards.
 """
 
+import gzip
 import os
 import subprocess
 import sys
@@ -34,6 +40,12 @@ STILL_RUNNING = 'the process went on after the error'
 SESSION_STEM = 'CHECK_log_1'
 CASE_SECONDS = 120  # real seconds allowed for one case
 LOOP_MS = 1500  # real milliseconds the event loop runs in the worker and slot cases
+OLD_DAY = '2020-01-01'  # the date in the names of the stored case's files of an earlier day
+OLD_UPTIME = 'a line from an earlier day\n'
+OLD_CRASH = 'a stack from an earlier day\n'
+EARLIER_ARCHIVED = 'a line archived before\n'
+TODAY_LINE = 'a line written today'
+NOT_OURS = 'notes.log'
 ARGUMENT_COUNT = 3  # python -m sim.log_check <case> <folder>
 
 
@@ -45,6 +57,18 @@ def _run_case(case: str, folder: Path) -> None:
         folder: An empty folder for this case's log files.
     """
     from mazecontrol import log
+
+    if case == 'stored':
+        logs = folder / 'logs'
+        if not logs.exists():
+            logs.mkdir()
+            (logs / f'maze_control_{OLD_DAY}.log').write_text(OLD_UPTIME)
+            (logs / f'crash_{OLD_DAY}.log').write_text(OLD_CRASH)
+            (logs / 'crash_2020-01-02.log').write_text('')
+            (logs / NOT_OURS).write_text(OLD_UPTIME)
+        log.start_uptime(logs, archive=folder / 'data' / 'Uptime Logs')
+        log.get('log').info(TODAY_LINE)
+        return
 
     if case == 'raw':
         log.start_uptime(folder / 'logs')
@@ -152,14 +176,92 @@ def _check_case(case: str) -> list[str]:
     return problems
 
 
+def _unpacked(path: Path) -> str:
+    """Return the text of a compressed file, or a note that it is missing."""
+    if not path.exists():
+        return f'<{path.name} is missing>'
+    with gzip.open(path, 'rt') as packed:
+        return packed.read()
+
+
+def _check_stored() -> list[str]:
+    """Run the stored case twice and return what is wrong with the files, if anything."""
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        folder = Path(scratch)
+        logs = folder / 'logs'
+        archive = folder / 'data' / 'Uptime Logs'
+        uptime_name = f'maze_control_{OLD_DAY}.log.gz'
+        crash_name = f'crash_{OLD_DAY}.log.gz'
+
+        def start_program() -> None:
+            child = subprocess.run(  # noqa: S603 runs this module again, same interpreter
+                [sys.executable, '-m', 'sim.log_check', 'stored', str(folder)],
+                capture_output=True,
+                text=True,
+                timeout=CASE_SECONDS,
+                check=False,
+            )
+            if child.returncode != 0:
+                problems.append(f'the program failed:\n{child.stderr[-2000:]}')
+
+        def names(place: Path) -> list[str]:
+            return sorted(path.name for path in place.iterdir()) if place.is_dir() else []
+
+        start_program()  # the data folder is missing
+        today = [name for name in names(logs) if name.endswith('.log') and name != NOT_OURS]
+        held = [
+            (_unpacked(logs / uptime_name) == OLD_UPTIME, 'old uptime file not compressed whole'),
+            (_unpacked(logs / crash_name) == OLD_CRASH, 'old crash file not compressed whole'),
+            (
+                len(today) == len(('uptime', 'crash')) and OLD_DAY not in ''.join(today),
+                f'uncompressed files are {today}',
+            ),
+            (not (folder / 'data').exists(), 'the program made the data folder'),
+        ]
+        problems += [f'data folder missing: {text}' for passed, text in held if not passed]
+
+        archive.mkdir(parents=True)
+        with gzip.open(archive / uptime_name, 'wt') as packed:
+            packed.write(EARLIER_ARCHIVED)
+        start_program()  # the data folder is in place
+        left = names(logs)
+        uptime = ''.join(path.read_text() for path in sorted(logs.glob('maze_control_*.log')))
+        stored = [
+            (
+                _unpacked(archive / uptime_name) == EARLIER_ARCHIVED + OLD_UPTIME,
+                'the archived uptime file does not hold both parts',
+            ),
+            (
+                _unpacked(archive / crash_name) == OLD_CRASH,
+                'the old crash file is not in the archive whole',
+            ),
+            (
+                names(archive) == sorted([uptime_name, crash_name]),
+                f'the archive holds {names(archive)}',
+            ),
+            (
+                not [n for n in left if n.endswith(('.gz', '.part')) or OLD_DAY in n],
+                f'the log folder still holds {left}',
+            ),
+            (NOT_OURS in left, 'a file that is not a log of the program was removed'),
+            (
+                uptime.count(TODAY_LINE) == len(('first start', 'second start')),
+                "today's uptime file does not hold the lines of both starts",
+            ),
+        ]
+        problems += [text for passed, text in stored if not passed]
+    return problems
+
+
 def main() -> None:
     """Run every case, print what was found and exit with status 1 if anything is wrong."""
     if len(sys.argv) == ARGUMENT_COUNT:
         _run_case(sys.argv[1], Path(sys.argv[2]))
         return
     failed = False
-    for case in CASES:
-        problems = _check_case(case)
+    for case in (*CASES, 'stored'):
+        problems = _check_stored() if case == 'stored' else _check_case(case)
         failed = failed or bool(problems)
         print(f'[SIM] log check, {case}: ' + ('passed' if not problems else 'FAILED'))
         for problem in problems:

@@ -383,7 +383,12 @@ serial timing).
     logger name.
   - **Uptime log:** the whole time the control GUI is open, including everything outside a
     session (start-up, subject selection, device connection, manual door and cue tests). One
-    file per day, appended, files older than 30 days removed, in a folder kept out of git.
+    file per day, appended, in a folder kept out of git (`Ubuntu/logs/`). Changed 2026-12-11:
+    old files are no longer removed. At start-up and at each change of day the files of
+    earlier days are gzip-compressed and moved to `Uptime Logs` beside the session folders
+    (`UPTIME_ARCHIVE_DIR` in `main_2s2c_v2.py`), so the copy of the session data to Box
+    takes them along. While the data drive is not mounted they wait in `Ubuntu/logs/`,
+    compressed. An empty crash file is deleted. Tested by the `stored` case of `log_check`.
     During a session, lines go to both files.
   - The terminal keeps showing INFO and above.
   - **Coverage:** `sys.excepthook` and `threading.excepthook` (uncaught errors with their
@@ -425,6 +430,9 @@ serial timing).
     Not yet in the logs: the git commit the program ran from, dialog answers and zone entries
     (stage 3 or T53). `copy_terminal()` has been tested by `log_check` only, not with the
     real GUI on the rig's terminal.
+    The archive folder has not been tried with the real data drive (not mounted on
+    2026-12-11) or with the real copy to Box. Sessions of the Landmark Guided Task are
+    written to a different drive, and the archive folder is not on it.
 - **T53 Log the device and tracker traffic (after T49).** With the logger: every device
   command, answer, retry and time-out, and from the tracker any gap in the frame counter and
   any late frame.
