@@ -42,9 +42,11 @@ def main() -> None:
 
     cord_csv = glob.glob(os.path.join(args.session_dir, '*cord_data*.csv'))
     sess_csv = glob.glob(os.path.join(args.session_dir, '*sess_data*.csv'))
-    assert len(cord_csv) == 1 and len(sess_csv) == 1, 'expected one cord_data and one sess_data CSV'
+    if len(cord_csv) != 1 or len(sess_csv) != 1:
+        raise SystemExit('expected one cord_data and one sess_data CSV')
     events = pd.read_csv(sess_csv[0])
-    assert (events.session_id == args.session_id).all(), 'the session folder is not this session'
+    if not (events.session_id == args.session_id).all():
+        raise SystemExit('the session folder is not this session')
     # The control worker started when "Place rat in starting arm" was confirmed, which was not
     # logged. The first event row ends at time_stamp and lasted time_dur, both known.
     first = events.iloc[0]

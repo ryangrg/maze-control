@@ -4,8 +4,10 @@ Run `python -m sim.maze_check [folder]` from the Ubuntu folder with MAZE_CONTROL
 folder given, example pictures are saved there.
 """
 
+import ast
 import hashlib
 import json
+import operator
 import os
 import sys
 
@@ -26,6 +28,49 @@ def _check_assets() -> None:
                 )
 
 
+_OPERATORS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.LtE: operator.le,
+    ast.GtE: operator.ge,
+    ast.Lt: operator.lt,
+    ast.Gt: operator.gt,
+}
+
+
+def _holds(constraint: str, x: int, y: int) -> bool:
+    """Say whether a zone's constraint from the registry holds at a tracking position.
+
+    A constraint is one comparison of sums and differences of x, y and whole numbers, for
+    example 'x - 192 >= 239 - y'. Anything else raises ValueError; no code is run.
+
+    Args:
+        constraint: The text from the registry.
+        x: Tracking x in pixels.
+        y: Tracking y in pixels.
+
+    Returns:
+        Whether the comparison is true.
+    """
+
+    def value(node: ast.expr) -> int:
+        if isinstance(node, ast.Name) and node.id in ('x', 'y'):
+            return x if node.id == 'x' else y
+        if isinstance(node, ast.Constant) and isinstance(node.value, int):
+            return node.value
+        if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
+            return int(_OPERATORS[type(node.op)](value(node.left), value(node.right)))
+        raise ValueError(f'not a zone constraint: {constraint}')
+
+    node = ast.parse(constraint, mode='eval').body
+    if not (isinstance(node, ast.Compare) and len(node.ops) == 1):
+        raise ValueError(f'not a zone constraint: {constraint}')
+    compare = _OPERATORS.get(type(node.ops[0]))
+    if compare is None or isinstance(node.ops[0], (ast.Add, ast.Sub)):
+        raise ValueError(f'not a zone constraint: {constraint}')
+    return bool(compare(value(node.left), value(node.comparators[0])))
+
+
 def _check_zone_rule() -> None:
     # the zone rule copied from the Pi agrees with the zone registry at every tracking position
     with open(os.path.join(maze.ASSETS, 'zones.json')) as f:
@@ -34,9 +79,7 @@ def _check_zone_rule() -> None:
     def registry_zone(x: int, y: int) -> int:
         for zone in zones:
             if zone['x'][0] <= x <= zone['x'][1] and zone['y'][0] <= y <= zone['y'][1]:
-                if zone['constraint'] is None or eval(
-                    zone['constraint'], {'__builtins__': {}}, {'x': x, 'y': y}
-                ):
+                if zone['constraint'] is None or _holds(zone['constraint'], x, y):
                     return zone['id']
         return 0
 

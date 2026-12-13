@@ -129,7 +129,7 @@ def work(instance: int, jobs: queue.Queue[Condition], out: str, lock: threading.
         started = time.time()
         shutil.rmtree(os.path.join(out, run), ignore_errors=True)  # an earlier, interrupted try
         with open(os.path.join(out, run + '.log'), 'w') as log:
-            code = subprocess.call(
+            code = subprocess.call(  # noqa: S603 the harness's own module, no shell
                 [
                     sys.executable,
                     '-u',

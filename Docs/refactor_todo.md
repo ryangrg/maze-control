@@ -470,6 +470,20 @@ serial timing).
   run with a check that every file arrived, and a visible warning in the control GUI when
   the last upload failed; started by a systemd timer or cron, outside the control program.
   The remote's name and Box paths stay out of the repository (ignored local configuration).
+- **T57 Security findings in the inherited code.** Since 2026-12-12 the lint runs bandit's
+  rules (ruff's `S` group) on the code held to the standard, and that code passes.
+  `main_2s2c_v2.py` and `mazecontrol/devices.py` are still exempt from lint; bandit
+  reports 20 findings in them, to fix as each part is extracted:
+  - 10 shell commands built from a string (`subprocess` with `shell=True`): the `ssh` and
+    `scp` calls that start the tracker and the cue displays on the Pis and fetch
+    `ntp_start_time.csv` (4 in the program, 6 in the device module). Replace with argument
+    lists and no shell; a path or name with a space or quote breaks them today. With the
+    device and video extractions.
+  - 2 `os.system` calls in the sound set-up. With the sound extraction.
+  - 8 database queries built by formatting values into the SQL text. Replace with query
+    parameters. With the database extraction.
+  Check when done: `uvx bandit -r Ubuntu/mazecontrol Ubuntu/main_2s2c_v2.py` reports
+  nothing above low severity, and the two files leave the lint exemption.
 - **T23 Show the video area when there's no feed.** `label_video_display` is an empty `QLabel`
   until frames arrive, so the area is invisible. Give it a fixed frame and border, and show
   "No connection" (or "Video not connected") until the first frame, and again when the stream

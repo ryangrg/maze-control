@@ -35,13 +35,14 @@ select = [
     "T20",     # no print in program code
     "ERA",     # no commented-out code
     "PLR2004", # no bare numbers in comparisons
-    "S105", "S106", "S107",  # no passwords in code
+    "S",       # security (bandit's rules): shell commands, SQL built from text, eval, passwords
 ]
 ignore = [
     "ANN401",  # Any is the honest type for the control program's objects, chosen at run time
     "D105",  # a magic method's name says what it does
     "D107",  # __init__ is described in the class docstring
     "D203", "D213",  # the two docstring layouts this standard does not use
+    "S311",  # the random generator orders trials and steers the simulated rat; no secrets
 ]
 
 [tool.ruff.lint.pydocstyle]
@@ -54,8 +55,8 @@ max-complexity = 10
 # The harness prints its progress and results to the terminal by design
 "Ubuntu/sim/*" = ["T20"]
 # Check scripts compare results with literal expected values
-"Ubuntu/sim/*_check.py" = ["T20", "PLR2004"]
-"Ubuntu/sim/smoke.py" = ["T20", "PLR2004"]
+"Ubuntu/sim/*_check.py" = ["T20", "PLR2004", "S101"]  # S101: a check script asserts
+"Ubuntu/sim/smoke.py" = ["T20", "PLR2004", "S101"]
 # A line-for-line copy of the Pi tracker's zone rule (return_zone); it must stay comparable
 "Ubuntu/sim/pi_zones.py" = ["T20", "PLR2004", "C901", "PLR0911", "PLR0912"]
 

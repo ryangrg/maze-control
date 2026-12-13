@@ -37,7 +37,8 @@ sys.path.insert(0, sim.CODE_DIR)
 
 # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
 program: Any = sim.load_program()
-assert program.mzc.Instrument is FakeInstrument, 'the serial bus was not replaced'
+if program.mzc.Instrument is not FakeInstrument:
+    raise SystemExit('the serial bus was not replaced')
 from PyQt5.QtCore import (  # noqa: E402 (Qt is loaded after the simulation guard and the program)
     QEventLoop,
     QObject,
@@ -272,7 +273,8 @@ def main(case_dir: str) -> None:
     window.line_edit_reward_volume.setText(str(case['reward_volume']))
     sim.seed = case['seed']
     window.init_session_data()
-    assert window.session_general_info['seed'] == case['seed']
+    if window.session_general_info['seed'] != case['seed']:
+        raise SystemExit('the program did not take the seed of the case')
 
     def confirm_at_recorded_time(message: str) -> bool:
         """Stands in for the "Place rat in starting arm" dialog: Ok at the recorded moment."""

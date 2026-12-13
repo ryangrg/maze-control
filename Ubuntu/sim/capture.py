@@ -78,7 +78,10 @@ def _database_lines(run_dir: str) -> list[str]:
         )
     ]
     for table in tables:
-        cursor = connection.execute(f'SELECT * FROM [{table}] ORDER BY rowid')
+        # A table's name cannot be a query parameter. It comes from the database's own
+        # catalogue and is quoted here, so no text from outside reaches the query.
+        quoted = '"' + table.replace('"', '""') + '"'
+        cursor = connection.execute(f'SELECT * FROM {quoted} ORDER BY rowid')  # noqa: S608
         columns = [column[0] for column in cursor.description]
         lines.append(f'TABLE {table}: ' + ', '.join(columns))
         for row in cursor:

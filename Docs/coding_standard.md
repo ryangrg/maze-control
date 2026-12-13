@@ -45,6 +45,13 @@ how the file comes under the standard.
   import that must follow the simulation guard. Two whole-file exceptions are listed in
   `pyproject.toml`: the check scripts compare results with literal expected values, and
   `sim/pi_zones.py` is a line-for-line copy of the Pi tracker's zone rule and stays that way.
+- Security (ruff's `S` group, which carries bandit's rules): no command run through a shell
+  and none built from a string (pass an argument list), no SQL built by formatting values
+  into the text (use query parameters), no `eval` or `exec`, no `pickle` of data from
+  outside, no passwords in code. `assert` is for the check scripts only, because Python
+  drops it when run with `-O`; program and harness code raises an error. Not applied: the
+  rule against the `random` module (S311), which is about secrets and this program has
+  none.
 - No `print` in program code. The program reports through the logging class
   (`mazecontrol/log.py`). The harness in `Ubuntu/sim/` may print, because its output is
   a report for the person running it.
