@@ -94,11 +94,15 @@ def _database_lines(run_dir: str) -> list[str]:
 
 
 def _times_from_first_line(lines: list[str]) -> list[str]:
-    """Rewrite the time at the start of each log line as seconds since the first such line.
+    """Rewrite each log line's time as seconds since the first line, in a repeatable order.
 
     A session log's lines start with the date and time they were written at. Two runs of one
     condition are made at different times, so only the time since the log's first line can be
-    compared. Lines without a time (a traceback's lines) are kept as they are.
+    compared. Lines without a time (a traceback's lines) stay with the line before them.
+
+    Two threads that write at the same simulated instant do so in either order, from one run
+    to the next. Lines of one instant are therefore put in the order of their thread's name;
+    the lines of one thread keep their own order.
 
     Args:
         lines: The lines of a log file written by mazecontrol/log.py.
@@ -107,15 +111,21 @@ def _times_from_first_line(lines: list[str]) -> list[str]:
         The lines, each time replaced by a plus sign and the seconds since the first time.
     """
     first = None
-    rewritten = []
+    entries: list[tuple[float, str, list[str]]] = []  # seconds, thread, the entry's lines
     for line in lines:
         found = LOG_TIME.match(line)
         if found:
             written = datetime.datetime.strptime(found.group(1), LOG_TIME_FORMAT).timestamp()
             first = written if first is None else first
-            line = f'+{written - first:.3f} ' + line[found.end() :]
-        rewritten.append(line)
-    return rewritten
+            rest = line[found.end() :]
+            thread = (rest.split() + ['', ''])[1]  # the level comes first, then the thread
+            entries.append((written - first, thread, [f'+{written - first:.3f} {rest}']))
+        elif entries:
+            entries[-1][2].append(line)
+        else:
+            entries.append((0.0, '', [line]))
+    entries.sort(key=lambda entry: entry[:2])  # stable: a thread's lines keep their order
+    return [line for entry in entries for line in entry[2]]
 
 
 def _saved_files(run_dir: str) -> dict[str, list[str]]:

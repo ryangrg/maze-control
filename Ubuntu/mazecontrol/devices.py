@@ -58,51 +58,51 @@ class ModbusCommunication:
         self.connection_to_server.handle_local_echo = False
         self.connection_to_server.close_port_after_each_call = False
 
-    def mc_write_register(self, start_address, value):
-        for attempt in range(self.tries):
+    def _send(self, what, register, values, call, pause, stop_on_success):
+        """Send one command to the device, up to `tries` times, and log every attempt.
+
+        DEBUG for an attempt that was answered, WARNING for one that failed (the error's
+        class says how: NoResponseError is a time-out), ERROR when the last attempt failed.
+        `pause` is the wait in seconds after a failed attempt. With `stop_on_success` False
+        the command is sent `tries` times even when it is answered, which is what
+        mc_read_register has always done.
+        """
+        device = self.connection_to_server.address
+        for attempt in range(1, self.tries + 1):
+            started = log.now()
             try:
-                self.connection_to_server.write_register(start_address, value)
-                break
+                answer = call()
             except IOError as error:
-                if attempt <= self.tries:
-                    _log.error('%s', error)
-                    _log.error('Write failed on device ID  %s', self.connection_to_server.address)
-                    #      '. Trying again! Retry number: ', attempt + 1)
-                    time.sleep(0.50)
-                    continue
-                else:
-                    _log.error('%s', error)
-                    _log.error('Failed to write register  %s  times on devise ID  %s .', attempt + 1, self.connection_to_server.address)
+                _log.warning('device %s %s register %s %s: failed, attempt %s of %s, %d ms: %s: %s',
+                             device, what, register, values, attempt, self.tries,
+                             (log.now() - started) * 1000, type(error).__name__, error)
+                if attempt == self.tries:
+                    _log.error('device %s %s register %s %s: gave up after %s attempts',
+                               device, what, register, values, self.tries)
+                if pause:
+                    time.sleep(pause)
+                continue
+            _log.debug('device %s %s register %s %s: answer %s, attempt %s, %d ms',
+                       device, what, register, values, answer, attempt,
+                       (log.now() - started) * 1000)
+            if stop_on_success:
+                return
+
+    def mc_write_register(self, start_address, value):
+        self._send('write_register', start_address, value,
+                   lambda: self.connection_to_server.write_register(start_address, value),
+                   pause=0.50, stop_on_success=True)
 
     def mc_write_registers(self, start_address, values):
-        for attempt in range(self.tries):
-            try:
-                self.connection_to_server.write_registers(start_address, values)
-                return
-            except IOError as error:
-                if attempt <= self.tries:
-                    _log.error('%s', error)
-                    _log.error('Write failed on device ID  %s \n', self.connection_to_server.address)
-                    #      '. Trying again! Retry number: ', attempt + 1)
-                    time.sleep(0.50)
-                    continue
-                else:
-                    _log.error('%s', error)
-                    _log.error('Failed to write register  %s  times on devise ID  %s .\n', attempt + 1, self.connection_to_server.address)
+        self._send('write_registers', start_address, values,
+                   lambda: self.connection_to_server.write_registers(start_address, values),
+                   pause=0.50, stop_on_success=True)
 
     def mc_read_register(self, register_address):
-        for attempt in range(self.tries):
-            try:
-                self.connection_to_server.read_register(register_address)
-            except IOError as error:
-                if attempt <= self.tries:
-                    _log.error('%s', error)
-                    _log.error('Read failed on devise ID  %s . trying again! Retry number:  %s', self.connection_to_server.address, attempt + 1)
-                    #time.sleep(0.25)
-                    continue
-                else:
-                    _log.error('%s', error)
-                    _log.error('Failed to write register  %s  times on devise ID  %s .', attempt + 1, self.connection_to_server.address)
+        # Unchanged from the original: it reads `tries` times and returns nothing (T58)
+        self._send('read_register', register_address, '',
+                   lambda: self.connection_to_server.read_register(register_address),
+                   pause=0, stop_on_success=False)
 
 
 class Actuator(ModbusCommunication):
@@ -291,6 +291,9 @@ class StimulusDisplay:
                     _log.info(f'Diplay B connected and recv PID: {self.PID_display_b}')
 
     def send_string_stimulus_display(self, value):
+        # Logged before the wait for the answers: a display that never answers leaves this
+        # as the last line.
+        _log.debug('Sending %s to monitors', value)
         self.client_display_a.send_string(value)
         self.client_display_b.send_string(value)
         a_reply = self.client_display_a.recv_string()

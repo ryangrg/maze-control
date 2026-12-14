@@ -343,6 +343,11 @@ serial timing).
   before, 0 after, in the same total time. The allowance runs out about four times per
   session, so the extra look costs nothing. Outside Linux the 50 ms alone still decides.
 
+  *Seen again 2026-12-14:* 1 run of 124 (two batches of 62, ten sessions at a time on the
+  rig) slipped by two frames from about 35 s on; the same condition run alone was equal.
+  So the fix made the flake rare, not impossible. When a batch shows one differing run
+  whose device times are shifted, rerun that condition alone before reading it as a change
+  in behaviour.
 - **T8 [P1] Schema startup check**: refuse to start if the database's `user_version` or columns
   don't match `schema.sql`; stamp the rig's copy (version 0, same layout) as version 1.
 - **T9 [P3] Drop action-vector columns 27–30** (the retired cue lights). Nothing sets or acts on
@@ -447,9 +452,34 @@ serial timing).
     to about 800). The device module's 31 lines are still not reached by the simulated
     devices (T45). Still not in the logs: the git commit the program ran from, dialog
     answers and zone entries (T53, T44).
-- **T53 Log the device and tracker traffic (after T49).** With the logger: every device
-  command, answer, retry and time-out, and from the tracker any gap in the frame counter and
-  any late frame.
+- ~~**T53 Log the device and tracker traffic (after T49).**~~ **Done 2026-12-14.**
+  - *Devices* (`mazecontrol/devices.py`): the three Modbus send methods go through one
+    `_send`, which logs every attempt: DEBUG when answered (device, command, register,
+    values, answer, attempt, milliseconds), WARNING when an attempt fails (with the error's
+    class: `NoResponseError` is a time-out), ERROR when the last attempt fails. The old
+    lines for a failed command were garbled and the "failed N times" one could never run.
+    The waits and the number of sends are unchanged. A cue display command is logged
+    before the wait for the answers, so a display that never answers leaves a last line.
+  - *Tracker* (`mazecontrol/frames.py`, used by both video loops): a WARNING for each gap
+    in the frame counter (with the number of frames missing), each late frame (captured
+    more than 1.5 frame periods after the one before) and each frame whose counter did not
+    advance, and a totals line when the stream ends.
+  - A capture now puts log lines of the same simulated instant in the order of their
+    thread's name, because two threads writing at one instant do so in either order (the
+    main thread's device lines against the session thread's lines).
+  - Checked by the new `sim/traffic_check.py` (a stand-in device that fails a set number of
+    times; a stream with a gap, a late frame and a repeated frame), now part of
+    `checks/rig_check.sh`, and on the 62 sessions: against stage 3 the logs and the printed
+    output only gain lines (about 560 device lines per session log and one frame totals
+    line) and every other file is equal; two runs through v2 are equal in 61 of 62, the
+    odd one being the T52 flake.
+  - Not covered: lateness is judged by the Pi's own time stamps, not by when a frame
+    reaches the control computer. Experimenter actions are T44.
+- **T58 `mc_read_register` sends three times and returns nothing.** Found while doing T53.
+  The read loop has no `break` and no `return`, so `get_cycle_count`, `get_brightness` and
+  the pump's `get_time` would each read three times and get `None` (`get_time` would then
+  fail on arithmetic). Nothing in `main_2s2c_v2.py` calls them today. Fix when the device
+  module is reworked (with T45), and T55's status registers need it.
 - **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
   with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
   over one more ZeroMQ port, so the control program writes it into the session and uptime

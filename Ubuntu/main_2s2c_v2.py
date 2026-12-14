@@ -10,7 +10,7 @@ import zmq
 from mazecontrol import devices as mzc
 import local_config
 import sim
-from mazecontrol import log
+from mazecontrol import frames, log
 
 # Where the compressed uptime logs of earlier days are kept: on the data drive, beside the
 # Session Data folder.
@@ -1322,6 +1322,7 @@ class WorkerSessionVideoThread(QObject):
         client_req.send_string('Start')
         msg = client_req.recv_string()
         log_video.info('Video PID:  %s', msg)
+        frame_watch = frames.FrameWatch(self.fps, log_video)
 
         # Connect to server
         while self.thread_running:
@@ -1344,6 +1345,7 @@ class WorkerSessionVideoThread(QObject):
             ts3 = image_frame[6, 0, 0]
             ts4 = image_frame[7, 0, 0]
             time_stamp = int(ts4 * 1e6 + ts3 * 1e4 + ts2 * 1e2 + ts1) + timestamp_correct
+            frame_watch.frame(step, time_stamp)
             pixel_coordinate_x = image_frame[8, 0, 0]
             pixel_coordinate_y = image_frame[9, 0, 0]
             WorkerSessionVideoThread.zone = image_frame[10, 0, 0]
@@ -1365,6 +1367,7 @@ class WorkerSessionVideoThread(QObject):
             out_file.write(image_frame)
 
         out_file.release()
+        frame_watch.summary()
         # Save coordinate data to csv file
         header = ['step', 'time_stamp', 'cord_x', 'cord_y', 'zone']
         with open(self.path_to_data, 'w', encoding='UTF8', newline='') as f:
@@ -1434,6 +1437,7 @@ class WorkerVideoThread(QObject):
         client_req.send_string('Start')
         msg = client_req.recv_string()
         log_video.info('Video PID:  %s', msg)
+        frame_watch = frames.FrameWatch(self.fps, log_video)
 
         while self.thread_open_video:
             try:
@@ -1445,6 +1449,7 @@ class WorkerVideoThread(QObject):
                 traceback.print_exception(type(exp), exp, exp.__traceback__)
                 image_frame = copy.deepcopy(prv_image_frame)
 
+            frame_watch.frame(*frames.counters(image_frame))
             pixel_coordinate_x = image_frame[8, 0, 0]
             pixel_coordinate_y = image_frame[9, 0, 0]
             WorkerVideoThread.zone = image_frame[10, 0, 0]
@@ -1454,6 +1459,7 @@ class WorkerVideoThread(QObject):
                                     pixel_coordinate_y,
                                     WorkerVideoThread.zone)
 
+        frame_watch.summary()
         client_req.send_string('Stop')
         msg = client_req.recv_string()
         log_video.info('%s', msg)

@@ -176,6 +176,14 @@ def get(name: str) -> logging.Logger:
     return logging.getLogger(f'{_ROOT}.{name}')
 
 
+def now() -> float:
+    """Return the program clock's time in seconds, the clock the log lines are stamped with.
+
+    For measuring how long something took in a way that repeats in a simulated run.
+    """
+    return _clock.time()
+
+
 def use_clock(clock: Clock) -> None:
     """Take the time of every later line from `clock`.
 
