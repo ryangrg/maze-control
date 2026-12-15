@@ -131,6 +131,36 @@ def _actuator_problems(clock: Clock) -> list[str]:
     return [f'actuator: {text}' for ok, text in checks if not ok]
 
 
+def _pump_problems(clock: Clock) -> list[str]:
+    """Check a pump: deaf while it delivers, the time it reports, an acceleration of zero."""
+    pump = _instrument(bus.PUMP_IDS[1])
+    pump.write_registers(0, [640, 320, 1600, 800, 25])
+    during = _error(pump.write_registers, 0, [640, 320, 1600, 800, 25])
+    read_during = _error(pump.read_register, 5)
+    clock.sleep(3.1)  # 2 x sqrt(640/800) + 2 x sqrt(320/800) = 3.054 s
+    time_parts = [pump.read_register(n) for n in (5, 6, 7)]
+    cleared = [pump.read_register(n) for n in range(5)]
+    pump.write_registers(0, [0, 320, 1600, 800, 25])
+    no_steps = _error(pump.read_register, 1), pump.read_register(1)
+    fresh = _instrument(bus.PUMP_IDS[2])
+    fresh.write_registers(0, [416, 320, 1250, 0, 25])
+    clock.sleep(70)
+    slow_during = _error(fresh.read_register, 5)
+    clock.sleep(7)  # 2 x sqrt(416) + 2 x sqrt(320) = 76.569 s at 1 step/s2
+    slow_parts = [fresh.read_register(n) for n in (5, 6, 7)]
+    checks = [
+        (during == 'NoResponseError', f'a command to a delivering pump gave {during}'),
+        (read_during == 'NoResponseError', f'a read of a delivering pump gave {read_during}'),
+        (time_parts == [0, 30, 54], f'the delivery time registers hold {time_parts}'),
+        (cleared == [0] * 5, f'registers 0 to 4 hold {cleared} after a delivery'),
+        (no_steps == ('none', 0), 'a command with no steps kept the pump busy or its registers'),
+        (slow_during == 'NoResponseError', 'acceleration 0 after power-up was not 1 step/s2'),
+        (slow_parts == [7, 65, 69], f'the slow delivery time registers hold {slow_parts}'),
+        (_error(pump.write_register, 8, 1) == 'IllegalRequestError', 'pump register 8 exists'),
+    ]
+    return [f'pump: {text}' for ok, text in checks if not ok]
+
+
 def _other_device_problems() -> list[str]:
     """Check the lights, a pump and an address with no device."""
     lights, pump, nobody = _instrument(bus.LIGHT_ID), _instrument(bus.PUMP_IDS[0]), _instrument(99)
@@ -141,7 +171,7 @@ def _other_device_problems() -> list[str]:
         (lights.read_register(1) == 255, 'the lights do not keep their brightness'),
         (_error(lights.write_register, 2, 1) == 'IllegalRequestError', 'lights register 2 exists'),
         (maze.rig.rewards[0] == rewards + 1, 'the pump command gave no reward'),
-        (_error(pump.read_register, 7) == 'none', 'the pump refuses register 7'),
+        (_error(nobody.read_register, 0) == 'NoResponseError', 'an empty address was read'),
         (_error(nobody.write_register, 0, 1) == 'NoResponseError', 'an empty address answered'),
     ]
     return [f'devices: {text}' for ok, text in checks if not ok]
@@ -237,6 +267,7 @@ def main() -> int:
     problems = _default_problems(clock)
     os.environ['MAZE_CONTROL_SIM_BUS'] = 'firmware'
     problems += _actuator_problems(clock)
+    problems += _pump_problems(clock)
     problems += _other_device_problems()
     problems += _fault_problems(clock)
     program = _program_problems(clock)

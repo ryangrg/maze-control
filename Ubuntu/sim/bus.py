@@ -19,12 +19,19 @@ What the models take from the firmware in `Arduino/`:
   lowering in register 5. The count is a long in the EEPROM and the register holds 16 bits,
   so the register shows the count modulo 65536.
 - The lights keep two registers, the brightness of the white and of the infra-red lights.
+- A pump (Arduino/SyringePumpControl_Toshiba_AccelStepper.ino) is deaf in the same way while
+  it delivers: it runs the forward move and the step back inside one loop, then clears
+  registers 0 to 4, leaves the measured time in registers 5 to 7 and throws away what
+  arrived meanwhile. The AccelStepper library ignores an acceleration of 0, so the pump
+  then uses the last one it was given, which is 1 step/s2 after power-up. Each move starts
+  and ends at rest: steps/speed + speed/acceleration seconds when it reaches full speed,
+  and 2 x sqrt(steps/acceleration) when it does not.
 
 What they do not take from it:
 
-- The pump. The sketch in the repository keeps 3 registers, but the control program writes 5
-  and reads registers 5 to 7, so the pumps on the rig run some other firmware. Until that
-  sketch is found, a pump is 8 plain registers that always answer.
+- The pump's sensors and buttons. The model assumes that neither end sensor is tripped and
+  that no button is pressed, so the syringe never runs empty.
+- Which sketch the boards run. The actuator and pump sketches in `Arduino/` are assumed.
 - Time. A transaction takes the time its bytes need at 9600 baud (10 bits per byte), plus
   the latency above. A command that is not answered takes the instrument's time-out. The
   devices' own reaction time and the motor's real travel time are not measured yet.
@@ -34,6 +41,7 @@ What they do not take from it:
 All times are session time (sim/clock.py), so a run repeats under the frame-locked clock.
 """
 
+import math
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -77,6 +85,10 @@ COMMAND, MAX_PWM, MID_MOVE_MS, DECEL_STEP_MS, END_MOVE_MS, CYCLES, NEW_CYCLES = 
 UP, DOWN, SET_CYCLES, PRETEND_UP, PRETEND_DOWN = 1, 2, 5, 6, 7
 UP_FLOOR_PWM = 100
 DOWN_FLOOR_PWM = 70
+
+# Pump sketch (Arduino/SyringePumpControl_Toshiba_AccelStepper.ino)
+STEPS, STEP_BACK, SPEED, ACCELERATION, PULSE_WIDTH, TIME_1, TIME_2, TIME_3 = range(8)
+POWER_UP_ACCELERATION = 1.0  # steps/s2: what AccelStepper's constructor sets
 
 FAULT_KINDS = ('no_reply', 'bad_crc', 'wrong_value', 'missing')
 
@@ -226,8 +238,84 @@ class Lights(Device):
     REGISTERS = 2
 
 
+def move_time(steps: int, speed: float, acceleration: float) -> float:
+    """Return the seconds an AccelStepper move takes from rest to rest.
+
+    Args:
+        steps: The length of the move in steps.
+        speed: The top speed in steps per second.
+        acceleration: The acceleration in steps per second squared, above zero.
+
+    Returns:
+        The time of a move that speeds up, holds the top speed if it gets there and slows
+        down again. Infinity when the speed is zero, because the library then never steps.
+    """
+    if steps <= 0:
+        return 0.0
+    if speed <= 0:
+        return math.inf
+    if steps >= speed * speed / acceleration:
+        return steps / speed + speed / acceleration
+    return 2 * math.sqrt(steps / acceleration)
+
+
 class Pump(Device):
-    """A syringe pump. Its firmware is not in the repository, so it is plain registers."""
+    """A syringe pump running Arduino/SyringePumpControl_Toshiba_AccelStepper.ino.
+
+    Attributes:
+        busy_until: The session time at which the running delivery ends, or None when idle.
+        acceleration: The acceleration the stepper library holds, in steps/s2.
+        deliveries: The deliveries run so far, as (start time, end time).
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.busy_until: float | None = None
+        self.acceleration = POWER_UP_ACCELERATION
+        self.deliveries: list[tuple[float, float]] = []
+        self._started = 0.0
+
+    def settle(self, now: float) -> None:
+        """End the running delivery if its time has passed, and store the time it took.
+
+        Args:
+            now: The session time in seconds.
+        """
+        if self.busy_until is None or now < self.busy_until:
+            return
+        took_ms = round((self.busy_until - self._started) * 1000)
+        self.busy_until = None
+        self.registers[STEPS : PULSE_WIDTH + 1] = [0] * 5
+        self.registers[TIME_1], self.registers[TIME_2], self.registers[TIME_3] = (
+            (took_ms // 10000) & REGISTER_MAX,
+            took_ms % 10000 // 100,
+            took_ms % 100,
+        )
+
+    def listening(self) -> bool:
+        """Say whether the sketch is polling the bus. It does not while it delivers."""
+        return self.busy_until is None
+
+    def delivery_time(self) -> float:
+        """Return the seconds the command in the registers keeps the sketch busy."""
+        speed = self.registers[SPEED]
+        forward = move_time(self.registers[STEPS], speed, self.acceleration)
+        return forward + move_time(self.registers[STEP_BACK], speed, self.acceleration)
+
+    def written(self, now: float) -> None:
+        """Start a delivery when the step count is not zero.
+
+        Args:
+            now: The session time at which the answer was sent, in seconds.
+        """
+        if not self.registers[STEPS]:
+            self.registers[STEPS : PULSE_WIDTH + 1] = [0] * 5  # the idle loop clears them
+            return
+        if self.registers[ACCELERATION]:
+            self.acceleration = float(self.registers[ACCELERATION])
+        self._started = now
+        self.busy_until = now + self.delivery_time()
+        self.deliveries.append((now, self.busy_until))
 
 
 class Actuator(Device):

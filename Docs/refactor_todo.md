@@ -261,15 +261,22 @@ serial timing).
    rows, and writes 297 WARNING lines (first attempt unanswered, `NoResponseError`), none
    given up. Those 297 of 32,726 actuator commands, in 43 of 62 sessions, reach a barrier
    that is still moving, and the retry after the 0.5 s pause rescues every one (see T59, T60).
-   Not modelled or not verified: the pumps (the sketch in the repository keeps 3 registers
-   and 2 coils and does not compile, while the program writes 5 registers and reads 5 to 7,
-   so the rig's pumps run a sketch that is not in the repository; the pump is plain
-   registers here until that sketch is found); which actuator sketch the rig runs; stroke
+   Pump added the same day: the sketch that matches the program (8 registers, 5 written,
+   delivery time in 5 to 7) was in Ryan's Arduino folder and is now
+   `Arduino/SyringePumpControl_Toshiba_AccelStepper.ino`; the older
+   `SyringePumpControl_stepback_Toshiba_Modbus_Maze.ino` (3 registers, does not compile)
+   stays beside it. The model: the pump does not answer while it delivers, clears registers
+   0 to 4 afterwards and reports the time; move times follow the stepper library's speed
+   and acceleration, including its handling of acceleration 0 (T61). The 62
+   sessions in firmware mode with the pump model equal the run without it: 2,112 reward
+   commands (the default row, 3.05 s each), none sent to a pump that was still delivering.
+   Not modelled or not verified: the pump's end sensors and buttons; which sketches the
+   boards really run; stroke
    and answer times, which are computed from the sketch and not measured on the rig; a
    barrier's state still changes when the command is accepted, not when the stroke ends;
    replays of recorded sessions in firmware mode.
    Still to do: the display Pis and the tracker Pi (late, lost or repeated frames; no answer
-   to `Start`); measured timings; a pump model.
+   to `Start`); measured timings.
 2. **T32 [P2a] SIL on the Mac.** Dedicated `~/venvs/maze-control` on Python 3.11 (the rig's
    version) from a tracked requirements file exported from `mazeControlpy11`; PyAudio needs
    PortAudio (`brew install portaudio`). The shared `ai-venv` lacks PyQt5, minimalmodbus,
@@ -533,12 +540,31 @@ serial timing).
   the move), a state register the program can read (with T55), and a stop command. An
   untracked draft, `Arduino/ActuatorControl_Modbus_Maze_NonBlocking/`, already does this
   for the actuator with a 1 kHz Timer2 interrupt, command 3 (stop) and state register 7; it
-  is not reviewed, flashed or tested. The pump needs its real sketch first (the one in the
-  repository is not what the rig runs, T45). Steps: find the pump sketch and commit it;
-  add both behaviours to `sim/bus.py` (old and new firmware) and run the 62 sessions
+  is not reviewed, flashed or tested. The pump's sketch is
+  `Arduino/SyringePumpControl_Toshiba_AccelStepper.ino` (T45); its `moveMotor` loop is the
+  part to replace, and T61 belongs in the same rewrite. Steps: add both behaviours to `sim/bus.py` (old and new firmware) and run the 62 sessions
   against each; bench-test one actuator and one pump off the maze; flash the rig; then
   review the pauses and retries (T59) and the stagger (T42). Record which sessions ran
   which firmware. (rig, bench)
+- **T61 Pump: an acceleration of 0 is ignored by the stepper library.** Found while
+  modelling the pump (T45). Every reward command sends its own acceleration with the steps
+  and the speed, so the fault exists only when the value sent is 0:
+  `AccelStepper::setAcceleration(0)` returns without doing anything, and the pump then moves
+  with the acceleration the library last held (1 step/s2 after power-up, otherwise the last
+  value above 0 it was sent). Only row 0 of the pump parameters (reward volume 50; same
+  values in the rig's file and in the example) sends 0: 416 steps, 320 back, speed 1250.
+  With it a delivery takes about 77 s after power-up and about 2.7 s after a delivery with
+  acceleration 800, and the pump does not answer for that long (T60). The step count, and
+  so the volume, is unaffected. Ryan, 2026-12-15: sessions give the 100 ul reward only (row 1: 544 steps, 320 back, speed
+  1600, acceleration 800), which is known to work, and the volumes were calibrated with
+  this sketch; deal with the rest later. Also for later: the loaded file's rows 0, 3, 4 and
+  5 have other step counts than `syringe_pump_parameters_water_30ml.json` in the rig's old
+  folder (saved 2023-03-31, a week after the sketch; rows 1 and 2 agree at 544 and 640), so
+  decide which file is the calibration of record before any other volume is used. To do, with the firmware rewrite (T60): give row 0
+  a real acceleration or remove the row; have the sketch or the program refuse an
+  acceleration of 0 (and a speed of 0, at which the library never steps and the pump
+  hangs). The rewrite must keep the step counts and the motion profile, or the volumes
+  need calibrating again. (rig)
 - **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
   with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
   over one more ZeroMQ port, so the control program writes it into the session and uptime
