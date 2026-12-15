@@ -480,6 +480,22 @@ serial timing).
   the pump's `get_time` would each read three times and get `None` (`get_time` would then
   fail on arithmetic). Nothing in `main_2s2c_v2.py` calls them today. Fix when the device
   module is reworked (with T45), and T55's status registers need it.
+- **T59 Bare numbers in the device module, case by case.** `mazecontrol/devices.py` passes
+  timing and protocol values as unnamed numbers. Ryan, 2026-12-15: the pauses are remnants
+  of the register overflow bug, so each one needs a review of whether it is still needed
+  before it gets a name; do not just name them all. To review:
+  - the 0.5 s wait after a failed write (`mc_write_register`, `mc_write_registers`; carried
+    into `_send` as `pause=0.50` by T53), and why the read has none;
+  - `tries = 3`, and the 0.01 s waits between the pump's two reads in `get_time`;
+  - the 250 ms `intermodbus_sleep_time` in `main_2s2c_v2.py` (see T42);
+  - the 9600 baud rate and the serial time-out each device is created with;
+  - default arguments (brightness 250, pump pulse width 25);
+  - the register addresses and command codes in every device method, which must match the
+    Arduino firmware and are tied to it by nothing today (with T55 and T45).
+  For each: what the overflow bug was and whether the firmware still has it, whether the
+  value is still needed, then keep it with a name, a unit and the reason, or remove it on
+  purpose with a rig test. Lint does not catch these: the file is exempt, and `PLR2004`
+  only covers comparisons. (rig for any value that changes)
 - **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
   with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
   over one more ZeroMQ port, so the control program writes it into the session and uptime
