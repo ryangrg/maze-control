@@ -5,6 +5,8 @@ Set the environment variable MAZE_CONTROL_SIM=1 before starting main_ryan.py. In
 - Modbus devices (barriers, pumps, room lights), the cue displays and the white noise are
   replaced by the stand-ins in sim/devices.py, which record each command (sim/record.py) and
   touch no serial port, network host or sound card.
+  By default every Modbus command is answered at once. With MAZE_CONTROL_SIM_BUS=firmware the
+  devices answer as their firmware would, and faults can be injected (sim/bus.py).
 - The tracker Pi is replaced by sim/pi.py, a mock stream on this machine of blank frames that
   carry the coordinate data. The real video workers read it unchanged.
 - With MAZE_CONTROL_SIM_RAT set, a walking rat (sim/rat.py) runs each session. Otherwise the

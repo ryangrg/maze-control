@@ -24,6 +24,8 @@ _log = log.get('devices')
 # In SIL mode (MAZE_CONTROL_SIM=1) the serial bus is replaced by a recorder; see sim/__init__.py
 if sim.enabled():
     from sim.devices import FakeInstrument as Instrument
+    import sim.clock
+    time = sim.clock.time_module()  # so a wait after a failed command is session time
 else:
     Instrument = minimalmodbus.Instrument
 

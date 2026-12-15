@@ -248,6 +248,28 @@ serial timing).
    bad CRC, wrong value, device missing). Same idea for the display Pis and the tracker Pi
    (late, lost or repeated frames; no answer to `Start`). This is what T2 and T42 are tested
    against. Timings come from measurements on the rig, not guesses.
+   Stage one done 2026-12-15 (`sim/bus.py`, on with `MAZE_CONTROL_SIM_BUS=firmware`; off by
+   default, so every earlier capture still compares equal). Modelled from the sketches in
+   `Arduino/`: actuator registers and stroke time, the actuator not answering while it
+   moves and dropping what arrived, the cycle count, the lights' two registers, a wire time
+   per transaction at 9600 baud, a time-out for an unanswered command, and four switchable
+   faults (`MAZE_CONTROL_SIM_BUS_FAULTS`: no reply, bad CRC, wrong value, device missing).
+   `sim/bus_check.py` is the permanent test (in `checks/rig_check.sh`); it also drives the
+   program's own `Actuator` class through one, two and three failed attempts and a give-up.
+   The 62 sessions: default mode equals the T53 captures (one run slipped under load and was
+   equal when rerun alone, T52); firmware mode passes all 62 own checks with the same trial
+   rows, and writes 297 WARNING lines (first attempt unanswered, `NoResponseError`), none
+   given up. Those 297 of 32,726 actuator commands, in 43 of 62 sessions, reach a barrier
+   that is still moving, and the retry after the 0.5 s pause rescues every one (see T59, T60).
+   Not modelled or not verified: the pumps (the sketch in the repository keeps 3 registers
+   and 2 coils and does not compile, while the program writes 5 registers and reads 5 to 7,
+   so the rig's pumps run a sketch that is not in the repository; the pump is plain
+   registers here until that sketch is found); which actuator sketch the rig runs; stroke
+   and answer times, which are computed from the sketch and not measured on the rig; a
+   barrier's state still changes when the command is accepted, not when the stroke ends;
+   replays of recorded sessions in firmware mode.
+   Still to do: the display Pis and the tracker Pi (late, lost or repeated frames; no answer
+   to `Start`); measured timings; a pump model.
 2. **T32 [P2a] SIL on the Mac.** Dedicated `~/venvs/maze-control` on Python 3.11 (the rig's
    version) from a tracked requirements file exported from `mazeControlpy11`; PyAudio needs
    PortAudio (`brew install portaudio`). The shared `ai-venv` lacks PyQt5, minimalmodbus,
@@ -492,10 +514,31 @@ serial timing).
   - default arguments (brightness 250, pump pulse width 25);
   - the register addresses and command codes in every device method, which must match the
     Arduino firmware and are tied to it by nothing today (with T55 and T45).
-  For each: what the overflow bug was and whether the firmware still has it, whether the
+  The overflow bug (Ryan, 2026-12-15): the actuator sketch moves a barrier inside `delay()`
+  and does not poll the bus until the stroke ends, so a command sent meanwhile is lost; the
+  pump has the same fault. The pauses and retries are what get a command through today
+  (T45 counts 297 of 32,726 actuator commands rescued this way in the simulated sessions),
+  so none of them can go before the firmware is fixed (T60).
+  For each: whether the firmware still has the fault, whether the
   value is still needed, then keep it with a name, a unit and the reason, or remove it on
   purpose with a rig test. Lint does not catch these: the file is exempt, and `PLR2004`
   only covers comparisons. (rig for any value that changes)
+- **T60 Firmware: actuators and pumps answer while they move.** Decision (Ryan,
+  2026-12-15): fix the blocking design with an interrupt. Today the actuator sketch runs a
+  stroke inside `delay()`, polls the bus only afterwards and then clears the receive
+  buffer, so a command sent during a stroke gets no answer; the pump does the same while it
+  steps. Design: a timer interrupt times the motion, and `loop()` keeps calling
+  `ModbusRTUServer.poll()`, so every command is answered at once. To settle: what a command
+  to a moving device does (queue it, refuse it with a Modbus "busy" exception, or replace
+  the move), a state register the program can read (with T55), and a stop command. An
+  untracked draft, `Arduino/ActuatorControl_Modbus_Maze_NonBlocking/`, already does this
+  for the actuator with a 1 kHz Timer2 interrupt, command 3 (stop) and state register 7; it
+  is not reviewed, flashed or tested. The pump needs its real sketch first (the one in the
+  repository is not what the rig runs, T45). Steps: find the pump sketch and commit it;
+  add both behaviours to `sim/bus.py` (old and new firmware) and run the 62 sessions
+  against each; bench-test one actuator and one pump off the maze; flash the rig; then
+  review the pauses and retries (T59) and the stagger (T42). Record which sessions ran
+  which firmware. (rig, bench)
 - **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
   with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
   over one more ZeroMQ port, so the control program writes it into the session and uptime

@@ -4,45 +4,26 @@ import types
 from collections.abc import Sequence
 from typing import Any
 
-from sim import maze, record
-
-# Node IDs as assigned in main_ryan.py (MainWindow.init_shared_objects)
-ACTUATOR_IDS = [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 18, 19, 20, 17]
-PUMP_IDS = [4, 16, 12, 8]
-LIGHT_ID = 21
-
-
-def node_name(address: int) -> str:
-    """Return the record's name for the device at a Modbus node address.
-
-    Args:
-        address: The Modbus node ID.
-
-    Returns:
-        'actuator[i]' or 'pump[i]' with the device's index in the program's lists, 'lights'
-        for the room lights, or 'unknown' for any other address.
-    """
-    if address in ACTUATOR_IDS:
-        return f'actuator[{ACTUATOR_IDS.index(address)}]'
-    if address in PUMP_IDS:
-        return f'pump[{PUMP_IDS.index(address)}]'
-    if address == LIGHT_ID:
-        return 'lights'
-    return 'unknown'
+from sim import bus, maze, record
+from sim.bus import ACTUATOR_IDS, PUMP_IDS, node_name
 
 
 class FakeInstrument:
     """Takes the place of minimalmodbus.Instrument: records register traffic, opens no port.
 
     Recording at the register level keeps the real Actuator, SyringePump and RoomLights
-    classes in the loop. Holding registers keep the last value written; a read of a register
-    never written returns 0.
+    classes in the loop. By default every command is answered at once: holding registers
+    keep the last value written, and a read of a register never written returns 0. With
+    MAZE_CONTROL_SIM_BUS=firmware the device behind the address answers as its firmware
+    would (sim/bus.py): it can be deaf, refuse a register, take time and fail on purpose.
+    A command that fails is recorded with an `error` field and raises the error that
+    minimalmodbus would raise.
 
     Attributes:
         port: The serial port name the program asked for. It is kept and never opened.
         address: The Modbus node ID of the device.
         serial: Holds the baudrate and timeout that the program sets on a real instrument.
-        registers: The holding registers written so far, by register number.
+        registers: The holding registers as the program last wrote them, by register number.
     """
 
     def __init__(self, port: str, address: int) -> None:
@@ -50,6 +31,7 @@ class FakeInstrument:
         self.address = address
         self.serial = types.SimpleNamespace(baudrate=None, timeout=None)
         self.registers: dict[int, int] = {}
+        self._node = bus.Node(address) if bus.firmware() else None
 
     def _apply(self, register: int, values: Sequence[int]) -> None:
         """Keep the simulated maze (sim/maze.py) in step with what the program commands."""
@@ -60,22 +42,50 @@ class FakeInstrument:
         elif self.address in PUMP_IDS and len(values) > 1:
             maze.rig.reward(PUMP_IDS.index(self.address), record.now())
 
+    def _write(self, command: str, register: int, data: list[int], **details: object) -> None:
+        """Send a write to the device, then store, apply and record it.
+
+        Args:
+            command: 'write_register' or 'write_registers', for the record.
+            register: The number of the first register.
+            data: The values, one per register.
+            **details: The command's values as the record shows them.
+
+        Raises:
+            OSError: The device did not answer, refused or answered badly (firmware mode).
+            ValueError: A value does not fit in a register (firmware mode).
+        """
+        name = node_name(self.address)
+        accepted = True
+        try:
+            if self._node is not None:
+                self._node.write(register, data, self.serial.timeout)
+        except bus.InvalidResponseError as error:  # the device acted; its answer was damaged
+            details['error'] = type(error).__name__
+            raise
+        except (OSError, ValueError) as error:
+            accepted = False
+            details['error'] = type(error).__name__
+            raise
+        finally:
+            if accepted:
+                for offset, value in enumerate(data):
+                    self.registers[register + offset] = value
+                self._apply(register, data)
+            record.log(name, command, id=self.address, register=register, **details)
+
     def write_register(self, register: int, value: int) -> None:
         """Store one holding register, update the simulated maze and record the command.
 
         Args:
             register: The register number.
             value: The value to store. It is stored and recorded as given.
+
+        Raises:
+            OSError: The device did not answer, refused or answered badly (firmware mode).
+            ValueError: The value does not fit in a register (firmware mode).
         """
-        self.registers[register] = value
-        self._apply(register, [int(value)])
-        record.log(
-            node_name(self.address),
-            'write_register',
-            id=self.address,
-            register=register,
-            value=value,
-        )
+        self._write('write_register', register, [int(value)], value=value)
 
     def write_registers(self, register: int, values: Sequence[int]) -> None:
         """Store consecutive holding registers, update the simulated maze and record the command.
@@ -84,37 +94,46 @@ class FakeInstrument:
             register: The number of the first register.
             values: The values for that register and the ones after it. Each is converted to
                 int before it is stored and recorded.
+
+        Raises:
+            OSError: The device did not answer, refused or answered badly (firmware mode).
+            ValueError: A value does not fit in a register (firmware mode).
         """
         values = [int(v) for v in values]
-        for offset, value in enumerate(values):
-            self.registers[register + offset] = value
-        self._apply(register, values)
-        record.log(
-            node_name(self.address),
-            'write_registers',
-            id=self.address,
-            register=register,
-            values=values,
-        )
+        self._write('write_registers', register, values, values=values)
 
     def read_register(self, register: int) -> int:
-        """Return the last value written to a holding register, and record the read.
+        """Return a holding register's value, and record the read.
 
         Args:
             register: The register number.
 
         Returns:
-            The stored value, or 0 for a register never written.
+            By default the last value written, or 0 for a register never written. In
+            firmware mode the value the device holds.
+
+        Raises:
+            OSError: The device did not answer, refused or answered badly (firmware mode).
         """
-        value = self.registers.get(register, 0)
-        record.log(
-            node_name(self.address),
-            'read_register',
-            id=self.address,
-            register=register,
-            value=value,
-        )
-        return value
+        details: dict[str, object] = {}
+        try:
+            if self._node is not None:
+                details['value'] = self._node.read(register, self.serial.timeout)
+            else:
+                details['value'] = self.registers.get(register, 0)
+        except OSError as error:
+            details['error'] = type(error).__name__
+            raise
+        finally:
+            record.log(
+                node_name(self.address),
+                'read_register',
+                id=self.address,
+                register=register,
+                **details,
+            )
+        value = details['value']
+        return value if isinstance(value, int) else 0
 
 
 def make_stimulus_display(base: Any) -> Any:
