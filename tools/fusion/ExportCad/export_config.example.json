@@ -1,0 +1,27 @@
+{
+  "out_dir": "/ABSOLUTE/PATH/TO/maze-control/hardware/syringe_pump",
+  "phases": ["assembly_step", "archive", "parts", "meshes", "drawings"],
+  "part_include": [
+    "Pump_Base",
+    "Pump_Stepper_Mount",
+    "Pump_Syringe_Block",
+    "Syringe_Pump_Slide",
+    "Control Housing",
+    "nano and rs485 holder",
+    "ProtoBoard Mount",
+    "Lead Screw Nut"
+  ],
+  "part_exclude": [],
+  "mesh_include": [
+    "Pump_Stepper_Mount",
+    "Pump_Syringe_Block",
+    "Syringe_Pump_Slide",
+    "Control Housing",
+    "nano and rs485 holder",
+    "ProtoBoard Mount",
+    "Lead Screw Nut"
+  ],
+  "mesh_formats": ["3mf", "stl"],
+  "refinement": "high",
+  "skip_existing": false
+}

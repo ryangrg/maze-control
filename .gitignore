@@ -51,3 +51,9 @@ Ubuntu/local_config.json
 Ubuntu/actuator_parameters.json
 Ubuntu/syringe_pump_parameters_list_30ml.json
 Ubuntu/state_variables_ryan.json
+
+# Fusion export script: local-only config (absolute paths) and default output; see tools/fusion/ExportCad/export_config.example.json
+tools/fusion/ExportCad/export_config.json
+tools/fusion/ExportCad/export_out/
+# Progress log the export script writes next to the exported files
+hardware/**/export_log.txt

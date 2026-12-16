@@ -81,6 +81,12 @@ maze-control/
 │   ├── SyringePumpControl_stepback_Toshiba_Modbus_Maze.ino  # Syringe pump firmware
 │   └── Modbus_12V_PWM_Light_Control_Maze.ino        # Room/IR light PWM firmware
 │
+├── hardware/
+│   └── syringe_pump/                # Syringe pump CAD: Fusion archive, STEP, print meshes, manifest
+│
+├── tools/
+│   └── fusion/ExportCad/            # Read-only Fusion script that exported hardware/
+│
 ├── docs/
 │   ├── Barrier_Maze_240sq_Coordinate_Map.xlsx  # Zone & barrier pixel coordinates
 │   └── Corner_Maze_Procedure.xlsx              # Experimental procedure & checklists
@@ -133,11 +139,23 @@ Modbus RTU slave firmware for the 16 motorized barriers that serve as automatic 
 
 ### Arduino — Syringe Pump Control
 
-Stepper motor-driven syringe pump firmware with step-forward and step-back functionality to deliver precise fluid volumes and prevent post-delivery dripping. Includes manual button controls, limit switch sensing, and an empty-syringe indicator light.
+Stepper motor-driven syringe pump firmware with step-forward and step-back functionality to deliver precise fluid volumes and prevent post-delivery dripping. Includes manual button controls, limit switch sensing, and an empty-syringe indicator light. The pump's mechanical design files are in [`hardware/syringe_pump/`](hardware/syringe_pump/).
 
 ### Arduino — Light Control
 
 Simple Modbus-controllable PWM output for 12V visible room lights and IR illumination via a MOSFET driver.
+
+## Hardware Design Files
+
+Mechanical design files live under `hardware/`, one folder per assembly. So far it holds the syringe pump.
+
+| Assembly | Folder | Contents |
+|---|---|---|
+| Syringe pump (four, one per reward well) | [`hardware/syringe_pump/`](hardware/syringe_pump/) | Fusion archive and STEP file of the whole pump, a STEP file per custom part, 3MF and STL meshes, and a manifest of every component |
+
+The files are the design as modelled, not a survey of the built hardware. The pump model, for one, carries a generic L298N module where the pumps were built with TB67S249FTG stepper drivers. The pump's [README](hardware/syringe_pump/README.md) lists the differences and what the files do not record.
+
+The exports were made with [`tools/fusion/ExportCad`](tools/fusion/ExportCad/), a read-only Autodesk Fusion script. For whatever design is open it writes a STEP file, a Fusion archive, a STEP file and meshes for selected parts, PDFs of any drawings, and a JSON manifest.
 
 ## Communication Protocols
 

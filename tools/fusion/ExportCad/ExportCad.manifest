@@ -1,0 +1,7 @@
+{
+	"autodeskProduct": "Fusion",
+	"type": "script",
+	"author": "",
+	"description": {"": "Export the active design as STEP, a Fusion archive, per-part STEP and meshes, drawing PDFs and a JSON manifest (read-only)"},
+	"supportedOS": "windows|mac"
+}
