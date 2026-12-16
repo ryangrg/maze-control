@@ -97,7 +97,7 @@ meshes.
 
 ## Firmware and control
 
-- [`Arduino/SyringePumpControl_stepback_Toshiba_Modbus_Maze.ino`](../../Arduino/SyringePumpControl_stepback_Toshiba_Modbus_Maze.ino)
+- [`Arduino/SyringePumpControl_Toshiba_AccelStepper.ino`](../../Arduino/SyringePumpControl_Toshiba_AccelStepper.ino)
   is the pump's firmware, a Modbus RTU server. Its pins: STEP 9, DIR 8, advance button 14,
   retract button 15, motor-side sensor 16, syringe-side sensor 17, red light 18.
 - The `SyringePump` class in [`Ubuntu/MazeControl_ZMQ.py`](../../Ubuntu/MazeControl_ZMQ.py)

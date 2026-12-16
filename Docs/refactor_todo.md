@@ -537,10 +537,10 @@ serial timing).
   steps. Design: a timer interrupt times the motion, and `loop()` keeps calling
   `ModbusRTUServer.poll()`, so every command is answered at once. To settle: what a command
   to a moving device does (queue it, refuse it with a Modbus "busy" exception, or replace
-  the move), a state register the program can read (with T55), and a stop command. An
-  untracked draft, `Arduino/ActuatorControl_Modbus_Maze_NonBlocking/`, already does this
-  for the actuator with a 1 kHz Timer2 interrupt, command 3 (stop) and state register 7; it
-  is not reviewed, flashed or tested. The pump's sketch is
+  the move), a state register the program can read (with T55), and a stop command. A
+  draft, `Arduino/ActuatorControl_Modbus_Maze_NonBlocking/`, already does this for the
+  actuator with a 1 kHz Timer2 interrupt, command 3 (stop) and state register 7; it is
+  reviewed below, not flashed or bench-tested. The pump's sketch is
   `Arduino/SyringePumpControl_Toshiba_AccelStepper.ino` (T45); its `moveMotor` loop is the
   part to replace, and T61 belongs in the same rewrite. Steps: add both behaviours to `sim/bus.py` (old and new firmware) and run the 62 sessions
   against each; bench-test one actuator and one pump off the maze; flash the rig; then
