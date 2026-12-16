@@ -131,6 +131,49 @@ def _actuator_problems(clock: Clock) -> list[str]:
     return [f'actuator: {text}' for ok, text in checks if not ok]
 
 
+def _nonblocking_problems(clock: Clock) -> list[str]:
+    """Check the draft actuator sketch: answers while moving, one waiting command, stop."""
+    os.environ['MAZE_CONTROL_SIM_BUS'] = 'nonblocking'
+    door = _instrument(B3)
+    os.environ['MAZE_CONTROL_SIM_BUS'] = 'firmware'
+    node = door._node
+    assert node is not None and isinstance(node.device, bus.NonBlockingActuator)
+    door.write_registers(0, UP)
+    during = _error(door.write_registers, 0, DOWN)
+    state_during, waiting = door.read_register(7), door.read_register(0)
+    clock.sleep(UP_STROKE)
+    state_next, command_next = door.read_register(7), door.read_register(0)
+    strokes = list(node.device.strokes)
+    clock.sleep(DOWN_STROKE)
+    state_idle, cycles = door.read_register(7), door.read_register(5)
+    door.write_registers(0, DOWN)
+    door.write_register(0, 3)
+    state_stopped = door.read_register(7)
+    clock.sleep(DOWN_STROKE)
+    cycles_stopped = door.read_register(5)
+    door.write_registers(0, UP)
+    door.write_registers(0, DOWN)
+    door.write_registers(0, UP)
+    clock.sleep(2 * UP_STROKE + DOWN_STROKE)
+    state_end = door.read_register(7)  # the model catches up when a command reaches it
+    replaced = [stroke[0] for stroke in node.device.strokes[-2:]]
+    checks = [
+        (during == 'none', f'a command to a moving actuator gave {during}'),
+        ((state_during, waiting) == (1, 2), 'the second command does not wait in register 0'),
+        ((state_next, command_next) == (2, 0), 'the waiting command did not start'),
+        (
+            len(strokes) == 2 and _close(strokes[1][1], strokes[0][2]),
+            'the waiting command did not start when the stroke ended',
+        ),
+        ((state_idle, cycles) == (0, 1), 'state or cycle count wrong after the lowering'),
+        (state_stopped == 0 and len(node.device.stops) == 1, 'command 3 did not stop the stroke'),
+        (cycles_stopped == 1, 'a stopped lowering counted a cycle'),
+        (replaced == [1, 1], f'a later command did not replace the waiting one: {replaced}'),
+        (state_end == 0, 'the actuator is not idle at the end'),
+    ]
+    return [f'non-blocking actuator: {text}' for ok, text in checks if not ok]
+
+
 def _pump_problems(clock: Clock) -> list[str]:
     """Check a pump: deaf while it delivers, the time it reports, an acceleration of zero."""
     pump = _instrument(bus.PUMP_IDS[1])
@@ -267,6 +310,7 @@ def main() -> int:
     problems = _default_problems(clock)
     os.environ['MAZE_CONTROL_SIM_BUS'] = 'firmware'
     problems += _actuator_problems(clock)
+    problems += _nonblocking_problems(clock)
     problems += _pump_problems(clock)
     problems += _other_device_problems()
     problems += _fault_problems(clock)

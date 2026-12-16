@@ -2,6 +2,8 @@
 
     MAZE_CONTROL_SIM_BUS=firmware      switch the models on (default: every command is
                                        answered at once, as before)
+    MAZE_CONTROL_SIM_BUS=nonblocking   the same, with the actuators running the draft sketch
+                                       that answers while it moves (T60)
     MAZE_CONTROL_SIM_BUS_LATENCY_MS=N  time a device takes before it answers (default 0;
                                        not measured on the rig yet)
     MAZE_CONTROL_SIM_BUS_FAULTS=...    faults to inject, see add_fault() and _faults_from()
@@ -26,6 +28,12 @@ What the models take from the firmware in `Arduino/`:
   then uses the last one it was given, which is 1 step/s2 after power-up. Each move starts
   and ends at rest: steps/speed + speed/acceleration seconds when it reaches full speed,
   and 2 x sqrt(steps/acceleration) when it does not.
+
+- With MAZE_CONTROL_SIM_BUS=nonblocking an actuator runs the draft
+  Arduino/ActuatorControl_Modbus_Maze_NonBlocking sketch instead: it always answers, a
+  command written during a stroke waits in register 0 and starts when the stroke ends (a
+  later one replaces it), command 3 stops the motor at once, and register 7 holds the
+  running command or 0. Stroke times are the same. The pump is unchanged.
 
 What they do not take from it:
 
@@ -83,6 +91,7 @@ REFUSAL_BYTES = 5  # a device's error answer
 # Actuator sketch (Arduino/ActuatorControl_Modbus_Maze.ino)
 COMMAND, MAX_PWM, MID_MOVE_MS, DECEL_STEP_MS, END_MOVE_MS, CYCLES, NEW_CYCLES = range(7)
 UP, DOWN, SET_CYCLES, PRETEND_UP, PRETEND_DOWN = 1, 2, 5, 6, 7
+STOP, STATE = 3, 7  # the draft non-blocking sketch only: a command and a register
 UP_FLOOR_PWM = 100
 DOWN_FLOOR_PWM = 70
 
@@ -96,8 +105,13 @@ clock: Any = record.time  # session time; a check replaces it with a clock it mo
 
 
 def firmware() -> bool:
-    """Say whether the device models are switched on (MAZE_CONTROL_SIM_BUS=firmware)."""
-    return os.environ.get('MAZE_CONTROL_SIM_BUS', '') == 'firmware'
+    """Say whether the device models are switched on (MAZE_CONTROL_SIM_BUS is set to one)."""
+    return os.environ.get('MAZE_CONTROL_SIM_BUS', '') in ('firmware', 'nonblocking')
+
+
+def nonblocking() -> bool:
+    """Say whether the actuators run the draft sketch that answers while it moves."""
+    return os.environ.get('MAZE_CONTROL_SIM_BUS', '') == 'nonblocking'
 
 
 def latency() -> float:
@@ -381,10 +395,74 @@ class Actuator(Device):
             self.registers[COMMAND] = 0
 
 
+class NonBlockingActuator(Actuator):
+    """A door actuator running the draft sketch that answers while it moves (T60).
+
+    Arduino/ActuatorControl_Modbus_Maze_NonBlocking: a timer interrupt times the stroke and
+    the main loop keeps polling the bus. A command written during a stroke waits in register
+    0 and starts when the stroke ends; a later command replaces the one that waits.
+
+    Attributes:
+        stops: The session times at which a stop command cut a stroke short.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stops: list[float] = []
+
+    def listening(self) -> bool:
+        """Say whether the sketch is polling the bus. It always is."""
+        return True
+
+    def settle(self, now: float) -> None:
+        """End every stroke whose time has passed and start a command that was waiting.
+
+        Args:
+            now: The session time in seconds.
+        """
+        while self.busy_until is not None and now >= self.busy_until:
+            ended = self.busy_until
+            self.busy_until = None
+            if self._running == DOWN:
+                self.cycles += 1
+                self.registers[CYCLES] = self.cycles & REGISTER_MAX
+            self._running = 0
+            self._take_command(ended)
+        self.registers[STATE] = self._running
+
+    def written(self, now: float) -> None:
+        """Stop at once on command 3, otherwise take the command if no stroke is running.
+
+        Args:
+            now: The session time at which the answer was sent, in seconds.
+        """
+        if self.registers[COMMAND] == STOP:
+            if self.busy_until is not None:
+                self.stops.append(now)
+            self.busy_until = None
+            self._running = 0
+            self.registers[COMMAND] = 0
+        elif self.busy_until is None:
+            self._take_command(now)
+        self.registers[STATE] = self._running
+
+    def _take_command(self, now: float) -> None:
+        """Start what register 0 asks for and clear it, as the idle sketch does."""
+        command = self.registers[COMMAND]
+        if command in (UP, DOWN, PRETEND_UP, PRETEND_DOWN):
+            self._running = command
+            self.busy_until = now + self.stroke_time()
+            self.strokes.append((command, now, self.busy_until))
+        elif command == SET_CYCLES:
+            self.cycles = self.registers[NEW_CYCLES]
+            self.registers[CYCLES] = self.cycles
+        self.registers[COMMAND] = 0
+
+
 def device_for(address: int) -> Device | None:
     """Return a new model of the device at a node address, or None when nothing is there."""
     if address in ACTUATOR_IDS:
-        return Actuator()
+        return NonBlockingActuator() if nonblocking() else Actuator()
     if address in PUMP_IDS:
         return Pump()
     if address == LIGHT_ID:

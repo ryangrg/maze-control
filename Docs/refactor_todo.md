@@ -546,6 +546,49 @@ serial timing).
   against each; bench-test one actuator and one pump off the maze; flash the rig; then
   review the pauses and retries (T59) and the stagger (T42). Record which sessions ran
   which firmware. (rig, bench)
+  Review of the draft, 2026-12-15 (read against the blocking sketch and the ArduinoModbus
+  library; not flashed). It compiles for `arduino:avr:nano` with the libraries in Ryan's
+  Arduino folder (15,040 bytes, 786 bytes of RAM free). What holds:
+  - the motion profile is the blocking sketch's, step for step (full PWM for the middle
+    time plus one deceleration step, one PWM step per `decelStep` down to floor + 1, then
+    the end time), and the no-ramp case is kept;
+  - Timer2 does not touch the motor pins (9 and 10 are on Timer1);
+  - `poll()` returns at once when no byte is waiting, so the loop is free between frames,
+    and the interrupt stops the motor even while `poll()` is held by a broken frame;
+  - the EEPROM write is in the loop, not in the interrupt.
+  To fix or decide before flashing:
+  1. The variables the loop hands to the interrupt (`ticks`, `currentPWM`, `pwmPin`,
+     `floorPWM`, the three times, `activeCmd`) are not `volatile` and are set with
+     interrupts on, just before `phase` changes. It works only as long as the compiler
+     keeps that order. Set them and `phase` inside one `noInterrupts()` block.
+  2. A waiting command starts in the same loop pass in which the stroke ends, so an
+     opposite command reverses the motor with no pause. With the blocking sketch the retry
+     gave at least half a second. Decide a pause, or confirm on the bench that the driver
+     and the actuator take the reversal.
+  3. Only one command waits, a later one replaces it, and the program is told nothing.
+     Decide whether that is wanted or whether a second command should be refused with
+     Modbus's "device busy" answer. In the 62 simulated sessions no waiting command
+     was ever replaced.
+  4. After a lowering the loop spends about 13 ms in the EEPROM write. A command arriving
+     then is answered that much later, against the program's 50 ms time-out, which also
+     has to cover a 20 ms request and an 8 ms answer. Measure on the bench; if it is
+     tight, write the count less often or raise the time-out.
+  5. Command 3 (stop) leaves the barrier part-way with state 0, and nothing in the
+     program sends it or reads register 7 yet. Decide what uses them (with T55).
+  6. `decelStep` 0 runs the whole ramp inside one interrupt (up to 185 PWM writes). The
+     program always sends 1; refuse 0 or leave a note.
+  Unchanged from the blocking sketch and still open: the cycle count is a long shown in a
+  16-bit register, the node ID is a constant edited per board, and `update_parameters`
+  in the program would overwrite register 5 (T18).
+  The draft's behaviour is in the simulated bus as `MAZE_CONTROL_SIM_BUS=nonblocking`
+  (`NonBlockingActuator`, tested in `sim/bus_check.py`). The 62
+  sessions against it: all pass their own checks with the same trial outcomes as the
+  blocking run, no command fails and no retry happens; the 19 sessions in which no command
+  met a moving barrier are equal to the blocking run, and the other 43 differ only in
+  timing. 297 of 32,726 actuator commands waited (at most 0.46 s), and every one of them
+  was the opposite direction of the running stroke, so point 2 happens 297 times: with
+  this sketch each is an instant reversal, where the blocking sketch and the retry left a
+  pause.
 - **T61 Pump: an acceleration of 0 is ignored by the stepper library.** Found while
   modelling the pump (T45). Every reward command sends its own acceleration with the steps
   and the speed, so the fault exists only when the value sent is 0:
