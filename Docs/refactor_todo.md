@@ -5,14 +5,118 @@ rules, what depends on what); this file is the queue of concrete work. Both chan
 
 How to use it
 
-- Work one item at a time from **Now**. When it's done, move it to **Done** with its commit.
+- Work one item at a time, following **Order of work**. When it's done, move it to
+  **Done** with its commit.
 - Anything new we run into goes into **Pool** first, with a line on what and where.
-- Reprioritise by moving items between sections or reordering them. IDs stay fixed, so they can
-  be referred to after a reorder; new items take the next free number.
+- Reprioritise by changing the **Order of work** table. IDs stay fixed, so they can be referred
+  to after a reorder; new items take the next free number.
+- Every item has one row in the **Status** table. Add the row with the item, and change its
+  status and the counts above the table when the item changes.
 - Tags: `[P0]`…`[P7]` the plan phase it belongs to; **(goldens)** don't do before P2b, because it
   changes session flow and needs the golden tests to show nothing else changed; **(rig)** needs
   checking on the real maze; **(protocol)** changes what the rat experiences, so it is a
   decision for future cohorts, not a fix.
+
+## Status
+
+64 items: 14 done, 11 partly done, 39 not started (2026-12-16). The details of each item are
+in the sections below.
+
+| Item | What | Status | Left to do, or note |
+|---|---|---|---|
+| T1 | Remove dead cue-light code and the LGTOM session type | **Done** |  |
+| T2 | One Modbus bus object per serial port, with a lock and reads that return values | Not started |  |
+| T3 | Merge the rig's newer `main_ryan` code | Not started |  |
+| T4 | Session data folder in the local config | Not started |  |
+| T5 | Runtime files out of git | **Done** |  |
+| T6 | Tag the as-run program version | Not started | After T3 |
+| T7 | Lint and compile checks | Partly | Arduino compile check (Python checks run locally; no hosted CI) |
+| T8 | Check the database schema at start-up | Not started |  |
+| T9 | Drop unused action-vector columns 27–30 | Not started |  |
+| T10 | Block a session when the noise DAC is missing | Not started |  |
+| T11 | Non-blocking actuator firmware | Not started | Covered by T60 |
+| T12 | Light firmware: limit PWM to 0–255 | Not started |  |
+| T13 | Confirm the light board type | **Done** |  |
+| T14 | Name the pump time registers and their decoding | Not started |  |
+| T15 | Tidy up the rig at cutover | Not started |  |
+| T16 | Retune or drop the 250 ms barrier stagger | Not started | After T60 |
+| T17 | White noise level and band | Not started |  |
+| T18 | Fix or delete `update_actuator_parameters` | Not started |  |
+| T19 | Pi addresses in an ignored local config | **Done** |  |
+| T20 | Pi connections without a passphrase | **Done** |  |
+| T21 | Move the cue-display buttons | Not started |  |
+| T22 | Terminal output panel in the GUI | Not started |  |
+| T23 | Show the video area when there is no feed | Not started |  |
+| T24 | Delete the unused `mutex` | Not started |  |
+| T25 | Reset the tracked zone at session start | Not started |  |
+| T26 | Fix the fragile `zone.copy()` in Exposure | Not started |  |
+| T27 | Zone entry as an event instead of polling | Not started |  |
+| T28 | Pi tracker: safe frame handoff | Not started |  |
+| T29 | Simulation: start the program with no hardware | **Done** |  |
+| T30 | Simulation: session video worker and hand-driven subject | **Done** |  |
+| T31 | Simulation: walking rat that runs whole sessions | Partly | Rotated-maze comparison; checks on when a switch or criterion fires |
+| T32 | Simulation on the Mac | Not started |  |
+| T33 | Simulation: headless run under pytest | Not started |  |
+| T34 | Simulation: frame-locked clock | **Done** |  |
+| T35 | Reference captures per session type | Partly | Captures for the replay cases; a stored copy of the manifests |
+| T36 | Replay sessions through the recorded video | Partly | Test-file builder and the stand-in that sends recorded pictures |
+| T37 | Fast check over the recorded sessions, one per condition | Partly | The rest of the chosen conditions (19 sessions replayed so far) |
+| T38 | Simulation: mock Pi stream and repeatable seed | **Done** |  |
+| T39 | Fill unrecorded conditions by rotating sessions | Not started |  |
+| T40 | Simulation: replay one recorded session | **Done** |  |
+| T41 | Make the replay cheaper per frame | Partly | Trace the remaining 1.6 ms per frame |
+| T42 | Device commands off the GUI thread | Not started |  |
+| T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
+| T44 | Scripted tests of buttons and selections | Not started |  |
+| T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
+| T46 | Remove legacy special cases from the session thread | Not started | After T3 and T6 |
+| T47 | Replay 19 sessions against their recordings | Partly | Explain the time differences in five sessions |
+| T48 | Trial file repeats the last trial's wells | Not started |  |
+| T49 | Saved session and uptime logs | **Done** |  |
+| T50 | Coding standard | Partly | Ryan to confirm the rules; bring `main_2s2c_v2.py` and `devices.py` up to it |
+| T51 | Exposure seed reproduces the session | **Done** |  |
+| T52 | Simulated runs differ under load | **Done** | Rare, not impossible: rerun a differing run alone |
+| T53 | Log the device and tracker traffic | **Done** |  |
+| T54 | Logging on the Pis | Not started |  |
+| T55 | Status registers in the Arduino firmware | Not started |  |
+| T56 | Nightly upload to Box | Not started |  |
+| T57 | Security findings in the inherited code | Not started |  |
+| T58 | Register reads return their value | Not started |  |
+| T59 | Review the unnamed pauses and numbers in the device module | Not started |  |
+| T60 | Firmware that answers while it moves | Partly | Fix the actuator draft, write the pump version, bench-test, flash |
+| T61 | Pump ignores an acceleration of 0 | Not started | With T60 |
+| T62 | One action at a time per device, confirmed by its state | Not started | After T58, T42 and T2 |
+| T63 | Designer warning for barriers that are still moving | Not started |  |
+| T64 | Track the reward left in each syringe pump | Not started | Later |
+
+## Order of work
+
+Recommended order for the open items (2026-12-16). It replaces the numbering in **Now** and
+**Next**, which keep the items' details.
+
+| Step | Goal | Items, in order | Why at this point |
+|---|---|---|---|
+| 1 | Fix the baseline | T3, T6 | The rig's older folder has edits the repo lacks, such as `Rotate Train` at 10 pairs. Merging them later could make the reference captures out of date. |
+| 2 | Quick fixes | T50 (Ryan confirms the rules), T58, T18, T24 | Small, and T58 is needed before device states can be read. |
+| 3 | Finish the main tests | T35, T43, T37, T31, T44, T45 | The next steps change the session and device code, so the tests should catch mistakes first. |
+| 4 | Remove the legacy session code | T46 | There is less code to move in step 5. |
+| 5 | One worker for all devices | T2, T42, T14 | Device commands leave the GUI thread, and each serial port gets one owner. |
+| 6 | Confirm each action | T62 | Needs T58, T2 and T42. Works with the current firmware. |
+| 7 | Clean up the session thread | T48, T25, T26, T27, T9 | These all change the same part of the program. |
+| 8 | New firmware | T7 (Arduino compile check), T60 with T11, T55, T61, T12 | Needs bench and rig time. |
+| 9 | Review the old pauses | T59, T16 | The pauses cannot go until the new firmware is on the boards. |
+| 10 | GUI and start-up checks | T4, T8, T10, T21, T22, T23 | Mostly independent, so any can move earlier. |
+| 11 | Raspberry Pis | T54, T28 | T28 changes the tracking data stream, so it needs its own rig test. |
+| 12 | Switch the rig to the new program | T15 | After real sessions have run on it. |
+| 13 | Later features | T63, T64, T17 | T63 needs the session designer, T64 needs the new pump firmware, and T17 changes what the rat hears. |
+
+Items without a fixed place:
+
+| When | Items |
+|---|---|
+| Next lab day | T56, and the timing measurements for T45 and T42 |
+| As each part is reworked | T57 |
+| Optional, only if useful | T32, T33, T36, T39, T41, T47 |
 
 ## Now
 
