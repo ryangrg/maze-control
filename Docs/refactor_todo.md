@@ -556,7 +556,7 @@ serial timing).
   - `poll()` returns at once when no byte is waiting, so the loop is free between frames,
     and the interrupt stops the motor even while `poll()` is held by a broken frame;
   - the EEPROM write is in the loop, not in the interrupt.
-  To fix or decide before flashing:
+  To fix or decide before flashing (2 and 3 are settled by T62: no waiting command):
   1. The variables the loop hands to the interrupt (`ticks`, `currentPWM`, `pwmPin`,
      `floorPWM`, the three times, `activeCmd`) are not `volatile` and are set with
      interrupts on, just before `phase` changes. It works only as long as the compiler
@@ -608,6 +608,103 @@ serial timing).
   acceleration of 0 (and a speed of 0, at which the library never steps and the pump
   hangs). The rewrite must keep the step counts and the motion profile, or the volumes
   need calibrating again. (rig)
+- **T62 One action at a time per device, confirmed by reading its state.** Decision (Ryan,
+  2026-12-16): after a command the control program checks the device's state, and no other
+  action command is sent to that device, or stored on it, until the action is complete. For
+  one device: write, wait the expected completion time, read the state, then free the device.
+  For an action on several devices (a barrier change): send all the writes one after the
+  other with no reads in between, then check the states. It applies to the actuators, the
+  pumps, the lights and the cue displays. This settles two open points of T60: a moving
+  actuator does not keep a waiting command (the draft does today), and the reversal at the
+  end of a stroke no longer happens inside the firmware.
+  What each device offers today:
+  - Actuator: the blocking sketch sets register 0 back to 0 when the stroke ends, so a read
+    after the expected time already confirms it; a read during the stroke gets no answer.
+    The draft answers at any time, with the state in register 7.
+  - Pump: registers 0 to 4 are cleared and 5 to 7 hold the delivery time once it is done.
+  - Lights: no motion, so reading the register back is the whole check.
+  - Cue displays: the program already waits for each reply (REQ/REP), but the display script
+    replies before it draws, so the reply means "received". Move the reply after the
+    `flip`/`update`. The wait has no time limit, so a dead display freezes the program.
+  - Tracker video: covered by the frame counter (T53); only `Start`/`Stop` are commands.
+  Design notes:
+  - "Complete" means that the timed stroke or the steps ended. No actuator has a position
+    sensor, so a jammed barrier still reports complete.
+  - State 0 alone cannot tell "finished" from "never started" or "restarted". Add a register
+    with the number of completed actions (with T55's restart count) and compare it.
+  - The library's `poll()` carries out every write and answers it, so the sketch cannot
+    send Modbus's "busy" answer without replacing `poll()`. Instead: ignore a command that
+    arrives during an action, clear register 0 and count it as rejected (T55). Stop and
+    reads are always accepted. The control program's own lock is the main protection.
+  - The control program must remember which position each barrier should have, and send the
+    command when the barrier is free; otherwise a change that comes too early is lost.
+  - `state_barrier_list` is set when the command is sent. Keep two values per device:
+    commanded and confirmed.
+  - The waits must not be on the GUI thread, which sends the session's commands today (T42).
+  - A state read takes the bus for about 16 ms at 9600 baud, so writes go before reads.
+  - A device that is not complete after its expected time plus a margin: log an ERROR and
+    show it in the GUI. Decide whether the session pauses.
+  Numbers from the 62 simulated sessions (6,529 barrier actions, 1 to 10 barriers each):
+  stroke 1.5 to 3.0 s; the writes of one action take at most 0.25 s; 297 actions need a
+  barrier that is still moving (271 down then up, 26 up then down; wait at most 0.46 s),
+  and 805 start while any barrier is moving (wait at most 0.51 s).
+  All 297 are the same barrier, A4 (index 3), which has the longest stroke in
+  `actuator_parameters.json` (2500 ms up, 2450 ms down; the others are 1050 to 2000 ms).
+  Ryan, 2026-12-16: the brushes of A4's DC motor are probably wearing out. Check or replace
+  the motor and time its stroke again; with A2's times (2000 up, 1950 down) none of the 297
+  would occur. (rig)
+  Decision (Ryan, 2026-12-16): the whole next barrier action waits until every barrier of
+  the previous action is confirmed, so two maze states never overlap (805 cases, at most
+  0.51 s plus the state reads). A design in which the rat needs the barriers to react very
+  quickly could suffer from the wait; the current designs do not. See T63 for the warning.
+  Decision (Ryan, 2026-12-16): barriers do not wait for a pump. A running delivery blocks
+  only the next delivery by that pump. (The program sends the next barrier action 1.02 s
+  after most rewards and a 100 ul delivery takes 2.91 s, so waiting would have delayed 1,802
+  of 2,112 deliveries in the simulated sessions by about 1.9 s.) Barriers also do not wait
+  for each other within one action: its writes go out one after the other, and the states
+  are checked after the last write.
+  Order: T58 (reads return their value), T42 and T2 (one device worker that owns the bus),
+  the check itself with the blocking sketches, then T60's firmware. This changes timing on
+  purpose, so compare trial outcomes, not device logs, with the reference captures.
+- **T63 Warn when a session design asks for barriers that are still moving.** Decision (Ryan,
+  2026-12-16): the future session designer raises a warning when two barrier actions can
+  follow each other faster than the maze can complete the first one (T62). The time one
+  action needs is its longest stroke, from `actuator_parameters.json`, plus the writes and
+  the state reads. Two checks: (1) in the designer, compare that time with the shortest
+  possible time between two actions (fixed waits, and the rat's fastest run between the two
+  trigger zones); (2) in simulated sessions, report each action that had to wait, for how
+  long and for which barrier. The control program logs a WARNING for each such wait in a real
+  session. Do it with the protocol preview and the session engine (P2c and P3a in the plan).
+- **T64 Track how much reward is left in each syringe pump (later).** Idea (Ryan,
+  2026-12-16): home the saddle that pushes the syringe at start-up, count its travel from
+  there, and tell the control program roughly how much reward is left. The GUI warns when a
+  session is started and a pump does not hold enough.
+  Read in `Arduino/SyringePumpControl_Toshiba_AccelStepper.ino` (not tried on a pump):
+  - There is no homing at start-up yet. The parts for it exist: an end sensor on the motor
+    side (pin 16) and one on the syringe side (pin 17).
+  - No delivery runs while either sensor is active, so homing must finish with the saddle
+    moved off the motor-side sensor.
+  - Count every step: deliveries, step-backs and the moves made with the two buttons, which
+    do not go through the stepper library. A 100 ul delivery is 544 steps forward and 320
+    back, so the saddle advances 224 steps. A power loss loses the count: home again.
+  - Volume (Ryan, 2026-12-16): track the full stroke and estimate the volume from the
+    syringe type and the saddle's position. The distance left to the syringe end is the
+    volume left, so no fill level has to be entered. It holds once the saddle touches the
+    plunger; before that, right after a refill, the estimate is too high.
+  - Needed once: the steps of the full stroke between the two sensors, and the steps per
+    microliter for each syringe type. For the 30 ml syringe the calibrated rows give about
+    2.1 net steps per microliter (224 for 100, 416 for 200, 640 for 300), so a full one is
+    about 64,000 steps, close to the limit of one 16-bit register. Use two registers.
+  - Report the position in a new register (with T55 and the rewrite in T60). Steps left
+    divided by the steps per delivery gives the deliveries left; compare that with the most
+    rewards the session can ask of that pump.
+  Possible before any of this: the sketch already sets coil 0 to 1 when the saddle reaches
+  the syringe-side sensor, and the program never reads it (`fluid_empty` in
+  `mazecontrol/devices.py` is set once and not used). Today a reward command to an empty
+  pump is answered, so it looks delivered, but the motor does not run and the rat gets
+  nothing. The command also stays in the registers and, as the code reads, runs later when
+  the saddle is moved off the sensor. Read coil 0 at session start and in the check after
+  each delivery (T62), and have the sketch clear a command it cannot carry out (T60).
 - **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
   with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
   over one more ZeroMQ port, so the control program writes it into the session and uptime
