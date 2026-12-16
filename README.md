@@ -78,7 +78,8 @@ maze-control/
 │
 ├── Arduino/
 │   ├── ActuatorControl_Modbus_Maze.ino              # Barrier actuator firmware
-│   ├── SyringePumpControl_stepback_Toshiba_Modbus_Maze.ino  # Syringe pump firmware
+│   ├── SyringePumpControl_Toshiba_AccelStepper.ino  # Syringe pump firmware
+│   ├── SyringePumpControl_stepback_Toshiba_Modbus_Maze.ino  # Earlier version of the pump firmware
 │   └── Modbus_12V_PWM_Light_Control_Maze.ino        # Room/IR light PWM firmware
 │
 ├── hardware/
