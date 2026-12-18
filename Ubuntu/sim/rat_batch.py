@@ -53,6 +53,9 @@ SESSION_TYPES = {
     'Fixed Cue Novel Route Twist': '3',
     'Fixed Cue Switch Twist': '11',
 }
+if os.environ.get('MAZE_CONTROL_SIM_PROGRAM') == 'main_2s2c_v2':
+    # only the new program has this type (to-do T3). main_ryan is frozen without it
+    SESSION_TYPES['Fixed Cue On-Off Imaging'] = '3'
 PAIRINGS = ['N/NE', 'N/SE', 'N/SW', 'N/NW']
 # name, share of trials with a mistake, walking speed (m/s), seed
 RATS = [

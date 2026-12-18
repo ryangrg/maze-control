@@ -245,6 +245,7 @@ class WorkerSessionControlThread(QObject):
         self.thread_open_session = True
         self.end_action_vector = len(self.action_vector_list)
         self.goal_zones_visited = []
+        self.cue_flag = True  # set to False when a Fixed Cue On-Off session turns its cue off
         if self.session_type == 'Exposure':
             self.total_trials = self.end_action_vector
         else:
@@ -263,7 +264,8 @@ class WorkerSessionControlThread(QObject):
                                    'Rotate Detour 1b Moving',
                                    'Rotate Detour 1b Moving Imaging', 'Fixed Cue 2b', 'Fixed Cue 3a',
                                    'Fixed Cue Novel Route Twist', 'Fixed No Cue Twist', 'Fixed Cue Rotate Twist',
-                                   'Fixed Cue Switch Twist', 'Fixed Cue 1 Imaging', 'Fixed Cue On 1 Imaging']:
+                                   'Fixed Cue Switch Twist', 'Fixed Cue 1 Imaging', 'Fixed Cue On 1 Imaging',
+                                   'Fixed Cue On-Off Imaging']:
             self.time_limit = self.total_trials * 180  # Maybe update to deal with added trials situation
         elif self.session_type == 'Exposure':
             self.time_limit = self.total_trials * 60 - 60
@@ -326,6 +328,9 @@ class WorkerSessionControlThread(QObject):
         elif self.action_vector_read[self.action_idx - 1][9] in ['Fixed No Cue Detour Imaging','Fixed Cue 2a Imaging','Fixed Cue On 2a Imaging']:
             trial_detour_check = 16
             log_session.debug('detour check:  %s', trial_detour_check)
+        elif self.action_vector_read[self.action_idx - 1][9] in ['Fixed Cue On-Off Imaging']:
+            trial_cue_off_check = 16
+            log_session.debug('cue off check:  %s', trial_cue_off_check)
         else:
             trial_switch_check = 0
 
@@ -451,6 +456,14 @@ class WorkerSessionControlThread(QObject):
 
                 self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
                 total_switches += 1
+                trial_switch_1 = True
+            elif (trial_switch_1 == False and
+                  self.action_vector_list[self.action_idx][0] == 1 and
+                  self.action_vector_read[self.action_idx - 1][9] in ['Fixed Cue On-Off Imaging'] and
+                  trial_number >= trial_cue_off_check and
+                  sum(self.score_last_eight) >= 7):
+                self.cue_flag = False
+                log_session.info('Cue turned off, trial %s', trial_number)
                 trial_switch_1 = True
             elif (trial_switch_1 == False and
                   self.action_vector_list[self.action_idx][0] == 1 and
@@ -968,7 +981,7 @@ class WorkerSessionControlThread(QObject):
 
             # Temporary action vector copy to use in conditions bellow
             # THIS LITTLE CATCH WITH THE NAME CHANGES SHOULD DO THE TRICK TO KEEP CUE ON IN ITI
-            if "Cue On" in self.session_type:
+            if "Cue On" in self.session_type and self.cue_flag:
                 # Get the last cue configuration and pass it to temp_action_vec so the cue stays on during the ITI
                 temp_action_vec = action_vector.copy()
                 temp_action_vec[19:23] = self.action_vector_list[self.action_idx - 1][19:23]
@@ -1189,6 +1202,8 @@ class WorkerSessionControlThread(QObject):
                                                     'Fixed No Cue Imaging', 'Fixed No Cue Twist',
                                                     'Fixed No Cue Switch Imaging']:
                 temp_action_vec[19:23] = [0, 0, 0, 0]
+            elif self.session_type in ['Fixed Cue On-Off Imaging'] and not self.cue_flag:
+                temp_action_vec[19:23] = [0, 0, 0, 0]
             self.trigger_action_vector.emit(temp_action_vec)
         # Check that turns cue off durring working memory version of behavior
         elif ((self.session_type == 'Diff LGT Cue Delay' or self.session_type == 'Diff LGT All Cue Delay' or
@@ -1219,6 +1234,11 @@ class WorkerSessionControlThread(QObject):
                 reward_list = [0, 0, 0, 0]
             temp_action_vec = action_vector.copy()
             temp_action_vec[23:27] = reward_list
+            self.trigger_action_vector.emit(temp_action_vec)
+        # Fixed Cue On-Off after the criterion: cue off in the pretrial and the trial too
+        elif self.session_type in ['Fixed Cue On-Off Imaging'] and not self.cue_flag:
+            temp_action_vec = action_vector.copy()
+            temp_action_vec[19:23] = [0, 0, 0, 0]
             self.trigger_action_vector.emit(temp_action_vec)
         # Just do what action_vector says to do
         else:
@@ -7037,6 +7057,8 @@ class MainWindow(QMainWindow):
         elif pair_type in ['Fixed Cue 1', 'Fixed Cue 1 Imaging',
                            'Fixed Cue On 1 Imaging']:  # Add new detour name here for beggining of detour trials
             sg_pairs = generate_sg_fixed_cue_1(4, cue_goal_index)
+        elif pair_type in ['Fixed Cue On-Off Imaging']:
+            sg_pairs = generate_sg_fixed_cue_1(10, cue_goal_index)
         elif pair_type in ['Fixed Cue 1 Twist', 'Fixed No Cue Twist']:
             sg_pairs = generate_sg_fixed_cue_1_twist(4, cue_goal_index)
         elif pair_type in ['Fixed Cue Novel Route Twist']:
@@ -7356,7 +7378,7 @@ class MainWindow(QMainWindow):
                                 'Rotate Train Imaging', 'Rotate Detour Imaging', 'Rotate Detour Moving Imaging',
                                 'Rotate Reverse Imaging', 'Rotate Detour 1b Moving', 'Rotate Detour 1b Moving Imaging',
                                 'Fixed Cue 3a', 'Fixed Cue 3a Imaging', 'Fixed No Cue Switch Imaging',
-                                'Fixed Cue On 2a Imaging']:
+                                'Fixed Cue On 2a Imaging', 'Fixed Cue On-Off Imaging']:
 
                 self.start_goal_pairs = self.generate_start_goal_pairs(session_seed, session_type,
                                                                        self.label_session_cue_conf_data.text())

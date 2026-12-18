@@ -17,6 +17,8 @@ The checks are:
   - every trial's error count, turns and wells visited in the program's trial file equal the
     rat's own record (read from the trial table)
   - each trial was rewarded once, at the goal well's pump
+  - in a Fixed Cue On-Off session, the cue goes off after the trial that meets the criterion,
+    stays off, and is never off before that
 
 One line with a JSON summary is printed, and the exit status is 0 when every check passed and
 1 otherwise. Refuses to run without MAZE_CONTROL_SIM=1.
@@ -59,6 +61,11 @@ from PyQt5.QtWidgets import QApplication  # noqa: E402 (Qt is loaded after the p
 PUMP_OF_WELL = {21: 0, 17: 1, 1: 2, 5: 3}  # action vector columns 23 to 26: NE, SE, SW, NW
 CENTRE_ZONE = 11  # the zone at the middle of the maze
 WELL_ZONES = (1, 5, 17, 21)  # the zones of the four reward wells
+BLANK_DISPLAY = '1'  # the display command that turns the cue off
+CUE_OFF_TYPE = 'Fixed Cue On-Off Imaging'
+CUE_OFF_FIRST_TRIAL = 16  # the criterion is first checked after this trial
+CUE_OFF_WINDOW = 8  # the criterion looks at this many last trials
+CUE_OFF_PERFECT = 7  # and wants at least this many of them without an error
 TRIAL_FILE_ERRORS = 5  # column of the error count in the program's trial file
 
 
@@ -164,6 +171,37 @@ def _check_rewards(
     return rewards
 
 
+def _criterion_trial() -> int | None:
+    """Return the number of the trial after which the cue goes off, worked out from the rat."""
+    perfect = [not entry['wrong'] for entry in rat.ledger]
+    for trial in range(CUE_OFF_FIRST_TRIAL, len(perfect)):  # the last trial has no ITI after it
+        if sum(perfect[trial - CUE_OFF_WINDOW : trial]) >= CUE_OFF_PERFECT:
+            return trial
+    return None
+
+
+def _check_cue_off(rewards: list[dict[str, Any]], problems: list[str]) -> int | None:
+    criterion = _criterion_trial()
+    # a trial ends with its reward, and the cue commands that follow belong to the next ITI
+    switch = rewards[criterion - 1]['t'] if criterion is not None else float('inf')
+    end = rewards[-1]['t']  # later commands belong to the end of the session
+    sent = [
+        (e['t'], e['value'])
+        for e in record.events
+        if e['device'] == 'display' and e['command'] == 'send' and e['t'] <= end
+    ]
+    first_on = next((t for t, value in sent if value != BLANK_DISPLAY), end)
+    early = [t for t, value in sent if value == BLANK_DISPLAY and first_on < t <= switch]
+    late = [t for t, value in sent if value != BLANK_DISPLAY and t > switch]
+    if early:
+        problems.append(f'the cue went off before the criterion, at {early[:3]} s')
+    if late:
+        problems.append(f'the cue came on after the criterion, at {late[:3]} s')
+    if criterion is not None and not any(v == BLANK_DISPLAY and t > switch for t, v in sent):
+        problems.append(f'the cue did not go off after trial {criterion}')
+    return criterion
+
+
 def main() -> None:
     """Run the session named on the command line, check it, print the summary and exit.
 
@@ -226,6 +264,8 @@ def main() -> None:
         return True
 
     window.run_session_dialog = place_rat_and_confirm
+    # An Imaging session pauses at its end until someone presses Ok. Answer at once.
+    window.pause_session_dialog = lambda: None
     window.thread_run_session(False)
     worker = window.worker_trsc
     closer = SessionEnder(window)  # clicks the close button once the control worker has finished
@@ -260,6 +300,9 @@ def main() -> None:
     exposure = args.session_type == 'Exposure'
     rows = _check_trials(session_id, path_to_dir, exposure, reached, problems)
     rewards = _check_rewards(exposure, reached, rows, problems)
+    cue_off: dict[str, int | None] = {}
+    if args.session_type == CUE_OFF_TYPE:
+        cue_off['cue_off_after_trial'] = _check_cue_off(rewards, problems)
 
     summary = {
         'program': program.__name__,
@@ -276,6 +319,7 @@ def main() -> None:
         'rewards': len(rewards),
         'trials_with_errors': sum(1 for entry in rat.ledger if entry['wrong']),
         'session_seconds': round(record.now(), 1),
+        **cue_off,
         'problems': problems,
     }
     if args.out:  # with the rat's own record of each trial, for later analysis
