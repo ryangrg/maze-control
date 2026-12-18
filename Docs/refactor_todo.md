@@ -19,17 +19,17 @@ How to use it
 
 ## Status
 
-64 items: 14 done, 11 partly done, 39 not started (2026-12-16). The details of each item are
+66 items: 15 done, 11 partly done, 40 not started (2026-12-18). The details of each item are
 in the sections below.
 
 | Item | What | Status | Left to do, or note |
 |---|---|---|---|
 | T1 | Remove dead cue-light code and the LGTOM session type | **Done** |  |
 | T2 | One Modbus bus object per serial port, with a lock and reads that return values | Not started |  |
-| T3 | Merge the rig's newer `main_ryan` code | Not started |  |
-| T4 | Session data folder in the local config | Not started |  |
+| T3 | Merge the rig's newer `main_ryan` code | **Done** | On-Off Imaging is in the new program; the data drive is T4 |
+| T4 | Session data folder in the local config | Not started | Decided: the internal drive, no external drive |
 | T5 | Runtime files out of git | **Done** |  |
-| T6 | Tag the as-run program version | Not started | After T3 |
+| T6 | Tag the as-run program version | Not started |  |
 | T7 | Lint and compile checks | Partly | Arduino compile check (Python checks run locally; no hosted CI) |
 | T8 | Check the database schema at start-up | Not started |  |
 | T9 | Drop unused action-vector columns 27–30 | Not started |  |
@@ -69,7 +69,7 @@ in the sections below.
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Not started |  |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
-| T46 | Remove legacy special cases from the session thread | Not started | After T3 and T6 |
+| T46 | Remove legacy special cases from the session thread | Not started | After T6 |
 | T47 | Replay 19 sessions against their recordings | Partly | Explain the time differences in five sessions |
 | T48 | Trial file repeats the last trial's wells | Not started |  |
 | T49 | Saved session and uptime logs | **Done** |  |
@@ -79,7 +79,7 @@ in the sections below.
 | T53 | Log the device and tracker traffic | **Done** |  |
 | T54 | Logging on the Pis | Not started |  |
 | T55 | Status registers in the Arduino firmware | Not started |  |
-| T56 | Nightly upload to Box | Not started |  |
+| T56 | Nightly upload to Box | Not started | Now the only copy off the rig, so no longer optional |
 | T57 | Security findings in the inherited code | Not started |  |
 | T58 | Register reads return their value | Not started |  |
 | T59 | Review the unnamed pauses and numbers in the device module | Not started |  |
@@ -88,6 +88,8 @@ in the sections below.
 | T62 | One action at a time per device, confirmed by its state | Not started | After T58, T42 and T2 |
 | T63 | Designer warning for barriers that are still moving | Not started |  |
 | T64 | Track the reward left in each syringe pump | Not started | Later |
+| T65 | Save when the cue is turned off in an On-Off session | Not started |  |
+| T66 | Check the free space before a session starts | Not started | With T4 |
 
 ## Order of work
 
@@ -96,16 +98,16 @@ Recommended order for the open items (2026-12-16). It replaces the numbering in 
 
 | Step | Goal | Items, in order | Why at this point |
 |---|---|---|---|
-| 1 | Fix the baseline | T3, T6 | The rig's older folder has edits the repo lacks, such as `Rotate Train` at 10 pairs. Merging them later could make the reference captures out of date. |
+| 1 | Fix the baseline | T6 | T3 is done. The tag keeps the old code before T46 removes any of it. |
 | 2 | Quick fixes | T50 (Ryan confirms the rules), T58, T18, T24 | Small, and T58 is needed before device states can be read. |
 | 3 | Finish the main tests | T35, T43, T37, T31, T44, T45 | The next steps change the session and device code, so the tests should catch mistakes first. |
 | 4 | Remove the legacy session code | T46 | There is less code to move in step 5. |
 | 5 | One worker for all devices | T2, T42, T14 | Device commands leave the GUI thread, and each serial port gets one owner. |
 | 6 | Confirm each action | T62 | Needs T58, T2 and T42. Works with the current firmware. |
-| 7 | Clean up the session thread | T48, T25, T26, T27, T9 | These all change the same part of the program. |
+| 7 | Clean up the session thread | T48, T65, T25, T26, T27, T9 | These all change the same part of the program. |
 | 8 | New firmware | T7 (Arduino compile check), T60 with T11, T55, T61, T12 | Needs bench and rig time. |
 | 9 | Review the old pauses | T59, T16 | The pauses cannot go until the new firmware is on the boards. |
-| 10 | GUI and start-up checks | T4, T8, T10, T21, T22, T23 | Mostly independent, so any can move earlier. |
+| 10 | GUI and start-up checks | T4, T66, T8, T10, T21, T22, T23 | Mostly independent, so any can move earlier. |
 | 11 | Raspberry Pis | T54, T28 | T28 changes the tracking data stream, so it needs its own rig test. |
 | 12 | Switch the rig to the new program | T15 | After real sessions have run on it. |
 | 13 | Later features | T63, T64, T17 | T63 needs the session designer, T64 needs the new pump firmware, and T17 changes what the rat hears. |
@@ -411,13 +413,20 @@ serial timing).
 
 ## Next
 
-2. **T3 [P0] Sync the rig's newer `main_ryan` code** (`Fixed Cue On-Off Imaging`, `Rotate
-   Train` at 10 pairs, other edits). The IP addresses are already done (T19); don't bring the
-   rig's hard-coded addresses back in.
-   The rig's copy still has the cue-light and LGTOM code removed in T1, so merge its changes into
-   the repo's file rather than copying it over.
-3. **T4 [P0] Session data folder into the local config** (rig: Seagate drive; repo: WD_BLACK).
-4. **T6 [P0] Tag the as-run state** after T3, e.g. `as-run-2026-11-03`.
+3. **T4 [P0] Session data folder into the local config.** Corrected 2026-12-16: the rig's older
+   folder writes Landmark Guided Task sessions to the `WD_BLACK` drive, and this repo's
+   programs write them to the `Seagate Backup Plus Drive` (the other way round from what this
+   item said before). Both are external drives, named in the code. From the rig's system log,
+   which starts in 2025-02: the Seagate was last mounted on 2025-11-27, and `WD_BLACK` was in
+   use until 2026-05-28. On 2026-12-16 and 2026-12-18 neither was connected.
+   **Decided 2026-12-18 (Ryan): save to the rig's internal drive, with no external drive, and
+   upload to Box each night (T56).** One data folder on the internal drive, set in the local
+   config, holds every session type (Landmark Guided Task, PGT, the test folder) and the
+   uptime logs (`UPTIME_ARCHIVE_DIR`), all of which name an external drive in the code today.
+   The internal drive is 228 GB with 105 GB free on 2026-12-18. To settle: the folder's
+   path, whether the sessions still on the two external drives are copied over, and when a
+   session's local copy is removed (T56). The free-space check is T66.
+4. **T6 [P0] Tag the as-run state**, e.g. `as-run-2026-11-03`.
 5. **T7 [P1] Lint and compile CI**: `py_compile` and pyflakes on the Python (`Ubuntu/` and `Raspberry-Pi/`); `arduino-cli compile`
    with warnings for `arduino:avr:nano`; GitHub Actions on every push.
 
@@ -809,6 +818,18 @@ serial timing).
   nothing. The command also stays in the registers and, as the code reads, runs later when
   the saddle is moved off the sensor. Read coil 0 at session start and in the check after
   each delivery (T62), and have the sketch clear a command it cannot carry out (T60).
+- **T65 Save when the cue is turned off in an On-Off session.** Found in T3 (2026-12-16), and the
+  same in the rig's version. After the cue goes off, the `trial` table still says `cue_on` = 1
+  and `session_event` still names the cue's direction, so only the session log ("Cue turned
+  off, trial n") tells which trials ran without a cue. Save `cue_on` = 0 for those trials.
+  This changes what a session saves, so it is a commit of its own.
+- **T66 Check the free space before a session starts.** Asked for by Ryan, 2026-12-18, with
+  the move to the internal drive (T4). When a session is started, read the free space on the
+  drive that holds the data folder. Below the limit, do not start the session, and show a
+  message that names the space left and the space needed. To settle: the limit. Measure the
+  size of recorded sessions by type (the videos are nearly all of it) and take the largest
+  with a margin. Also show the free space at start-up, and log it. Test with a simulated
+  full drive.
 - **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
   with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
   over one more ZeroMQ port, so the control program writes it into the session and uptime
@@ -825,10 +846,30 @@ serial timing).
   compressed uptime logs (`Maze Control Data/Uptime Logs`, T49). To settle first: the Box
   folders it writes to and whether the database goes too; copy and never delete on Box
   (`rclone copy`, not `sync`); skip a session that is still open; what it does when a data
-  drive is not mounted (Landmark Guided Task sessions are on a second drive); a log of each
+  drive is not mounted (no longer applies once T4 moves all data to the internal drive); when
+  a session's local copy is removed, since the internal drive would fill otherwise (only
+  after a check that the copy on Box is complete). Decided 2026-12-18 (Ryan): no waiting
+  period, the same nightly run deletes a file as soon as its upload has passed the check.
+  Decided 2026-12-18 (Ryan): local copies are deleted, and every delete is checked first,
+  file by file. The check compares hashes: Box keeps a SHA-1 of each stored file, so compute
+  the local file's SHA-1, read Box's for the same path (`rclone check`, or `rclone lsjson
+  --hash`), and delete only when the two are equal. A missing file, a different hash or a
+  failed request to Box means the file stays and the run's log says so. A file left
+  behind is checked again on the next night's run. Never delete a whole folder at once, and never the database;
+  a log of each
   run with a check that every file arrived, and a visible warning in the control GUI when
   the last upload failed; started by a systemd timer or cron, outside the control program.
   The remote's name and Box paths stay out of the repository (ignored local configuration).
+  Report, decided 2026-12-18 (Ryan): after every run, a report stays on the rig's screen
+  until a user presses Ok, on good nights as well as bad ones. It lists the files
+  uploaded, the files deleted, the files kept and why, the space freed and the free space
+  left. The run writes the report to a file, so it survives a restart, and each night's
+  report waits its turn if earlier ones are not yet acknowledged. Pressing Ok records who
+  acknowledged it and when. The report is its own window on the rig's desktop, and the
+  control program does not show it (Ryan, 2026-12-18). This replaces the warning in the
+  control GUI named above. The control program therefore does not block a session on an
+  unacknowledged report; the free-space check (T66) is what stops a session when uploads
+  have failed for long enough to fill the drive.
 - **T57 Security findings in the inherited code.** Since 2026-12-12 the lint runs bandit's
   rules (ruff's `S` group) on the code held to the standard, and that code passes.
   `main_2s2c_v2.py` and `mazecontrol/devices.py` are still exempt from lint; bandit
@@ -854,7 +895,8 @@ serial timing).
   (session-type name checks; a line-coverage run over the replays shows which never execute
   for manuscript types), take them out of the session-type menus first so no one can start a
   session that is no longer tested, then delete them, with the replays as the check that the
-  manuscript types are unaffected. Do after T3 and T6, so the as-run tag still holds the old
+  manuscript types are unaffected. Exception (Ryan, 2026-12-16): `Fixed Cue On-Off Imaging`
+  stays, and `sim.rat_batch` tests it. Do after T6, so the as-run tag still holds the old
   code. Each feature comes back as rows and columns of the action vector table.
 - **T42 Device commands off the GUI thread, with the stagger made explicit.** Decision
   (Ryan, 2026-12-09): every networked device (the Modbus actuators, pumps and lights, the
@@ -910,6 +952,23 @@ serial timing).
   so record there which sessions ran the old tracker. (rig)
 
 ## Done
+
+- **T3 [P0] The rig's newer `main_ryan` code.** 2026-12-16: the rig's live file (last edited
+  2026-11-03) was compared with the repo's first version, which differs in 44 lines. Decisions
+  (Ryan):
+  - `Fixed Cue On-Off Imaging` goes into `main_2s2c_v2.py`: 80 trials in the Fixed Cue 1 order,
+    cue on through the ITI, and from trial 16 on the cue goes off for good once 7 of the last 8
+    trials were perfect. `main_ryan.py` stays frozen without it.
+  - `Rotate Train` stays at 4 blocks (32 trials). The rig's live file has 10 (80 trials), which
+    belongs to the reversal; `Rotate Reverse` has it in every version. No recorded session has
+    more than 32 trials. The rig's older folder still has the 10.
+  - The data drive is T4. Not merged: a 180 s per trial time limit for `Rotate Train Imaging`.
+  Checked with the walking rat (`sim/rat_session.py` works out the criterion from what the rat
+  did, and checks every cue command against it): 20 sessions, 4 pairings x 5 rats, all pass;
+  the cue goes off after trial 16 or 19, and never for the rat that misses the criterion.
+  The 62 reference sessions are unchanged: 61 equal the stored captures. The other one equals
+  two separate clean captures of the same session, so it was the stored copy that had slipped
+  (T52).
 
 - **T34 [P2a] SIL: frame-locked clock.** `MAZE_CONTROL_SIM_CLOCK=frame` (`sim/clock.py`,
   `FrameTime`): `time.sleep` parks the calling thread with its wake time, and a scheduler thread
