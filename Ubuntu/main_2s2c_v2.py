@@ -10,11 +10,7 @@ import zmq
 from mazecontrol import devices as mzc
 import local_config
 import sim
-from mazecontrol import frames, log
-
-# Where the compressed uptime logs of earlier days are kept: on the data drive, beside the
-# Session Data folder.
-UPTIME_ARCHIVE_DIR = '/media/blairlab/WD_BLACK/Maze Control Data/Uptime Logs'
+from mazecontrol import frames, log, storage
 
 # One logger for each part of the program (see mazecontrol/log.py).
 log_gui = log.get('gui')
@@ -1894,15 +1890,17 @@ class MainWindow(QMainWindow):
         super().__init__(parent)
         # The uptime log, kept out of git: the scratch folder in a simulated run, else next
         # to the program. The files of earlier days are compressed and moved to the data
-        # drive, to be copied to Box with the session data. On the rig, text written
+        # folder (mazecontrol/storage.py), to be copied to Box with the session data. On the rig, text written
         # straight to the terminal is copied too.
         log.start_uptime(
             os.path.join(sim.run_dir() if sim.enabled()
                          else os.path.dirname(os.path.abspath(__file__)), 'logs'),
             archive=(os.path.join(sim.run_dir(), 'logs', 'archive') if sim.enabled()
-                     else UPTIME_ARCHIVE_DIR))
+                     else storage.uptime_archive(local_config.load())))
         if not sim.enabled():
             log.copy_terminal()
+        log_gui.info('data folder %s, %.1f GB free, a session needs %.0f GB', self.data_folder(),
+                     storage.free_gb(self.data_folder()), storage.min_free_gb(local_config.load()))
         self.session_log = None  # the open session log, from log.start_session_file()
         self.set_window_right()
         self.init_shared_objects()
@@ -7985,7 +7983,23 @@ class MainWindow(QMainWindow):
             f'Curr Act: {action_vector}'
         )
 
+    def data_folder(self):
+        # Where session folders are made: the scratch folder in a simulated run
+        return sim.data_dir() if sim.enabled() else storage.data_root(local_config.load())
+
+    def storage_check(self):
+        # A session's files need the data drive mounted, with room on it; False (with a message that stays
+        # until Ok is pressed) when there is too little (mazecontrol/storage.py)
+        problem = storage.start_problem(local_config.load(), self.data_folder())
+        if problem is None:
+            return True
+        log_gui.error('session not started: %s', problem.replace('\n\n', ' '))
+        QMessageBox.critical(self, 'The session cannot be stored', problem)
+        return False
+
     def thread_run_session(self, testing=False):
+        if not testing and not self.storage_check():
+            return
         self.button_open_stream_session.setEnabled(False)
         self.button_close_stream_session.setEnabled(True)
         self.button_open_video.setEnabled(False)
@@ -8047,18 +8061,17 @@ class MainWindow(QMainWindow):
             if behavior == 'Landmark Guided Task':
                 dir_name = (name + '_' + sess_type + '_' + session_num +
                             '_' + sess_date + '_' + sess_time)
-                # dir_parent = '/media/blairlab/WD_BLACK/Maze Control Data/Session Data/LGT Data'
-                dir_parent = '/media/blairlab/Seagate Backup Plus Drive/LGT Data'
+                dir_parent = storage.session_parent(local_config.load(), behavior)
                 path_to_dir = os.path.join(dir_parent, dir_name)
             elif behavior == 'Path Integration Guided Task':
                 dir_name = (name + '_' + sess_type + '_' + session_num +
                             '_' + sess_date + '_' + sess_time)
-                dir_parent = '/media/blairlab/WD_BLACK/Maze Control Data/Session Data/PGT Data'
+                dir_parent = storage.session_parent(local_config.load(), behavior)
                 path_to_dir = os.path.join(dir_parent, dir_name)
             else:
                 dir_name = (name + '_' + 'Test' + '_' + session_num +
                             '_' + sess_date + '_' + sess_time)
-                dir_parent = '/media/blairlab/WD_BLACK/Maze Control Data/Session Data/TestFolder'
+                dir_parent = storage.session_parent(local_config.load(), behavior)
                 path_to_dir = os.path.join(dir_parent, dir_name)
 
             if sim.enabled():
