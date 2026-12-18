@@ -1,0 +1,7 @@
+# Shows the upload reports that still wait for Ok when the user logs in. Copy to
+# ~/.config/autostart/ and set the two paths.
+[Desktop Entry]
+Type=Application
+Name=Maze Control upload report
+Exec=sh -c 'cd "$HOME/maze-control/Ubuntu" && "$HOME/anaconda3/envs/mazeControlpy11/bin/python" -m mazecontrol.upload_report'
+X-GNOME-Autostart-enabled=true

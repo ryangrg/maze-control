@@ -1,0 +1,16 @@
+# Nightly upload of the rig's data to Box (mazecontrol/upload.py). A systemd user unit:
+# copy it and maze-upload.timer to ~/.config/systemd/user/, set the two paths below, then
+#   systemctl --user daemon-reload && systemctl --user enable --now maze-upload.timer
+# A user timer runs only while the user is logged in, unless lingering is on:
+#   loginctl enable-linger
+[Unit]
+Description=Maze Control: upload the day's data to Box
+
+[Service]
+Type=oneshot
+# The folder that holds the control program, and the interpreter that runs it
+WorkingDirectory=%h/maze-control/Ubuntu
+ExecStart=%h/anaconda3/envs/mazeControlpy11/bin/python -m mazecontrol.upload
+# The report window opens on the rig's own screen
+Environment=DISPLAY=:0
+Nice=10

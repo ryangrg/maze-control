@@ -28,6 +28,8 @@ done
 run log main_2s2c_v2 log_check  # only the program that logs through mazecontrol/log.py
 run traffic main_2s2c_v2 traffic_check
 run bus main_2s2c_v2 bus_check
+run storage main_2s2c_v2 storage_check  # only the program that reads mazecontrol/storage.py
+run upload main_2s2c_v2 upload_check  # the nightly upload, with a local folder standing in for Box
 if [ -n "$SET" ]; then
     $PY -m sim.rat_batch $OUT/reference --workers 4 --first-instance 51 --only "$SET" > /dev/null &
     MAZE_CONTROL_SIM_PROGRAM=main_2s2c_v2 $PY -m sim.rat_batch $OUT/changed --workers 4 --first-instance 61 --only "$SET" > /dev/null &

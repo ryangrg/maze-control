@@ -1,5 +1,14 @@
 {
     "video_pi_host": "0.0.0.0",
     "display_a_host": "0.0.0.0",
-    "display_b_host": "0.0.0.0"
+    "display_b_host": "0.0.0.0",
+    "data_dir": "~/Maze Control Data",
+    "data_mount": "",
+    "min_free_gb": 50,
+    "upload_remotes": {
+        "Session Data/LGT Data": "REMOTE:folder for these sessions",
+        "Session Data/PGT Data": "REMOTE:folder for these sessions",
+        "Uptime Logs": "REMOTE:folder for the logs"
+    },
+    "upload_min_age_minutes": 60
 }
