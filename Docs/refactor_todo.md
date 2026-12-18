@@ -19,7 +19,7 @@ How to use it
 
 ## Status
 
-66 items: 15 done, 11 partly done, 40 not started (2026-12-18). The details of each item are
+66 items: 17 done, 12 partly done, 37 not started (2026-12-18). The details of each item are
 in the sections below.
 
 | Item | What | Status | Left to do, or note |
@@ -27,7 +27,7 @@ in the sections below.
 | T1 | Remove dead cue-light code and the LGTOM session type | **Done** |  |
 | T2 | One Modbus bus object per serial port, with a lock and reads that return values | Not started |  |
 | T3 | Merge the rig's newer `main_ryan` code | **Done** | On-Off Imaging is in the new program; the data drive is T4 |
-| T4 | Session data folder in the local config | Not started | Decided: the internal drive, no external drive |
+| T4 | Session data folder in the local config | **Done** | In `main_2s2c_v2.py`; the internal drive is too small for a fifth of recording days, see T4 |
 | T5 | Runtime files out of git | **Done** |  |
 | T6 | Tag the as-run program version | Not started |  |
 | T7 | Lint and compile checks | Partly | Arduino compile check (Python checks run locally; no hosted CI) |
@@ -79,7 +79,7 @@ in the sections below.
 | T53 | Log the device and tracker traffic | **Done** |  |
 | T54 | Logging on the Pis | Not started |  |
 | T55 | Status registers in the Arduino firmware | Not started |  |
-| T56 | Nightly upload to Box | Not started | Now the only copy off the rig, so no longer optional |
+| T56 | Nightly upload to Box | Partly | Written and tested against a local stand-in; Ryan to name the Box folders, then install and try on the rig |
 | T57 | Security findings in the inherited code | Not started |  |
 | T58 | Register reads return their value | Not started |  |
 | T59 | Review the unnamed pauses and numbers in the device module | Not started |  |
@@ -89,7 +89,7 @@ in the sections below.
 | T63 | Designer warning for barriers that are still moving | Not started |  |
 | T64 | Track the reward left in each syringe pump | Not started | Later |
 | T65 | Save when the cue is turned off in an On-Off session | Not started |  |
-| T66 | Check the free space before a session starts | Not started | With T4 |
+| T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`) |
 
 ## Order of work
 
@@ -107,7 +107,7 @@ Recommended order for the open items (2026-12-16). It replaces the numbering in 
 | 7 | Clean up the session thread | T48, T65, T25, T26, T27, T9 | These all change the same part of the program. |
 | 8 | New firmware | T7 (Arduino compile check), T60 with T11, T55, T61, T12 | Needs bench and rig time. |
 | 9 | Review the old pauses | T59, T16 | The pauses cannot go until the new firmware is on the boards. |
-| 10 | GUI and start-up checks | T4, T66, T8, T10, T21, T22, T23 | Mostly independent, so any can move earlier. |
+| 10 | GUI and start-up checks | T8, T10, T21, T22, T23 | Mostly independent, so any can move earlier. |
 | 11 | Raspberry Pis | T54, T28 | T28 changes the tracking data stream, so it needs its own rig test. |
 | 12 | Switch the rig to the new program | T15 | After real sessions have run on it. |
 | 13 | Later features | T63, T64, T17 | T63 needs the session designer, T64 needs the new pump firmware, and T17 changes what the rat hears. |
@@ -426,6 +426,18 @@ serial timing).
    The internal drive is 228 GB with 105 GB free on 2026-12-18. To settle: the folder's
    path, whether the sessions still on the two external drives are copied over, and when a
    session's local copy is removed (T56). The free-space check is T66.
+   **Done 2026-12-18 in `main_2s2c_v2.py`** (`mazecontrol/storage.py`): `data_dir` in the
+   local config, `~/Maze Control Data` when the key is absent, with `Session Data/LGT Data`,
+   `PGT Data`, `TestFolder` and `Uptime Logs` inside it. No external drive is named any
+   more. `main_ryan.py` is frozen and still names the external drives. Not done: the data
+   still on the two external drives is not copied anywhere.
+   **Capacity, measured 2026-12-18 from the file sizes on Box:** a session's video is 30 GB
+   at the median in 2026 (26 GB in 2025), 44 to 47 GB at the 95th percentile, and 113 GB at
+   the largest. Of the 221 days with sessions in 2025 and 2026, 44 recorded more than 100 GB
+   (median day 64 GB, largest 201 GB). The internal drive has 105 GB free, so on about one
+   day in five it cannot hold the day's sessions, even when every night's upload works.
+   Ryan to choose: a larger internal drive, a smaller video (the files are `.avi`), or an
+   upload between sessions on heavy days.
 4. **T6 [P0] Tag the as-run state**, e.g. `as-run-2026-11-03`.
 5. **T7 [P1] Lint and compile CI**: `py_compile` and pyflakes on the Python (`Ubuntu/` and `Raspberry-Pi/`); `arduino-cli compile`
    with warnings for `arduino:avr:nano`; GitHub Actions on every push.
@@ -823,7 +835,22 @@ serial timing).
   and `session_event` still names the cue's direction, so only the session log ("Cue turned
   off, trial n") tells which trials ran without a cue. Save `cue_on` = 0 for those trials.
   This changes what a session saves, so it is a commit of its own.
-- **T66 Check the free space before a session starts.** Asked for by Ryan, 2026-12-18, with
+- **T66 Check the free space before a session starts. Done 2026-12-18.** `Start Session`
+  in `main_2s2c_v2.py` first compares the free space of the data folder's drive with
+  `min_free_gb` (local config, 50 GB by default, a little above the 95th percentile of a
+  session's size). With too little, no session starts and a message names the space left
+  and the space needed. The free space is logged at start-up. Test: `sim.storage_check`
+  (a simulated drive with 1 GB free; `MAZE_CONTROL_SIM_FREE_GB`). Limits: the largest
+  sessions (up to 113 GB) are bigger than the limit, and nothing watches the drive while a
+  session records. A limit by session type, from its time limit and the video's size per
+  minute, would close most of that gap. Added the same day: `data_mount` in the local
+  config names the folder at which the data drive is mounted. When it is set, a session
+  does not start and the upload does not run unless a drive is mounted there and the data
+  folder is on it, so a drive that failed to mount cannot send a session to the system
+  drive. On such a night the upload writes no report, because the reports folder is on
+  the missing drive. Ryan plans a second internal SATA SSD for the data (2026-12-18).
+  The request as written:
+- **T66 (as requested).** Asked for by Ryan, 2026-12-18, with
   the move to the internal drive (T4). When a session is started, read the free space on the
   drive that holds the data folder. Below the limit, do not start the session, and show a
   message that names the space left and the space needed. To settle: the limit. Measure the
@@ -870,6 +897,17 @@ serial timing).
   control GUI named above. The control program therefore does not block a session on an
   unacknowledged report; the free-space check (T66) is what stops a session when uploads
   have failed for long enough to fill the drive.
+  **Written 2026-12-18, not installed.** `mazecontrol/upload.py` (the run),
+  `mazecontrol/upload_report.py` (the window), example timer and login files in
+  `Ubuntu/upload/`, settings in the local config (`upload_remotes`: each folder of the data
+  folder with its Box folder, so the session folders can stay in the folder the analysis
+  reads). A folder changed in the last 60 minutes counts as open. Test: `sim.upload_check`,
+  nine cases with a local folder in place of Box (complete, a file missing on Box, a file
+  with other contents, rclone failing, an open session, a database, a folder with no Box
+  folder, two runs at once, the window). Left to do: Ryan names the Box folders; install on
+  the rig; one supervised run against Box with a copy of a real session, to confirm that
+  Box returns SHA-1 hashes through this rclone (v1.63.0) and to time the upload of a 30 GB
+  video; the database is not uploaded (it is not in the data folder).
 - **T57 Security findings in the inherited code.** Since 2026-12-12 the lint runs bandit's
   rules (ruff's `S` group) on the code held to the standard, and that code passes.
   `main_2s2c_v2.py` and `mazecontrol/devices.py` are still exempt from lint; bandit

@@ -290,6 +290,23 @@ Session data is logged to both the SQLite database (`MazeControl.db`) and per-se
 - **Trial data** — per-trial timing, error counts, turn sequences, zone visits
 - **Video stream** — embedded frame-level metadata (step count, timestamp, x/y coordinates, zone)
 
+## Nightly upload to Box
+
+The rig keeps its data on its own drive only until the next upload. `Ubuntu/mazecontrol/upload.py` runs each night from a timer, outside the control program:
+
+1. It copies every item of the folders named in `upload_remotes` to Box with `rclone copy`, which never deletes anything on Box. A session folder that changed in the last hour is left for the next night.
+2. For each file it asks Box for the file's SHA-1 hash and computes the same hash of the local file. The local file is deleted only when the two are equal.
+3. A file that is missing on Box, differs, or could not be checked stays on the rig and is tried again the next night. A database file is never deleted.
+4. It writes a report to `Upload Reports/pending` in the data folder. A window (`mazecontrol/upload_report.py`) shows each report on the rig's screen and cannot be closed until a user presses Ok. The acknowledged reports, with the user's name and the time, are kept in `Upload Reports/acknowledged`.
+
+To install: set `upload_remotes` in `local_config.json`, then follow the comments in `Ubuntu/upload/maze-upload.service` (the timer) and `Ubuntu/upload/maze-upload-report.desktop` (the report window at login). To try a run by hand, from `Ubuntu/`:
+
+```bash
+python -m mazecontrol.upload
+```
+
+`python -m sim.upload_check` tests the upload with a local folder in place of Box.
+
 ## Local configuration
 
 Machine-specific settings live in `Ubuntu/local_config.json`, which is not tracked by git so the real network addresses stay out of this public repository. Copy the example and fill in the addresses of the tracking Pi and the two display Pis:
@@ -302,6 +319,17 @@ cp Ubuntu/local_config.example.json Ubuntu/local_config.json
 |---|---|
 | `video_pi_host` | `main_ryan.py` video threads: ZeroMQ stream, launching the tracker over SSH, copying its NTP start time |
 | `display_a_host`, `display_b_host` | `MazeControl_ZMQ.StimulusDisplay`: launching and talking to the two display Pis |
+
+`main_2s2c_v2.py` and the nightly upload also read these keys. Each has a default, so an older `local_config.json` keeps working:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `data_dir` | `~/Maze Control Data` | The one folder that holds all data, on the computer's own drive. Session folders go to `Session Data/LGT Data`, `Session Data/PGT Data` or `Session Data/TestFolder` inside it, and the compressed logs of earlier days to `Uptime Logs`. |
+| `data_mount` | none | The folder at which the data drive is mounted, when `data_dir` is on a drive of its own. A session is not started, and the upload does not run, unless a drive is mounted there and `data_dir` is on it. |
+| `min_free_gb` | 50 | A session is not started when the drive has less free space than this. A message names the space left and the space needed. |
+| `upload_remotes` | none | For the nightly upload: each folder inside `data_dir` that is uploaded, with the `rclone` remote folder its contents go to. A folder with no entry is not uploaded. |
+| `upload_min_age_minutes` | 60 | The upload leaves a session folder alone if any of its files changed more recently than this. |
+| `rclone` | `rclone` | The `rclone` program to run. |
 
 `main_ryan.py` stops with an error naming the file if it is missing. (`main_2c2s.py` is kept as it ran and still has its own addresses in the code.)
 
