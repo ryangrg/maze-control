@@ -49,7 +49,7 @@ log.use_clock(time)
 
 from functools import partial
 from PyQt5.QtSql import QSqlDatabase, QSqlTableModel
-from PyQt5.QtCore import (Qt, QAbstractTableModel, QPoint, QDate, QMutex, QObject,
+from PyQt5.QtCore import (Qt, QAbstractTableModel, QPoint, QDate, QObject,
                           QThread, pyqtSignal, pyqtSlot, QVariant, QTimer)
 from PyQt5.QtGui import QPixmap, QImage, QFont
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel,
@@ -61,9 +61,6 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel,
 # Uncaught errors, which would otherwise end the program from inside a Qt call, are logged
 # with their traceback: log.start_uptime(), called when the main window is made, puts the
 # hooks in place (mazecontrol/log.py).
-
-# Global Class Object: used to block variable access when multi-threading
-mutex = QMutex()
 
 
 # noinspection PyUnresolvedReferences
@@ -8415,10 +8412,6 @@ class MainWindow(QMainWindow):
             self.button_barrier_list[i].setText(f'{self.actuator_parameters[i][0]}\nDWN')
             self.state_barrier_list[i] = 0
             self.modbus_actuator_list[i].move_down(255, self.actuator_parameters[i][2], 1, 300)
-
-    def update_actuator_parameters(self, list_index):
-        self.modbus_actuator_list[list_index].update_parameters(255, self.actuator_parameters[i][1],
-                                                                self.actuator_parameters[i][2], 1, 250)
 
     def control_syringe_pump(self, index):
         self.modbus_syringe_pump_list[index].deliver_reward(self.syringe_pump_parameters[index][1],
