@@ -19,7 +19,7 @@ How to use it
 
 ## Status
 
-66 items: 17 done, 12 partly done, 37 not started (2026-12-18). The details of each item are
+66 items: 18 done, 12 partly done, 36 not started (2026-12-20). The details of each item are
 in the sections below.
 
 | Item | What | Status | Left to do, or note |
@@ -29,7 +29,7 @@ in the sections below.
 | T3 | Merge the rig's newer `main_ryan` code | **Done** | On-Off Imaging is in the new program; the data drive is T4 |
 | T4 | Session data folder in the local config | **Done** | In `main_2s2c_v2.py`; the internal drive is too small for a fifth of recording days, see T4 |
 | T5 | Runtime files out of git | **Done** |  |
-| T6 | Tag the as-run program version | Not started |  |
+| T6 | Tag the as-run program version | **Done** | Tags `as-run-2026-11-03` and `pre-refactor-2026-12-20` |
 | T7 | Lint and compile checks | Partly | Arduino compile check (Python checks run locally; no hosted CI) |
 | T8 | Check the database schema at start-up | Not started |  |
 | T9 | Drop unused action-vector columns 27–30 | Not started |  |
@@ -98,7 +98,7 @@ Recommended order for the open items (2026-12-16). It replaces the numbering in 
 
 | Step | Goal | Items, in order | Why at this point |
 |---|---|---|---|
-| 1 | Fix the baseline | T6 | T3 is done. The tag keeps the old code before T46 removes any of it. |
+| 1 | Fix the baseline | (done) | T3 and T6 are done. The tags keep the old code before T46 removes any of it. |
 | 2 | Quick fixes | T50 (Ryan confirms the rules), T58, T18, T24 | Small, and T58 is needed before device states can be read. |
 | 3 | Finish the main tests | T35, T43, T37, T31, T44, T45 | The next steps change the session and device code, so the tests should catch mistakes first. |
 | 4 | Remove the legacy session code | T46 | There is less code to move in step 5. |
@@ -438,7 +438,13 @@ serial timing).
    day in five it cannot hold the day's sessions, even when every night's upload works.
    Ryan to choose: a larger internal drive, a smaller video (the files are `.avi`), or an
    upload between sessions on heavy days.
-4. **T6 [P0] Tag the as-run state**, e.g. `as-run-2026-11-03`.
+4. **T6 [P0] Tag the as-run state**, e.g. `as-run-2026-11-03`. **Done 2026-12-20**, two
+   annotated tags, pushed. `as-run-2026-11-03` is on `414c780`: the two control programs as
+   committed on 2026-02-18 and unchanged until the first cleanup edit on 2026-11-04. The
+   name matches the snapshot of the rig's own folder taken that day; that folder was never
+   under git and differs in a few places (T3). `pre-refactor-2026-12-20` is on `0e440f3`:
+   `main_ryan.py` with its small later edits, the version the simulated reference sessions
+   were recorded from, and the last commit before T46 removes legacy code.
 5. **T7 [P1] Lint and compile CI**: `py_compile` and pyflakes on the Python (`Ubuntu/` and `Raspberry-Pi/`); `arduino-cli compile`
    with warnings for `arduino:avr:nano`; GitHub Actions on every push.
 
