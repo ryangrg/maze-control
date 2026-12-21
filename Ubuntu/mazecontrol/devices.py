@@ -60,14 +60,14 @@ class ModbusCommunication:
         self.connection_to_server.handle_local_echo = False
         self.connection_to_server.close_port_after_each_call = False
 
-    def _send(self, what, register, values, call, pause, stop_on_success):
+    def _send(self, what, register, values, call, pause):
         """Send one command to the device, up to `tries` times, and log every attempt.
 
         DEBUG for an attempt that was answered, WARNING for one that failed (the error's
         class says how: NoResponseError is a time-out), ERROR when the last attempt failed.
-        `pause` is the wait in seconds after a failed attempt. With `stop_on_success` False
-        the command is sent `tries` times even when it is answered, which is what
-        mc_read_register has always done.
+        `pause` is the wait in seconds after a failed attempt. The first answer ends the
+        sending. Returns True for an answered write, the device's answer for a read, and
+        None when no attempt was answered.
         """
         device = self.connection_to_server.address
         for attempt in range(1, self.tries + 1):
@@ -87,24 +87,27 @@ class ModbusCommunication:
             _log.debug('device %s %s register %s %s: answer %s, attempt %s, %d ms',
                        device, what, register, values, answer, attempt,
                        (log.now() - started) * 1000)
-            if stop_on_success:
-                return
+            return True if answer is None else answer
+        return None
 
     def mc_write_register(self, start_address, value):
-        self._send('write_register', start_address, value,
-                   lambda: self.connection_to_server.write_register(start_address, value),
-                   pause=0.50, stop_on_success=True)
+        # True when the device answered, None when it did not
+        return self._send('write_register', start_address, value,
+                          lambda: self.connection_to_server.write_register(start_address, value),
+                          pause=0.50)
 
     def mc_write_registers(self, start_address, values):
-        self._send('write_registers', start_address, values,
-                   lambda: self.connection_to_server.write_registers(start_address, values),
-                   pause=0.50, stop_on_success=True)
+        # True when the device answered, None when it did not
+        return self._send('write_registers', start_address, values,
+                          lambda: self.connection_to_server.write_registers(start_address, values),
+                          pause=0.50)
 
     def mc_read_register(self, register_address):
-        # Unchanged from the original: it reads `tries` times and returns nothing (T58)
-        self._send('read_register', register_address, '',
-                   lambda: self.connection_to_server.read_register(register_address),
-                   pause=0, stop_on_success=False)
+        # The register's value, or None when the device did not answer. (The original read
+        # `tries` times whatever the answer and returned nothing.)
+        return self._send('read_register', register_address, '',
+                          lambda: self.connection_to_server.read_register(register_address),
+                          pause=0)
 
 
 class Actuator(ModbusCommunication):
@@ -173,6 +176,8 @@ class SyringePump(ModbusCommunication):
         tc2 = super().mc_read_register(6)
         time.sleep(0.01)
         tc3 = super().mc_read_register(7)
+        if None in (tc1, tc2, tc3):
+            return None
         time_delivery = (tc1*10000 + tc2*100 + tc3)/1000
         return(time_delivery)
 

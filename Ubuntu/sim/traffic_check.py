@@ -10,6 +10,7 @@ a repeated frame. Needs no GUI.
 
 import logging
 import sys
+from typing import Any
 
 import numpy as np
 from mazecontrol import frames
@@ -18,6 +19,7 @@ import sim
 
 DEVICE = 5
 TRIES = 3
+READ_VALUE = 7  # what the test device answers to a read
 FPS = 30
 PERIOD_MS = 33
 
@@ -55,7 +57,7 @@ class FailingDevice:
     def read_register(self, register: int) -> int:
         """Return a register's value, or fail."""
         self._command()
-        return 7
+        return READ_VALUE
 
 
 class Lines(logging.Handler):
@@ -87,22 +89,28 @@ def _device_problems() -> list[str]:
         ('write_registers', 1, 2, ['WARNING', 'DEBUG']),
         ('write_register', TRIES, TRIES, ['WARNING', 'WARNING', 'WARNING', 'ERROR']),
         ('write_registers', TRIES, TRIES, ['WARNING', 'WARNING', 'WARNING', 'ERROR']),
-        # as the original did: a read is sent `tries` times even when it is answered
-        ('read_register', 0, TRIES, ['DEBUG', 'DEBUG', 'DEBUG']),
-        ('read_register', 1, TRIES, ['WARNING', 'DEBUG', 'DEBUG']),
+        # a read ends at its first answer and returns the value (T58)
+        ('read_register', 0, 1, ['DEBUG']),
+        ('read_register', 1, 2, ['WARNING', 'DEBUG']),
+        ('read_register', TRIES, TRIES, ['WARNING', 'WARNING', 'WARNING', 'ERROR']),
     ]
     for command, failures, sent, levels in cases:
         bus = devices.ModbusCommunication.__new__(devices.ModbusCommunication)
         bus.connection_to_server = FailingDevice(failures)
         kept = Lines('maze.devices')
+        answered = failures < TRIES
+        result: Any
+        expected: Any
         if command == 'write_register':
-            bus.mc_write_register(0, 1)
+            result, expected = bus.mc_write_register(0, 1), (True if answered else None)
         elif command == 'write_registers':
-            bus.mc_write_registers(0, [1, 2])
+            result, expected = bus.mc_write_registers(0, [1, 2]), (True if answered else None)
         else:
-            bus.mc_read_register(5)
+            result, expected = bus.mc_read_register(5), (READ_VALUE if answered else None)
         logging.getLogger('maze.devices').removeHandler(kept)
         case = f'{command} with {failures} failures'
+        if result != expected:
+            problems.append(f'{case}: returned {result}, not {expected}')
         if bus.connection_to_server.sent != sent:
             problems.append(f'{case}: sent {bus.connection_to_server.sent} times, not {sent}')
         if kept.levels() != levels:
