@@ -19,7 +19,7 @@ How to use it
 
 ## Status
 
-66 items: 18 done, 12 partly done, 36 not started (2026-12-20). The details of each item are
+66 items: 21 done, 12 partly done, 33 not started (2026-12-20). The details of each item are
 in the sections below.
 
 | Item | What | Status | Left to do, or note |
@@ -41,13 +41,13 @@ in the sections below.
 | T15 | Tidy up the rig at cutover | Not started |  |
 | T16 | Retune or drop the 250 ms barrier stagger | Not started | After T60 |
 | T17 | White noise level and band | Not started |  |
-| T18 | Fix or delete `update_actuator_parameters` | Not started |  |
+| T18 | Fix or delete `update_actuator_parameters` | **Done** | Deleted from `main_2s2c_v2.py` |
 | T19 | Pi addresses in an ignored local config | **Done** |  |
 | T20 | Pi connections without a passphrase | **Done** |  |
 | T21 | Move the cue-display buttons | Not started |  |
 | T22 | Terminal output panel in the GUI | Not started |  |
 | T23 | Show the video area when there is no feed | Not started |  |
-| T24 | Delete the unused `mutex` | Not started |  |
+| T24 | Delete the unused `mutex` | **Done** | Deleted from `main_2s2c_v2.py` |
 | T25 | Reset the tracked zone at session start | Not started |  |
 | T26 | Fix the fragile `zone.copy()` in Exposure | Not started |  |
 | T27 | Zone entry as an event instead of polling | Not started |  |
@@ -73,7 +73,7 @@ in the sections below.
 | T47 | Replay 19 sessions against their recordings | Partly | Explain the time differences in five sessions |
 | T48 | Trial file repeats the last trial's wells | Not started |  |
 | T49 | Saved session and uptime logs | **Done** |  |
-| T50 | Coding standard | Partly | Ryan to confirm the rules; bring `main_2s2c_v2.py` and `devices.py` up to it |
+| T50 | Coding standard | Partly | Rules confirmed; `main_2s2c_v2.py` and `devices.py` come up to it as the refactor reaches them |
 | T51 | Exposure seed reproduces the session | **Done** |  |
 | T52 | Simulated runs differ under load | **Done** | Rare, not impossible: rerun a differing run alone |
 | T53 | Log the device and tracker traffic | **Done** |  |
@@ -81,7 +81,7 @@ in the sections below.
 | T55 | Status registers in the Arduino firmware | Not started |  |
 | T56 | Nightly upload to Box | Partly | Written and tested against a local stand-in; Ryan to name the Box folders, then install and try on the rig |
 | T57 | Security findings in the inherited code | Not started |  |
-| T58 | Register reads return their value | Not started |  |
+| T58 | Register reads return their value | **Done** | Writes also return whether the device answered |
 | T59 | Review the unnamed pauses and numbers in the device module | Not started |  |
 | T60 | Firmware that answers while it moves | Partly | Fix the actuator draft, write the pump version, bench-test, flash |
 | T61 | Pump ignores an acceleration of 0 | Not started | With T60 |
@@ -99,7 +99,7 @@ Recommended order for the open items (2026-12-16). It replaces the numbering in 
 | Step | Goal | Items, in order | Why at this point |
 |---|---|---|---|
 | 1 | Fix the baseline | (done) | T3 and T6 are done. The tags keep the old code before T46 removes any of it. |
-| 2 | Quick fixes | T50 (Ryan confirms the rules), T58, T18, T24 | Small, and T58 is needed before device states can be read. |
+| 2 | Quick fixes | (done) | Small, and T58 is needed before device states can be read. |
 | 3 | Finish the main tests | T35, T43, T37, T31, T44, T45 | The next steps change the session and device code, so the tests should catch mistakes first. |
 | 4 | Remove the legacy session code | T46 | There is less code to move in step 5. |
 | 5 | One worker for all devices | T2, T42, T14 | Device commands leave the GUI thread, and each serial port gets one owner. |
@@ -450,7 +450,9 @@ serial timing).
 
 ## Pool
 
-- **T50 [P1] Coding standard, enforced by CI (added 2026-12-10, draft; Ryan to confirm the rules).**
+- **T50 [P1] Coding standard, enforced by local checks (added 2026-12-10; rules confirmed by Ryan 2026-12-20).**
+  Left: `main_2s2c_v2.py` and `mazecontrol/devices.py` are still excluded from lint and types.
+  Each part comes under the standard when the refactor reworks it.
   *Started 2026-12-10.* Decided with Ryan: lines of 100 characters; all checks run locally,
   no hosted CI. Written: `Docs/coding_standard.md` (draft for Ryan to confirm), `pyproject.toml`
   (ruff and mypy settings, the exclusion list), `checks/check.sh` (format, lint, types, compile,
@@ -640,6 +642,13 @@ serial timing).
   the pump's `get_time` would each read three times and get `None` (`get_time` would then
   fail on arithmetic). Nothing in `main_2s2c_v2.py` calls them today. Fix when the device
   module is reworked (with T45), and T55's status registers need it.
+  **Done 2026-12-20** in `mazecontrol/devices.py`. A read ends at its first answer and
+  returns the register's value, or None when no attempt was answered. `mc_write_register`
+  and `mc_write_registers` return True when the device answered and None when it did not
+  (they returned nothing before, and nothing uses the value yet; T62 will). The pump's
+  `get_time` returns None when any of its three reads failed. `sim.traffic_check` covers a
+  read answered at once, after one failure and never, and what each command returns. No
+  session sends a read, so the device commands of a session are unchanged.
 - **T59 Bare numbers in the device module, case by case.** `mazecontrol/devices.py` passes
   timing and protocol values as unnamed numbers. Ryan, 2026-12-15: the pauses are remnants
   of the register overflow bug, so each one needs a review of whether it is still needed
@@ -958,11 +967,15 @@ serial timing).
   before/after check. (rig for step 1)
 - **T18 `update_actuator_parameters` is broken and unused**: it indexes with `i` instead of
   `list_index` (pyflakes: undefined name), so it would raise if called; nothing calls it. Delete it
-  or fix it with T2.
+  or fix it with T2. **Deleted 2026-12-20** from `main_2s2c_v2.py`. `Actuator.update_parameters`
+  in `mazecontrol/devices.py`, which it called, is now unused too. It is left for the rework
+  of the device module, because as written it would overwrite register 5, the cycle count.
 - **T24 Delete the unused `mutex = QMutex()`** (`main_ryan.py` L53, `main_2c2s.py` L52). Declared
   "to block variable access when multi-threading" and never locked. The one value the threads share,
   `WorkerSessionVideoThread.zone`, is a single reference written by the video worker and only read by
   the control worker; each access is atomic under the GIL, so nothing needs it.
+  **Deleted 2026-12-20** from `main_2s2c_v2.py`, with its `QMutex` import. The two frozen
+  programs keep theirs.
 - **T25 Reset `WorkerSessionVideoThread.zone` at session start.** It is a class attribute
   (`main_ryan.py` L1259, written per frame at L1342), so until the tracker's first frame arrives,
   after the control program's 4 s wait, the worker's 7 s wait (L1309) and camera start-up, it still

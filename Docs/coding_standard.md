@@ -1,6 +1,6 @@
 # Coding standard
 
-Draft of 2026-12-10, to be confirmed by Ryan. It applies to all new and refactored Python in
+Drafted 2026-12-10, confirmed by Ryan 2026-12-20. It applies to all new and refactored Python in
 this repository. The settings are in `pyproject.toml`. The checks are run by `checks/check.sh`.
 
 ## 1. Which code it covers
