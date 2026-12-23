@@ -54,11 +54,11 @@ in the sections below.
 | T28 | Pi tracker: safe frame handoff | Not started |  |
 | T29 | Simulation: start the program with no hardware | **Done** |  |
 | T30 | Simulation: session video worker and hand-driven subject | **Done** |  |
-| T31 | Simulation: walking rat that runs whole sessions | Partly | Rotated-maze comparison; checks on when a switch or criterion fires |
+| T31 | Simulation: walking rat that runs whole sessions | Partly | Rotated-maze comparison (the switch and criterion checks are done) |
 | T32 | Simulation on the Mac | Not started |  |
 | T33 | Simulation: headless run under pytest | Not started |  |
 | T34 | Simulation: frame-locked clock | **Done** |  |
-| T35 | Reference captures per session type | Partly | Captures for the replay cases; a stored copy of the manifests |
+| T35 | Reference captures per session type | Partly | The simulated set is stored and checked by `rig_check.sh --reference`; captures for the replay cases are left |
 | T36 | Replay sessions through the recorded video | Partly | Test-file builder and the stand-in that sends recorded pictures |
 | T37 | Fast check over the recorded sessions, one per condition | Partly | The rest of the chosen conditions (19 sessions replayed so far) |
 | T38 | Simulation: mock Pi stream and repeatable seed | **Done** |  |
@@ -403,6 +403,23 @@ serial timing).
    the run with video. Still open: trace the remaining 1.6 ms per frame, then run the chosen
    test set (T37) in parallel with `OMP_NUM_THREADS=1`.
 5. **T35 [P2b] Golden recordings** of `device_log.jsonl` per session type, then CI (T7).
+   **Reference set stored 2026-12-20.** `checks/reference_runs.txt` names 64 walking-rat
+   sessions: two of each session type, all 20 of `Fixed Cue Rotate`, the eight Exposure
+   runs and two On-Off. `checks/rig_check.sh --make-reference` runs them through
+   `main_2s2c_v2.py` and keeps their captures on the Linux machine in
+   `~/maze-control-reference/captures` (no longer in `/tmp`). `checks/reference_digest.json`
+   holds one hash per run, so the stored set can be recognised and is tied to a commit.
+   `checks/rig_check.sh --reference` (about 40 minutes) runs the 64 again, checks that the
+   stored set is the one the digest names, and compares every file. First run: 64 of 64
+   equal. The set equals the earlier captures of the same sessions (`/tmp/t3reg`) except
+   for the start-up log line added with T66. A change that is meant to alter what a session
+   writes remakes the set and commits the new digest with it. Left: reference captures for
+   the replay cases (they hold real session data, so they stay on the Linux machine).
+   **Goal check added the same day (T31).** `sim.rat_session` now compares every reward with
+   the session's plan as made before the run, not only with the goal the rat was shown. In
+   `Fixed Cue Switch`, `Fixed Cue Switch Twist`, `Dark Reverse` and `Rotate Reverse` the goal
+   must move to the opposite corner after trial 16 and at no other trial; in every other
+   type it must never move. All 64 sessions pass.
 6. **T2 Modbus bus and timing.** One bus object per serial port: lock (one transaction at a
    time), minimum gap between transactions, retry policy that reports a final failure (today
    `attempt <= self.tries` is always true) and reads that return their value. Named constants
@@ -864,23 +881,6 @@ serial timing).
   folder is on it, so a drive that failed to mount cannot send a session to the system
   drive. On such a night the upload writes no report, because the reports folder is on
   the missing drive. Ryan plans a second internal SATA SSD for the data (2026-12-18).
-  The request as written:
-- **T66 (as requested).** Asked for by Ryan, 2026-12-18, with
-  the move to the internal drive (T4). When a session is started, read the free space on the
-  drive that holds the data folder. Below the limit, do not start the session, and show a
-  message that names the space left and the space needed. To settle: the limit. Measure the
-  size of recorded sessions by type (the videos are nearly all of it) and take the largest
-  with a margin. Also show the free space at start-up, and log it. Test with a simulated
-  full drive.
-- **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
-  with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
-  over one more ZeroMQ port, so the control program writes it into the session and uptime
-  logs (`maze.pi.*`). Each line carries the Pi's own time stamp. The frame loop must not wait
-  on logging. Test the forwarding with the mock Pi.
-- **T55 Status registers in the Arduino firmware (with T45).** First read the firmware
-  (actuators, pumps, lights) to see which Modbus registers exist. Add status registers:
-  commands received and rejected, last error code, restart count, time since power-up. The
-  control program reads and logs them at session start, session end and after any failed
   2026-12-22: the SSD is in (500 GB, ext4, mounted at `/mnt/maze-data` through fstab by
   UUID, 453 GB free), and the 5 TB WD Black is connected again (SMART passed, no bad
   sectors, 3.6 TB free). Ryan asked for the WD Black as a backup for a session the data
@@ -898,6 +898,23 @@ serial timing).
   `Maze Control Data/Session Data/LGT Data` with 32 older session folders, in the same
   layout the upload walks, so `backup_data_dir` must be a new, empty folder on that drive
   or the first nightly run would upload those sessions and delete them from the drive.
+  The request as written:
+- **T66 (as requested).** Asked for by Ryan, 2026-12-18, with
+  the move to the internal drive (T4). When a session is started, read the free space on the
+  drive that holds the data folder. Below the limit, do not start the session, and show a
+  message that names the space left and the space needed. To settle: the limit. Measure the
+  size of recorded sessions by type (the videos are nearly all of it) and take the largest
+  with a margin. Also show the free space at start-up, and log it. Test with a simulated
+  full drive.
+- **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
+  with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
+  over one more ZeroMQ port, so the control program writes it into the session and uptime
+  logs (`maze.pi.*`). Each line carries the Pi's own time stamp. The frame loop must not wait
+  on logging. Test the forwarding with the mock Pi.
+- **T55 Status registers in the Arduino firmware (with T45).** First read the firmware
+  (actuators, pumps, lights) to see which Modbus registers exist. Add status registers:
+  commands received and rejected, last error code, restart count, time since power-up. The
+  control program reads and logs them at session start, session end and after any failed
   command. No debug serial line over USB.
 - **T56 Nightly upload of the day's data to Box.** Today the data reaches Box only when
   someone runs `rclone sync` by hand (the commands are in a note on the rig's desktop). Add
