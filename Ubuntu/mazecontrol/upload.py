@@ -22,6 +22,10 @@ A file that is missing on Box, whose hash differs, or that could not be checked 
 it is and is tried again on the next run. A database file is never deleted. Each run writes
 a report (JSON) to 'Upload Reports/pending' in the data folder. mazecontrol/upload_report.py
 shows the pending reports in a window until a user presses Ok.
+
+Sessions that were recorded to the backup folder ('backup_data_dir') are uploaded and removed
+in the same way, with the same 'upload_remotes'. The report lists them with the prefix
+BACKUP_PREFIX. When the backup drive is not connected, the report says that it was skipped.
 """
 
 import contextlib
@@ -63,6 +67,8 @@ REASON_DIFFERENT = 'the hash on Box differs from the local file'
 REASON_CHANGED = 'the local file changed while it was being checked'
 REASON_DATABASE = 'a database is never deleted (its copy on Box is confirmed)'
 REASON_NO_REMOTE = 'no Box folder is set for this folder (upload_remotes in local_config.json)'
+BACKUP_PREFIX = 'backup drive: '
+BACKUP_NOT_CONNECTED = 'The backup drive was not connected, so nothing on it was uploaded.'
 
 # A stand-in for the test of this module: called after an item is copied and before its
 # hashes are read, with the item's remote folder or file.
@@ -224,17 +230,37 @@ def _upload_item(
     return entries
 
 
-def _items(config: dict[str, Any]) -> Iterator[tuple[str, str | None]]:
-    """Yield each item of the data folder with its place on Box.
+def _backup(config: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Find the backup folder, if the run can upload from it.
 
     Args:
         config: The settings from local_config.load().
+
+    Returns:
+        The backup folder when it is set and exists on a connected drive, else None; and
+        a note for the report when it is set but its drive is not connected.
+    """
+    root = storage.backup_root(config)
+    if root is None:
+        return None, None
+    if config.get('backup_data_mount'):
+        mount = os.path.abspath(os.path.expanduser(config['backup_data_mount']))
+        if not os.path.ismount(mount) or os.path.commonpath([mount, root]) != mount:
+            return None, BACKUP_NOT_CONNECTED
+    return (root if os.path.isdir(root) else None), None
+
+
+def _items(config: dict[str, Any], root: str) -> Iterator[tuple[str, str | None]]:
+    """Yield each item of the data folder, or of the backup folder, with its place on Box.
+
+    Args:
+        config: The settings from local_config.load().
+        root: The data folder or the backup folder.
 
     Yields:
         The item's local path, and its file or folder on Box. The second is None for the
         contents of a folder that has no entry in 'upload_remotes'.
     """
-    root = storage.data_root(config)
     remotes = {
         os.path.normpath(os.path.join(root, key)): str(value).rstrip('/')
         for key, value in (config.get('upload_remotes') or {}).items()
@@ -287,27 +313,36 @@ def run(config: dict[str, Any], after_copy: AfterCopy | None = None) -> str | No
     os.makedirs(os.path.join(reports, ACKNOWLEDGED), exist_ok=True)
     started = time.time()
     free_before = storage.free_gb(root)
+    backup, backup_note = _backup(config)
+    if backup_note:
+        log.warning(backup_note)
     files: list[dict[str, Any]] = []
     with _single_run(reports) as alone:
         if not alone:
             log.warning('another upload is running; this run did nothing')
             return None
-        for item, remote in _items(config):
-            if remote is None:
-                size = os.path.getsize(item)
-                entry: dict[str, Any] = {
-                    'path': item,
-                    'bytes': size,
-                    'outcome': KEPT,
-                    'reason': REASON_NO_REMOTE,
-                }
-                files.append(entry)
+        for folder, prefix in ((root, ''), (backup, BACKUP_PREFIX)):
+            if folder is None:
                 continue
-            log.info('uploading %s', item)
-            files.extend(_upload_item(config, item, remote, started, after_copy))
+            found: list[dict[str, Any]] = []
+            for item, remote in _items(config, folder):
+                if remote is None:
+                    found.append(
+                        {
+                            'path': item,
+                            'bytes': os.path.getsize(item),
+                            'outcome': KEPT,
+                            'reason': REASON_NO_REMOTE,
+                        }
+                    )
+                    continue
+                log.info('uploading %s', item)
+                found.extend(_upload_item(config, item, remote, started, after_copy))
+            for entry in found:
+                entry['path'] = prefix + os.path.relpath(entry['path'], folder)
+            files.extend(found)
 
     for entry in files:
-        entry['path'] = os.path.relpath(entry['path'], root)
         if entry['outcome'] == KEPT:
             log.warning('kept %s: %s', entry['path'], entry['reason'])
     deleted = [entry for entry in files if entry['outcome'] == DELETED]
@@ -325,6 +360,8 @@ def run(config: dict[str, Any], after_copy: AfterCopy | None = None) -> str | No
         'free_gb_before': free_before,
         'free_gb_after': storage.free_gb(root),
         'min_free_gb': storage.min_free_gb(config),
+        'backup_folder': backup,
+        'backup_note': backup_note,
         'files': files,
     }
     stamp = datetime.datetime.fromtimestamp(started).strftime('%Y%m%d_%H%M%S')

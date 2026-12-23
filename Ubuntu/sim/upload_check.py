@@ -180,6 +180,34 @@ def _unmapped(top: str) -> None:
     assert 'No Box folder is set' in upload_report.summary(report)[1]
 
 
+def _backup(top: str) -> None:
+    """A session on the backup drive is uploaded and removed like one on the data drive."""
+    rig = Rig(top)
+    backup = os.path.join(top, 'backup')
+    name = 'Session Data/LGT Data/CM000_Backup_2/CM000_vid_2.avi'
+    path = os.path.join(backup, name)
+    os.makedirs(os.path.dirname(path))
+    with open(path, 'wb') as file:
+        file.write(b'on the backup drive')
+    os.utime(path, (time.time() - TWO_HOURS, time.time() - TWO_HOURS))
+
+    # the drive is not connected: its files stay, and the report says it was skipped
+    rig.config.update(backup_data_dir=backup, backup_data_mount=backup)
+    report = rig.run()
+    assert os.path.isfile(path) and report['backup_folder'] is None, report
+    assert report['files_deleted'] == len(FILES), report
+    assert upload.BACKUP_NOT_CONNECTED in upload_report.summary(report)[1]
+
+    del rig.config['backup_data_mount']
+    report = rig.run()
+    listed = upload.BACKUP_PREFIX + name
+    assert report['by_path'][listed]['outcome'] == upload.DELETED, report
+    assert report['files_deleted'] == 1 and report['backup_note'] is None, report
+    assert not os.path.exists(os.path.dirname(path)), 'the emptied session folder was left'
+    assert os.path.isdir(os.path.join(backup, 'Session Data', 'LGT Data'))
+    assert rig.on_box(name, b'on the backup drive')
+
+
 def _locked(top: str) -> None:
     rig = Rig(top)
     reports = os.path.join(rig.data, 'Upload Reports')
@@ -236,6 +264,7 @@ def main() -> None:
         'open': _open,
         'database': _database,
         'unmapped': _unmapped,
+        'backup': _backup,
         'locked': _locked,
         'window': _window,
     }

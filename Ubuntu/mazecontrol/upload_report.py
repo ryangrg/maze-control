@@ -67,6 +67,8 @@ def summary(report: dict[str, Any]) -> tuple[bool, str]:
     ]
     if report['no_remotes']:
         lines += ['', 'No Box folder is set (upload_remotes in local_config.json).']
+    if report.get('backup_note'):
+        lines += ['', report['backup_note']]
     if report['free_gb_after'] < report['min_free_gb']:
         lines += ['', 'THERE IS NOT ENOUGH FREE SPACE TO START A SESSION.']
     if kept:
