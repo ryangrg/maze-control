@@ -11,6 +11,9 @@ main_ryan). Two parts:
 - start: the program is started with a drive that has 1 GB free. Pressing Start Session must
   show one message that names the space left and the space needed, start no session and
   make no session folder. With room on the drive the check passes.
+- backup: with a full data drive and a backup drive that has room, Start Session must ask
+  once. OK chooses the backup folder, and Cancel starts nothing. With both drives full, or
+  the backup drive not connected, one message names both drives and no session starts.
 """
 
 import os
@@ -30,6 +33,18 @@ from mazecontrol import storage  # noqa: E402 (loaded after the simulation guard
 
 FULL_DRIVE_GB = '1'
 ROOMY_DRIVE_GB = '500'
+ENV_CASE = 'MAZE_CONTROL_STORAGE_CASE'
+BACKUP_FOLDER = '/somewhere/else/Maze Backup'
+# name of each start case: free GB on the data drive, on the backup drive (None: no backup
+# drive is set), and the user's answer to the warning
+START_CASES: dict[str, tuple[str, str | None, str]] = {
+    'full drive': (FULL_DRIVE_GB, None, ''),
+    'room on the drive': (ROOMY_DRIVE_GB, None, ''),
+    'backup accepted': (FULL_DRIVE_GB, ROOMY_DRIVE_GB, 'ok'),
+    'backup refused': (FULL_DRIVE_GB, ROOMY_DRIVE_GB, 'cancel'),
+    'both drives full': (FULL_DRIVE_GB, FULL_DRIVE_GB, ''),
+    'backup not needed': (ROOMY_DRIVE_GB, FULL_DRIVE_GB, ''),
+}
 
 
 def _check_paths() -> None:
@@ -71,6 +86,27 @@ def _check_paths() -> None:
             elsewhere = storage.mount_problem({'data_dir': '/', 'data_mount': '/proc'})
             if os.path.ismount('/proc'):
                 assert elsewhere and 'is not on the data drive' in elsewhere, elsewhere
+
+            # the backup folder: used only when the data folder cannot take the session
+            backup = os.path.join(folder, 'backup')
+            roomy = {**inside, 'backup_data_dir': backup}
+            assert storage.backup_root(inside) is None and storage.backup_root(roomy) == backup
+            assert storage.placement(roomy) == (inside['data_dir'], None, None)
+            full = {**roomy, 'min_free_gb': real + 1000}
+            both = storage.placement(full)
+            assert both.root is None and both.problem and 'backup drive has' in both.problem, both
+            unmounted = {**roomy, 'data_mount': folder}
+            chosen = storage.placement(unmounted)
+            assert chosen.root == backup and chosen.problem is None, chosen
+            assert chosen.warning and 'not mounted' in chosen.warning, chosen
+            assert storage.session_parent(roomy, 'Landmark Guided Task', backup) == (
+                f'{backup}/Session Data/LGT Data'
+            )
+            away = storage.placement({**unmounted, 'backup_data_mount': backup})
+            assert away.root is None and away.problem, away
+            assert 'backup drive is not connected' in away.problem, away
+            assert storage.placement({**inside, 'data_mount': folder}).problem == missing
+            assert not os.path.exists(backup), 'the backup folder was made by a check'
     finally:
         os.environ[sim.ENV_FLAG] = saved
     print('passed  paths')
@@ -81,42 +117,77 @@ def _start_case() -> None:
     program: Any = sim.load_program()
     from PyQt5.QtWidgets import QApplication, QMessageBox
 
+    name = os.environ[ENV_CASE]
+    free, backup_free, answer = START_CASES[name]
     shown: list[tuple[str, str]] = []
+    asked: list[tuple[str, str]] = []
 
     def record_box(_parent: Any, title: str, text: str) -> None:
         shown.append((title, text))
 
+    def answer_box(_parent: Any, title: str, text: str, *_buttons: Any) -> Any:
+        asked.append((title, text))
+        return QMessageBox.Ok if answer == 'ok' else QMessageBox.Cancel
+
     QMessageBox.critical = record_box  # type: ignore[assignment,method-assign]
+    QMessageBox.warning = answer_box  # type: ignore[assignment,method-assign]
+    if backup_free is not None:
+        sim.CONFIG['backup_data_dir'] = BACKUP_FOLDER
     sim.prepare()
     app = QApplication(sys.argv)
     window = program.MainWindow()
     sim.attach(window)
+    needed = f'{storage.DEFAULT_MIN_FREE_GB:.0f} GB'
+    status = window.statusBar().currentMessage()
 
-    if os.environ[storage.ENV_SIM_FREE_GB] == ROOMY_DRIVE_GB:
+    if free == ROOMY_DRIVE_GB:
+        assert status == '', status
         assert window.storage_check() is True
-        assert shown == [], shown
+        assert shown == [] and asked == [], (shown, asked)
+        assert window.session_data_root == storage.data_root(sim.CONFIG)
+    elif answer == 'ok':
+        assert 'backup drive' in status, status
+        assert window.storage_check() is True
+        assert shown == [] and len(asked) == 1, (shown, asked)
+        text = asked[0][1]
+        assert '1.0 GB free' in text and needed in text and BACKUP_FOLDER in text, text
+        assert window.session_data_root == BACKUP_FOLDER
     else:
         window.thread_run_session(False)
-        assert len(shown) == 1, shown
-        title, text = shown[0]
-        assert 'cannot be stored' in title, title
-        needed = f'{storage.DEFAULT_MIN_FREE_GB:.0f} GB'
-        assert '1.0 GB free' in text and needed in text, text
+        if answer == 'cancel':
+            assert shown == [] and len(asked) == 1, (shown, asked)
+        else:
+            assert asked == [] and len(shown) == 1, (shown, asked)
+            title, text = shown[0]
+            assert 'cannot be stored' in title, title
+            assert '1.0 GB free' in text and needed in text, text
+            assert ('backup drive has 1.0 GB free' in text) == (backup_free is not None), text
+            assert 'cannot be started' in status, status
+        assert window.session_data_root is None
         assert window.state_session[0] == 0, 'a session was started'
         assert (
             window.button_open_stream_session.isEnabled() is False
         )  # as before a subject is chosen
         folder = sim.data_dir()
         assert not os.path.isdir(folder) or os.listdir(folder) == [], os.listdir(folder)
+    assert not os.path.exists(BACKUP_FOLDER)
     app.quit()
     print('case ok')
 
 
 def _check_start() -> None:
-    """Run the full-drive and the roomy-drive case, each in its own process."""
-    for name, free in (('full drive', FULL_DRIVE_GB), ('room on the drive', ROOMY_DRIVE_GB)):
+    """Run each start case in a process of its own."""
+    for name, (free, backup_free, _answer) in START_CASES.items():
         with tempfile.TemporaryDirectory() as folder:
-            env = dict(os.environ, **{storage.ENV_SIM_FREE_GB: free, sim.ENV_DIR: folder})
+            env = dict(
+                os.environ,
+                **{
+                    ENV_CASE: name,
+                    storage.ENV_SIM_FREE_GB: free,
+                    storage.ENV_SIM_BACKUP_FREE_GB: backup_free or '',
+                    sim.ENV_DIR: folder,
+                },
+            )
             done = subprocess.run(  # noqa: S603 (this module, with this interpreter)
                 [sys.executable, '-m', 'sim.storage_check', 'case'],
                 env=env,

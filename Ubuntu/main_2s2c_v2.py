@@ -1898,6 +1898,8 @@ class MainWindow(QMainWindow):
             log.copy_terminal()
         log_gui.info('data folder %s, %.1f GB free, a session needs %.0f GB', self.data_folder(),
                      storage.free_gb(self.data_folder()), storage.min_free_gb(local_config.load()))
+        self.session_data_root = None  # the folder storage_check() chose for the next session
+        self.storage_warning()
         self.session_log = None  # the open session log, from log.start_session_file()
         self.set_window_right()
         self.init_shared_objects()
@@ -7984,15 +7986,40 @@ class MainWindow(QMainWindow):
         # Where session folders are made: the scratch folder in a simulated run
         return sim.data_dir() if sim.enabled() else storage.data_root(local_config.load())
 
+    def storage_warning(self):
+        # At start-up, say in the log and on the status bar when the next session would not go to
+        # the data drive, so the user knows before a rat is on the maze. Start Session asks again.
+        place = storage.placement(local_config.load(), self.data_folder())
+        if place.problem is None and place.warning is None:
+            return
+        text = (place.problem or place.warning).split('\n\n')[0]
+        if place.problem is None:
+            text += ' The next session would be recorded to the backup drive.'
+        else:
+            text += ' A session cannot be started.'
+        log_gui.warning('storage: %s', text)
+        self.statusBar().showMessage('Storage: ' + text)
+
     def storage_check(self):
-        # A session's files need the data drive mounted, with room on it; False (with a message that stays
-        # until Ok is pressed) when there is too little (mazecontrol/storage.py)
-        problem = storage.start_problem(local_config.load(), self.data_folder())
-        if problem is None:
-            return True
-        log_gui.error('session not started: %s', problem.replace('\n\n', ' '))
-        QMessageBox.critical(self, 'The session cannot be stored', problem)
-        return False
+        # A session's files need a drive with room on it (mazecontrol/storage.py): the data drive, or
+        # else the backup drive after the user accepts a warning. False (with a message that stays
+        # until it is answered) when neither can take the session or the user cancels.
+        config = local_config.load()
+        place = storage.placement(config, self.data_folder())
+        if place.problem is not None:
+            log_gui.error('session not started: %s', place.problem.replace('\n\n', ' '))
+            QMessageBox.critical(self, 'The session cannot be stored', place.problem)
+            return False
+        if place.warning is not None:
+            log_gui.warning('storage: %s', place.warning.replace('\n\n', ' ').replace('\n', ' '))
+            answer = QMessageBox.warning(self, 'The data drive cannot store this session', place.warning,
+                                         QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Cancel)
+            if answer != QMessageBox.Ok:
+                log_gui.info('session not started: the user did not accept the backup drive')
+                return False
+            log_gui.warning('this session is recorded to the backup drive, %s', place.root)
+        self.session_data_root = place.root
+        return True
 
     def thread_run_session(self, testing=False):
         if not testing and not self.storage_check():
@@ -8058,17 +8085,17 @@ class MainWindow(QMainWindow):
             if behavior == 'Landmark Guided Task':
                 dir_name = (name + '_' + sess_type + '_' + session_num +
                             '_' + sess_date + '_' + sess_time)
-                dir_parent = storage.session_parent(local_config.load(), behavior)
+                dir_parent = storage.session_parent(local_config.load(), behavior, self.session_data_root)
                 path_to_dir = os.path.join(dir_parent, dir_name)
             elif behavior == 'Path Integration Guided Task':
                 dir_name = (name + '_' + sess_type + '_' + session_num +
                             '_' + sess_date + '_' + sess_time)
-                dir_parent = storage.session_parent(local_config.load(), behavior)
+                dir_parent = storage.session_parent(local_config.load(), behavior, self.session_data_root)
                 path_to_dir = os.path.join(dir_parent, dir_name)
             else:
                 dir_name = (name + '_' + 'Test' + '_' + session_num +
                             '_' + sess_date + '_' + sess_time)
-                dir_parent = storage.session_parent(local_config.load(), behavior)
+                dir_parent = storage.session_parent(local_config.load(), behavior, self.session_data_root)
                 path_to_dir = os.path.join(dir_parent, dir_name)
 
             if sim.enabled():
