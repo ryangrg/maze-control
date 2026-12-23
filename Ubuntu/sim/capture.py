@@ -2,6 +2,8 @@
 
     python -m sim.capture make <scratch folder> <capture folder>
     python -m sim.capture compare <reference> <new>
+    python -m sim.capture digest <folder of captures>
+    python -m sim.capture verify <folder of captures> <digest file>
 
 `make` reads a finished run's scratch folder and writes plain text files:
     device_log.txt   every command sent to a simulated device, with its session time
@@ -18,6 +20,10 @@ in alphabetical order, because their order between threads is not fixed.
 
 `compare` takes two captures, or two folders holding one capture per run, and reports every file
 that differs with its first differing lines. Exit status 0 when everything is equal.
+
+`digest` prints one hash per run of a folder of captures, as JSON. The digest of the reference
+set is kept in the repository (checks/reference_digest.json), so `verify` can tell whether a
+folder of captures on some machine is that reference set, unchanged and complete.
 """
 
 import datetime
@@ -269,6 +275,48 @@ def compare(reference: str, new: str) -> bool:
     return equal == len(runs) and bool(runs)
 
 
+def digest(folder: str) -> dict[str, str]:
+    """Hash each run of a folder of captures.
+
+    Args:
+        folder: A folder that holds one capture per run.
+
+    Returns:
+        For each run, by its name, the SHA-256 of its MANIFEST.json, which in turn holds the
+        hash of every file of the capture.
+    """
+    hashes = {}
+    for run in sorted(os.listdir(folder)):
+        path = os.path.join(folder, run, 'MANIFEST.json')
+        if os.path.exists(path):
+            with open(path, 'rb') as f:
+                hashes[run] = hashlib.sha256(f.read()).hexdigest()
+    return hashes
+
+
+def verify(folder: str, digest_file: str) -> bool:
+    """Check a folder of captures against a stored digest, and print what differs.
+
+    Args:
+        folder: A folder that holds one capture per run.
+        digest_file: A JSON file as `digest` prints it.
+
+    Returns:
+        True when the folder holds exactly the runs of the digest, each with the same hash.
+    """
+    with open(digest_file) as f:
+        expected: dict[str, str] = json.load(f)
+    found = digest(folder) if os.path.isdir(folder) else {}
+    for run in sorted(set(expected) | set(found)):
+        if run not in found:
+            print(f'{run}: not in the folder')
+        elif run not in expected:
+            print(f'{run}: not in the digest')
+        elif found[run] != expected[run]:
+            print(f'{run}: differs from the digest')
+    return found == expected and bool(expected)
+
+
 if __name__ == '__main__':
     if len(sys.argv) == ARGUMENT_COUNT and sys.argv[1] == 'make':
         for name, entry in make(sys.argv[2], sys.argv[3]).items():
@@ -276,6 +324,12 @@ if __name__ == '__main__':
     elif len(sys.argv) == ARGUMENT_COUNT and sys.argv[1] == 'compare':
         same = compare(sys.argv[2], sys.argv[3])
         print('captures are equal' if same else 'captures DIFFER')
+        sys.exit(0 if same else 1)
+    elif len(sys.argv) == ARGUMENT_COUNT - 1 and sys.argv[1] == 'digest':
+        print(json.dumps(digest(sys.argv[2]), indent=1))
+    elif len(sys.argv) == ARGUMENT_COUNT and sys.argv[1] == 'verify':
+        same = verify(sys.argv[2], sys.argv[3])
+        print('the folder is the reference set' if same else 'the folder is NOT the reference set')
         sys.exit(0 if same else 1)
     else:
         sys.exit(__doc__)

@@ -66,6 +66,11 @@ CUE_OFF_TYPE = 'Fixed Cue On-Off Imaging'
 CUE_OFF_FIRST_TRIAL = 16  # the criterion is first checked after this trial
 CUE_OFF_WINDOW = 8  # the criterion looks at this many last trials
 CUE_OFF_PERFECT = 7  # and wants at least this many of them without an error
+# Session types whose goal moves to the opposite corner for the rest of the session, at the
+# first ITI after this many trials, whatever the rat's score
+GOAL_SWITCH_TYPES = ('Fixed Cue Switch', 'Fixed Cue Switch Twist', 'Dark Reverse', 'Rotate Reverse')
+GOAL_SWITCH_AFTER_TRIAL = 16
+OPPOSITE = 2  # steps round the four wells to the opposite corner
 TRIAL_FILE_ERRORS = 5  # column of the error count in the program's trial file
 
 
@@ -171,6 +176,41 @@ def _check_rewards(
     return rewards
 
 
+def _planned_pumps(action_vectors: list[Any]) -> list[int]:
+    """Return the goal pump of each trial as the session was planned, before it runs."""
+    return [
+        [int(flag) for flag in vector[vectors.PUMPS]].index(1)
+        for vector in action_vectors
+        if int(vector[vectors.TYPE]) == vectors.TRIAL
+    ]
+
+
+def _check_goals(
+    session_type: str, planned: list[int], rewards: list[dict[str, Any]], problems: list[str]
+) -> int | None:
+    """Check each reward against the session's plan, not against what the rat was shown.
+
+    The rat reads its goal from the program's current action vectors, so a goal that the
+    program moved at the wrong trial, or moved in a session type that has no switch, would
+    pass the reward check. Here the goals come from the plan made before the run.
+
+    Returns:
+        The trial after which the goal must move, or None for a type without a switch.
+    """
+    switch = GOAL_SWITCH_AFTER_TRIAL if session_type in GOAL_SWITCH_TYPES else None
+    want = [
+        (pump + OPPOSITE) % len(PUMP_OF_WELL) if switch is not None and trial >= switch else pump
+        for trial, pump in enumerate(planned)
+    ]
+    got = [int(e['device'][5:-1]) for e in rewards]
+    wrong = [trial + 1 for trial, pump in enumerate(got) if pump != want[trial]]
+    if wrong:
+        problems.append(
+            f'rewards differ from the plan (switch after trial {switch}) at trials {wrong[:8]}'
+        )
+    return switch if switch is not None and len(got) > switch else None
+
+
 def _criterion_trial() -> int | None:
     """Return the number of the trial after which the cue goes off, worked out from the rat."""
     perfect = [not entry['wrong'] for entry in rat.ledger]
@@ -242,6 +282,7 @@ def main() -> None:
     random.seed(args.seed)
     window.init_session_data()
     action_vectors = window.session_general_info['action_vector_list']
+    planned = _planned_pumps(action_vectors)
 
     def place_rat_and_confirm(message: str) -> bool:
         """Stands in for the "Place rat in starting arm" dialog.
@@ -303,6 +344,10 @@ def main() -> None:
     cue_off: dict[str, int | None] = {}
     if args.session_type == CUE_OFF_TYPE:
         cue_off['cue_off_after_trial'] = _check_cue_off(rewards, problems)
+    if not exposure:
+        cue_off['goal_switch_after_trial'] = _check_goals(
+            args.session_type, planned, rewards, problems
+        )
 
     summary = {
         'program': program.__name__,
