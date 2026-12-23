@@ -112,6 +112,90 @@ Recommended order for the open items (2026-12-16). It replaces the numbering in 
 | 12 | Switch the rig to the new program | T15 | After real sessions have run on it. |
 | 13 | Later features | T63, T64, T17 | T63 needs the session designer, T64 needs the new pump firmware, and T17 changes what the rat hears. |
 
+**Device bundle (Ryan, 2026-12-22).** Steps 3 (T44 only), 4, 5 and 6 are done as one piece
+of work, so the new device code is not written against session code that is about to be
+deleted. The rest of step 3 (T43, T37, T45, the rotated maze of T31) keeps its place. Stages:
+
+1. Measure the real bus, with `mazecontrol/bus_timing.py` run on the rig while the control
+   program is closed. Part A sends reads only: the answer time of every device, the
+   requests that get no answer, and the silence a device needs before its next request.
+   Part B moves devices: the time of a write, the window in which a moving barrier or a
+   running pump does not answer, and the spacing between the writes of one barrier change.
+   Ryan is not at the rig for part B, so it runs with the room lights on and the tracker's
+   video recorded, and the recording is checked before and after every move. Barriers and
+   lights need Ryan's go-ahead, and pumps a separate one, because a pump test delivers fluid.
+2. Tests before the code moves: the button tests (T44), and the simulated bus given the
+   measured write time and no-answer window.
+3. Remove the legacy session code (T46): out of the menus, then deleted. `Fixed Cue On-Off
+   Imaging` stays. Check: the 64 reference sessions are unchanged.
+4. The new device layer (T2, T14, T42): one bus object per port (one exchange at a time,
+   the measured minimum gap, retries that report a final failure), named registers and
+   command codes, device IDs in one place, and one device worker with a command queue that
+   the session and the manual buttons both use. The old device functions are deleted, not
+   kept alongside. Structure first with identical commands on the wire, then the behaviour
+   changes in their own commits.
+5. Confirm each action (T62) with the current firmware. Timing changes on purpose, so trial
+   outcomes are compared with the reference, not device logs.
+6. A run on the maze by Ryan in person, with the RC car in place of a rat: the manual
+   buttons, the action-vector test and one short session.
+
+Stage 1, part A, results (2026-12-22, reads only, raw files in `~/maze-control-timing` on
+the rig):
+- All 21 devices answer (16 actuators, 4 pumps, the lights).
+- **Continuous reads silenced the whole bus.** The first version of the script read without
+  a rest, a request every 20 to 40 ms. A short trial (about 650 requests in under a
+  minute) was answered in full. In the full run that followed, device 1 answered 200 of
+  200, device 2 gave two damaged answers and one cut short, and from then on no device
+  answered, for at least 19 minutes while the script kept sending a request every 0.4 s.
+  Ryan could not power-cycle the maze. The devices worked from the GUI some minutes after
+  the script was stopped, so they recover without a reset once the bus is left alone. The
+  cause is not known. Every device hears every request, so a fault in how the firmware
+  handles frames for other devices would stop all of them together.
+- **Bursts with rests are answered in full.** Bursts of 16 reads with 1.5 s of rest, the
+  silence inside a burst shortened from 250 ms to 5 ms in ten steps, a slow read of every
+  device before each step: 690 of 690 requests answered, twice (adapter timer at 16 ms and
+  at 1 ms). Not tested below 5 ms, and not tested: how long traffic may continue without
+  a rest.
+- **The serial adapter's latency timer (16 ms, the factory default) is the slow part.**
+  With it, a read through minimalmodbus takes 27 to 32 ms. With the timer at 1 ms
+  (pyserial's `set_low_latency_mode`, no root rights needed) the answer is complete at
+  most 11.4 ms after the request, median about 9 ms. The timer was set back to 16 ms.
+- **Traffic without a rest is not the cause by itself.** Reads every 20 ms after the
+  previous answer, for 2, 4, 8, 16 and 32 s with 5 s rests: 1,300 of 1,300 answered. In
+  the 64 s step one answer arrived damaged (wrong checksum) after 16 s; the script stopped
+  and the devices answered again at the first check, 10 s later. One damaged answer in
+  about 1,700 continuous requests.
+- **A damaged frame makes every device deaf for a time, and traffic during that time keeps
+  them deaf.** Measured by sending a frame no device can act on, then a normal read to
+  another device after a chosen wait:
+  - after a complete request with a wrong checksum: 0 of 3 answered after 0.05 and 0.2 s,
+    2 of 3 after 0.5 s, 3 of 3 after 1 and 2 s;
+  - after a request cut short (4 of 8 bytes): 0 of 5 answered at every wait from 20 ms to
+    1.5 s, 3 of 3 at every wait from 2 to 8 s.
+  This explains the first run: after the first damaged answers it kept sending a request
+  every 0.4 s, inside the deaf time, for 19 minutes. It also places the control program's
+  0.5 s pause after a failed write at the edge of the first case and inside the second:
+  three tries 0.5 s apart all fall within 2 s of a cut frame, which is one way to reach
+  "gave up after 3 attempts". Source checked 2026-12-22 (ArduinoModbus 1.0.1 in the lab's
+  Arduino folder, same values in 1.0.9): the library waits for a fixed number of bytes, not
+  for the silence after a frame, with a 500 ms byte time-out and a 1000 ms `Stream` read
+  time-out. For a frame cut to 4 bytes the waits add up to 2.0 s, as measured. The 0.5 s
+  after a wrong checksum is not explained by the source. No setting on the computer
+  shortens the deaf time. In the firmware, `RS485.setTimeout()` and libmodbus's
+  `modbus_set_byte_timeout()` would (about 30 ms in place of 2 s, untested); both need
+  every board flashed, so they belong to T60.
+- The measured facts are kept in `Docs/rig_facts.md` (new, 2026-12-22, asked for by Ryan):
+  what is known about the rig's hardware, how and when, with open questions marked.
+- For the new bus (stage 4): 10 ms of silence between exchanges (5 ms tested); the 50 ms
+  time-out has room at either timer setting; after any exchange that fails (no answer,
+  short answer, wrong checksum) from a device that is not known to be moving, nothing is
+  sent to any device for 2.5 s, then the command is retried. State reads (T62) are single
+  reads at the expected end of an action, not polling. Open: the same measurements while
+  a barrier moves (part B), and whether the 2.5 s quiet is acceptable inside a trial.
+
+Not in the bundle: the new firmware (T60), the removal of the old pauses (T59) and the
+250 ms stagger (T16). The 0.5 s pause after a failed write stays until the firmware is fixed.
+
 Items without a fixed place:
 
 | When | Items |
@@ -687,6 +771,11 @@ serial timing).
   value is still needed, then keep it with a name, a unit and the reason, or remove it on
   purpose with a rig test. Lint does not catch these: the file is exempt, and `PLR2004`
   only covers comparisons. (rig for any value that changes)
+- **T60, added 2026-12-22: shorten the library's time-outs in the same rewrite.** A frame
+  that arrives damaged makes every board deaf for up to 2 s (`Docs/rig_facts.md`, 1.4 to
+  1.6). Set `RS485.setTimeout()` and the libmodbus byte time-out to about 10 ms in each
+  sketch, then repeat the cut-frame measurement of `mazecontrol/bus_timing.py --resync` on
+  the bench and on the rig. Find out first whether the boards hear each other's answers.
 - **T60 Firmware: actuators and pumps answer while they move.** Decision (Ryan,
   2026-12-15): fix the blocking design with an interrupt. Today the actuator sketch runs a
   stroke inside `delay()`, polls the bus only afterwards and then clears the receive
