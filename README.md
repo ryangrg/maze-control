@@ -326,7 +326,9 @@ cp Ubuntu/local_config.example.json Ubuntu/local_config.json
 |---|---|---|
 | `data_dir` | `~/Maze Control Data` | The one folder that holds all data, on the computer's own drive. Session folders go to `Session Data/LGT Data`, `Session Data/PGT Data` or `Session Data/TestFolder` inside it, and the compressed logs of earlier days to `Uptime Logs`. |
 | `data_mount` | none | The folder at which the data drive is mounted, when `data_dir` is on a drive of its own. A session is not started, and the upload does not run, unless a drive is mounted there and `data_dir` is on it. |
-| `min_free_gb` | 50 | A session is not started when the drive has less free space than this. A message names the space left and the space needed. |
+| `min_free_gb` | 50 | A session needs this much free space. With less on the data drive, the session goes to the backup drive after a warning the user must accept. If no backup drive can take it, the session is not started, and a message names the space left and the space needed. |
+| `backup_data_dir` | none | A folder on a second drive that takes a session when the data drive is missing or too full. Use a folder of its own, with nothing else in it: the nightly upload removes from it every file that Box confirms. Only session folders are written there, in the same `Session Data` layout. |
+| `backup_data_mount` | none | The folder at which the backup drive is mounted. With it set, the backup folder is used only while a drive is mounted there. |
 | `upload_remotes` | none | For the nightly upload: each folder inside `data_dir` that is uploaded, with the `rclone` remote folder its contents go to. A folder with no entry is not uploaded. |
 | `upload_min_age_minutes` | 60 | The upload leaves a session folder alone if any of its files changed more recently than this. |
 | `rclone` | `rclone` | The `rclone` program to run. |

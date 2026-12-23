@@ -5,6 +5,8 @@
     "data_dir": "~/Maze Control Data",
     "data_mount": "",
     "min_free_gb": 50,
+    "backup_data_dir": "",
+    "backup_data_mount": "",
     "upload_remotes": {
         "Session Data/LGT Data": "REMOTE:folder for these sessions",
         "Session Data/PGT Data": "REMOTE:folder for these sessions",

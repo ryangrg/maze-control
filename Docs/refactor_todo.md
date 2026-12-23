@@ -89,7 +89,7 @@ in the sections below.
 | T63 | Designer warning for barriers that are still moving | Not started |  |
 | T64 | Track the reward left in each syringe pump | Not started | Later |
 | T65 | Save when the cue is turned off in an On-Off session | Not started |  |
-| T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`) |
+| T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`); a backup drive takes the session after a warning (2026-12-22) |
 
 ## Order of work
 
@@ -881,6 +881,23 @@ serial timing).
   (actuators, pumps, lights) to see which Modbus registers exist. Add status registers:
   commands received and rejected, last error code, restart count, time since power-up. The
   control program reads and logs them at session start, session end and after any failed
+  2026-12-22: the SSD is in (500 GB, ext4, mounted at `/mnt/maze-data` through fstab by
+  UUID, 453 GB free), and the 5 TB WD Black is connected again (SMART passed, no bad
+  sectors, 3.6 TB free). Ryan asked for the WD Black as a backup for a session the data
+  drive cannot hold, with a warning to the user. Built the same day, not committed:
+  `backup_data_dir` and `backup_data_mount` in the local config, and
+  `storage.placement()`, which chooses the data folder whenever it can take the session
+  and else the backup folder. `Start Session` then shows a warning that names the reason
+  and the backup folder, and records there only after the user presses OK. With no usable
+  backup the session is refused as before, and the message names both drives. At start-up
+  the same finding goes to the log and the status bar. The nightly upload also uploads
+  and removes sessions from the backup folder (report prefix `backup drive:`), and its
+  report says when the backup drive was not connected. Tests: six start cases in
+  `sim.storage_check`, a `backup` case in `sim.upload_check`. Not done: the rig's
+  `local_config.json` is not changed. Caution for that step: the WD Black already holds
+  `Maze Control Data/Session Data/LGT Data` with 32 older session folders, in the same
+  layout the upload walks, so `backup_data_dir` must be a new, empty folder on that drive
+  or the first nightly run would upload those sessions and delete them from the drive.
   command. No debug serial line over USB.
 - **T56 Nightly upload of the day's data to Box.** Today the data reaches Box only when
   someone runs `rclone sync` by hand (the commands are in a note on the rig's desktop). Add
