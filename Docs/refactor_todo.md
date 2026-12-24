@@ -89,10 +89,11 @@ in the sections below.
 | T63 | Designer warning for barriers that are still moving | Not started |  |
 | T64 | Track the reward left in each syringe pump | Not started | Later |
 | T65 | Save when the cue is turned off in an On-Off session | Not started |  |
-| T67 | A subject added through the dialog has no start delay | Not started | The session worker stops in the first trial; found by T44 |
+| T67 | A subject added through the dialog has no start delay | Done 2026-12-23 | `main_2s2c_v2` no longer reads the subject's delay (see T73); the frozen programs keep the fault |
 | T68 | At start-up the reward box says 100 ul and the 150 ul row is in use | Done 2026-12-23 | Fixed in `main_2s2c_v2`: a 100 ul session now gets 544 steps, not 640; the frozen programs keep the fault; a weighed delivery of both rows is still to do |
 | T72 | Play Sound takes a time in seconds and does not hold the window | Done 2026-12-23 | `main_2s2c_v2` only; white noise only, 1 to 3600 s, ended by a timer |
 | T69 | The E and W cue buttons read 'S CUE OFF' after being switched off | Done 2026-12-23 | Fixed in `main_2s2c_v2`; the frozen programs keep it |
+| T73 | The start delay moves from the subject to the session type | First part done 2026-12-23 | The subject's delay is hidden and not read, every session runs with a delay of 0; taking a delay from the session type is for later |
 | T70 | The Add dialog lists the session type 'None' and refuses it | Not started | The dialog's check covers five of the list's six items; found by T44 |
 | T71 | Typed values are checked and flagged | Done 2026-12-23 | `mazecontrol/values.py`; fields and parameter tables of `main_2s2c_v2`; Ryan confirmed the limits 2026-12-23 |
 | T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`); a backup drive takes the session after a warning (2026-12-22) |
@@ -1146,6 +1147,28 @@ serial timing).
   shows, and pick the row from the box whenever a session is set up. This changes what a
   100 ul session delivers, so it is a behaviour change to decide, not a tidy-up. The
   button test asserts the mismatch as it is today.
+- **T73 The start delay moves from the subject to the session type.** Asked by Ryan
+  2026-12-23 (spoken, so the wording here is a summary). The delay belongs to the cue
+  delay task: the cue is shown and then switched off, and the rat has to remember where
+  it was before the trial starts. Ryan almost never uses it, and having to enter it for
+  every subject is a nuisance. It should not be stored with the subject at all. It should
+  come from the session type (in its name or its settings) and be stored with the
+  session. Today in `main_2s2c_v2`: the `delay` column of `subjects` is copied to the
+  Delay label by Add To Session, goes into `session_general_info['delay']`, and the
+  session worker sleeps `int(start_delay)` seconds. An empty delay stops the worker in
+  the first trial (T67). To settle before the change: which session types have a delay
+  and how long each is; where the session stores it (the `session` table already has a
+  `delay` column); and whether the `delay` column of `subjects` stays in the schema
+  unused, because the rig's database has it. A session type with no delay must run with
+  a delay of 0 and nothing to enter. This change replaces the fix of T67.
+  *First part done 2026-12-23* (Ryan, spoken: leave the rest for later, take the delay out
+  of the view, keep the column in the database, no check of the value). In
+  `main_2s2c_v2` the `delay` column of the subjects table is hidden, Add To Session sets
+  the Delay label to 0 without reading the subject, and nothing checks or fills the
+  column. The database and its schema are unchanged. Every session therefore runs with a
+  start delay of 0, the cue delay session types included, until the delay comes from the
+  session type. The button check covers it: the column is hidden, a subject with an empty
+  delay is added to a session and the session runs, and the database value stays empty.
 - **T67 A subject added through the Add dialog has no start delay.** Found 2026-12-23 by
   the button test (T44), in `main_ryan` and `main_2s2c_v2` alike. `AddSubjectDialog` puts a
   delay of '0' in its data, but `SubjectsModel.add_subject` writes only the first six
