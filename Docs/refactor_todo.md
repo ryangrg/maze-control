@@ -67,7 +67,7 @@ in the sections below.
 | T41 | Make the replay cheaper per frame | Partly | Trace the remaining 1.6 ms per frame |
 | T42 | Device commands off the GUI thread | Not started |  |
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
-| T44 | Scripted tests of buttons and selections | Not started |  |
+| T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
 | T46 | Remove legacy special cases from the session thread | Not started | After T6 |
 | T47 | Replay 19 sessions against their recordings | Partly | Explain the time differences in five sessions |
@@ -89,6 +89,12 @@ in the sections below.
 | T63 | Designer warning for barriers that are still moving | Not started |  |
 | T64 | Track the reward left in each syringe pump | Not started | Later |
 | T65 | Save when the cue is turned off in an On-Off session | Not started |  |
+| T67 | A subject added through the dialog has no start delay | Not started | The session worker stops in the first trial; found by T44 |
+| T68 | At start-up the reward box says 100 ul and the 150 ul row is in use | Done 2026-12-23 | Fixed in `main_2s2c_v2`: a 100 ul session now gets 544 steps, not 640; the frozen programs keep the fault; a weighed delivery of both rows is still to do |
+| T72 | Play Sound takes a time in seconds and does not hold the window | Done 2026-12-23 | `main_2s2c_v2` only; white noise only, 1 to 3600 s, ended by a timer |
+| T69 | The E and W cue buttons read 'S CUE OFF' after being switched off | Done 2026-12-23 | Fixed in `main_2s2c_v2`; the frozen programs keep it |
+| T70 | The Add dialog lists the session type 'None' and refuses it | Not started | The dialog's check covers five of the list's six items; found by T44 |
+| T71 | Typed values are checked and flagged | Done 2026-12-23 | `mazecontrol/values.py`; fields and parameter tables of `main_2s2c_v2`; Ryan confirmed the limits 2026-12-23 |
 | T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`); a backup drive takes the session after a warning (2026-12-22) |
 
 ## Order of work
@@ -184,6 +190,18 @@ the rig):
   shortens the deaf time. In the firmware, `RS485.setTimeout()` and libmodbus's
   `modbus_set_byte_timeout()` would (about 30 ms in place of 2 s, untested); both need
   every board flashed, so they belong to T60.
+- **Corrected 2026-12-23, after Ryan asked whether the library had been read completely
+  (it had not).** `_modbus_rtu_receive` makes a board expect another board's answer after
+  each request for that board, for up to 500 ms (`_RESPONSE_TIMEOUT`). So any request
+  that gets no answer makes every other board ignore the next frame for 500 ms. Measured:
+  a read sent to an ID that no board has, then a read of a real device: 0 of 5 answered
+  up to 0.4 s later, 4 of 5 at 0.5 s, 5 of 5 from 0.6 s. This explains the wrong-checksum
+  case, and why real answers do not disturb the other boards on the two-wire bus. It also
+  means a command to a moving barrier or a running pump, which does not answer, costs the
+  next command to any other board within 500 ms. That is the lost-command fault the 0.5 s
+  pause works around, seen from the library's side. For stage 4: never send to a device
+  that is known to be busy (T62 already requires it), and after an unanswered request
+  keep the bus quiet. For T60: also shorten the response time-out.
 - The measured facts are kept in `Docs/rig_facts.md` (new, 2026-12-22, asked for by Ryan):
   what is known about the rig's hardware, how and when, with open questions marked.
 - For the new bus (stage 4): 10 ms of silence between exchanges (5 ms tested); the 50 ms
@@ -432,6 +450,74 @@ serial timing).
    video stream. Each test asserts on the device log, the scratch database and widget states.
    Modal dialogs are answered by a timer. Needs the virtual rat (T31) for anything inside a
    session. First step: a line-coverage run over the replays, to list what they never execute.
+   *First part built 2026-12-23:* `sim/button_check.py`, in `checks/rig_check.sh` for both
+   programs (about 50 s each). It shows the window offscreen and clicks with Qt's test
+   functions. A timer answers the dialogs, also with clicks. Parts: a subject added through
+   the Add dialog (an empty name is refused, Cancel adds nothing, the values of the dialog's
+   boxes reach the database), the session type and delay set in the subjects table, Add To
+   Session; every barrier button up and down, All Barriers UP and DOWN; the four pump
+   buttons at 100 and 250 ul; room, dim and infrared lights; the four cue buttons, display
+   power, disconnect and connect; Play Sound (silence only, because noise holds the GUI
+   thread for 10 s); the video stream opened and closed; a row of the action vector table
+   with Test Action Vector; and a session started, paused for 3 s with the subject in the
+   waited-for zone (nothing advances), resumed and ended early. It asserts on the device
+   record, the scratch database, the session files and the widgets' texts and enabled
+   states, and it fails if any push button of the window was never clicked (46 of 46).
+   Found: T67 (no delay from the dialog). Also seen: the pause dialog is shown before it is
+   run, so Qt does not list it as modal, and the test finds it among the top-level windows.
+   *Extended 2026-12-23 (Ryan: checks for the calibration and parameter values, and a
+   complete sweep of the controls).* The check now also covers: the two parameter tables
+   against the parameter files at start; each of the six reward volumes, typed or reached
+   with the arrow keys, with all four pump buttons (the table shows the file's row and
+   each pump is sent that row's forward steps, backward steps, speed and acceleration);
+   every barrier button with the up and down time of its row; a cell of each table
+   changed with a double-click and the keyboard, and the next command carrying the new
+   value (a pump's change reaches only that pump and survives a change of volume); the
+   session type and the delay typed into the subjects table; room and infrared brightness
+   typed into their fields, and an empty brightness field (a ValueError, nothing sent,
+   the button unchanged); the exact text of the cue buttons; Play Sound for noise (the
+   click holds the window for 10.0 s, measured); the video stream opened with typed fps,
+   shutter speed, ISO and threshold; both tabs by a click on the tab bar; the first
+   reward of the session with the steps of the subject's volume; the subject's session
+   list after the session; and the window closed with one changed cell in each table,
+   after which the two parameter files hold exactly those changes (the check then puts
+   the files back). It fails if any of the window's 46 push buttons, 9 text fields,
+   1 box, 5 tables or 1 tab bar was never worked. About 65 s per program. Found: T68 and
+   T69. Also seen, not faults by themselves: the parameter tables accept any integer,
+   0 included, and send it as it is; a reward volume typed into the box that is not in
+   its list changes the box and the session's recorded volume and leaves the last row in
+   use; the HOST field is read by no code; Add To Session sets the threshold field to
+   200 and the infrared field for the behaviour. The check asserts T67, T68 and T69 as
+   they are today, so it must change with each fix.
+   *Extended again 2026-12-23 (Ryan: a full check, and invalid values flagged, T71).* One
+   subject is added for each item of the Add dialog's boxes, so every item of every box
+   is chosen once and compared with the database (found: T70). For `main_2s2c_v2` the
+   check types values that are not valid into every text field and both parameter tables
+   and expects the 'Invalid value' message with nothing sent: 10 brightness values, 3
+   sound types, 12 video settings, 7 table cells, a reward volume with no row, and a
+   session start with an empty fps or infrared field. For the frozen `main_ryan` it keeps
+   to what that program does. The check's dialog answerer names a dialog by the address
+   of its Qt object, because Qt hands out a new Python object for a message box on each
+   look. About 130 s for `main_2s2c_v2`, 65 s for `main_ryan`.
+   *Changed 2026-12-23 with T68 and T72.* For `main_2s2c_v2` the check expects the 100 ul
+   row at start-up, puts the program on another row before Add To Session and expects
+   the row of the subject's volume afterwards, and expects white noise for the 2 s typed
+   with the window free, 600 s of noise stopped by a second click, and 4 times that are
+   not valid refused. For `main_ryan` it
+   still asserts the faults.
+   *Coverage 2026-12-23.* Lines recorded with `sim/lines.py` over smoke, session check,
+   button check and all 388 walking-rat sessions (20 session types, 4 pairings, 5 rats,
+   all ended without a problem): 3234 of the 6685 code lines inside functions of
+   `main_2s2c_v2.py` ran (48 %), and 48 of its 154 functions never ran. Of those 48, 30
+   are generators of start and goal pairs for session types outside the batch, 8 are the
+   real `SoundControl` (replaced in simulation), and the rest are `TrialModel`,
+   `SessionModel`, `SubjectsModel.num_rows`, `set_session_data`, `warning_dialog`,
+   `insert_predetour_session_data`, `test_action_vector` and `connect_run_cue`. The
+   upload modules and the two bus tools are not run by these checks.
+   The coverage run has its tool: `sim/lines.py` records the lines of the program and of
+   `mazecontrol/` that run in any simulated program started with
+   `MAZE_CONTROL_SIM_LINES=<folder>`, and `python -m sim.lines <folder>` reports, for each
+   function, the lines that never ran.
    **T45 [P2b] Simulated bus that answers like the hardware.** Extend `FakeInstrument`
    (`sim/devices.py`): state per device (barrier position, busy while moving, pump running),
    read-backs that reflect it, a write time per transaction, and switchable faults (no reply,
@@ -835,6 +921,36 @@ serial timing).
   was the opposite direction of the running stroke, so point 2 happens 297 times: with
   this sketch each is an instant reversal, where the blocking sketch and the retry left a
   pause.
+  **Firmware v2 written, 2026-12-23** (Ryan: build the interrupt design for the pumps and
+  the barriers, then flash). `Arduino/v2` holds three sketches and a shared header:
+  `ActuatorControl_v2` (the draft with its review points 1 to 6 settled: shared variables
+  set with interrupts off, no waiting command, PWM above 255 and a ramp step of 0 refused),
+  `SyringePumpControl_v2` (the delivery stepped by AccelStepper from a 20 kHz Timer2
+  interrupt; speed or acceleration 0 refused, T61), `LightControl_v2` (brightness held at
+  255, T12) and `MazeBus.h` (response time-out 50 ms, byte and stream time-outs 10 ms; the
+  status registers of T55 on every board). A busy board refuses a command and counts it, as
+  T62 decided. `checks/firmware_check.sh` compiles all 21 builds for `arduino:avr:nano`
+  (actuator 15,748 bytes with 742 bytes of RAM free, pump 19,756 with 778, lights 13,848
+  with 911; the old actuator sketch leaves 820). `mazecontrol/firmware_bench.py` is the
+  bench test. Not done: nothing has run on a board, the simulated bus still has the draft's
+  waiting command, and the control program does not read the new registers.
+  **Order that matters:** the maze must not be flashed before the program confirms each
+  action (T62). The old program relies on the retry after an unanswered command. With v2
+  that command is acknowledged and refused, so the 297 A4 commands above would be lost.
+  To check on the bench: the pump's delivery time and weight against the old sketch (each
+  step can be up to 50 us late, about 4 % at 1600 steps/s), the stroke times, the deaf
+  times, and the answer time during an EEPROM write. `Arduino/v2/README.md` lists them.
+  **Parked (Ryan, 2026-12-23).** The firmware change comes later in the refactor. Ryan is
+  writing firmware that measures the actuator's motor current to tell whether a barrier is
+  fully up or down, and the two will be combined then. Until then the maze keeps the
+  blocking sketches, and the program work goes on against them. `Arduino/v2`, the build
+  script and the bench test stay as a starting point: compiled, never run on a board.
+  Ideas noted for that later version, none built: the bus speed held in a register and the
+  EEPROM (answered at the old speed, applied at power-up, any invalid value falls back to
+  9600; a board at the wrong speed is found by trying the four speeds), or as a build
+  setting, which compiled at 57600; and writing the cycle count less often or over rotating
+  addresses, since the EEPROM is rated for 100,000 writes a cell and the count is written at
+  every lowering (an estimated 15 to 20 a session for each barrier).
 - **T61 Pump: an acceleration of 0 is ignored by the stepper library.** Found while
   modelling the pump (T45). Every reward command sends its own acceleration with the steps
   and the speed, so the fault exists only when the value sent is 0:
@@ -956,6 +1072,91 @@ serial timing).
   and `session_event` still names the cue's direction, so only the session log ("Cue turned
   off, trial n") tells which trials ran without a cue. Save `cue_on` = 0 for those trials.
   This changes what a session saves, so it is a commit of its own.
+- **T72 Play Sound takes a time in seconds. Done 2026-12-23** (Ryan: "we just want the
+  white noise, and the ability to just put the time"). In `main_2s2c_v2` the field next to
+  Play Sound was a sound type (0 silence, 1 white noise), and the click slept 10 s on the
+  GUI thread for noise. The field is now a time in seconds (1 to 3600,
+  `values.SOUND_SECONDS`, 10 at start-up). The click starts the white noise and a
+  single-shot timer ends it, so the window stays free. The player already ran in its own
+  process, so no thread was added. While its noise plays the button reads 'Stop Sound',
+  and a click ends the noise at once (Ryan, the same day). The button does nothing during
+  a session. A session that starts while the button's noise plays takes
+  the noise over and ends it as usual (this case is not tested). `main_ryan` keeps the
+  sound type and the 10 s.
+- **T71 Typed values are checked and flagged. Done 2026-12-23** (Ryan: "fix all this so
+  values are checked and flagged if they aren't valid"), in `main_2s2c_v2.py` only.
+  `mazecontrol/values.py` holds one limit for each typed value. A value that is not a
+  whole number inside its limit gets an 'Invalid value' message that names the value,
+  what was typed and what is allowed. The line also goes to the log, and nothing is sent.
+  - Room and infrared brightness: 0 to 255.
+  - Sound type: 0 or 1 (replaced the same day by a time in seconds, T72).
+  - Video fps, shutter speed, ISO and motion threshold: a whole number of 1 or more. No
+    upper limits are set, because none are known for the camera.
+  - Barrier up and down time: 1 to 5000 ms. The upper limit is a choice, twice the
+    longest stroke in use (2500 ms). Ryan confirmed the limits 2026-12-23.
+  - Pump forward steps and speed: 1 to 65535. Backward steps and acceleration: 0 to 65535
+    (one register each; the 50 ul row has an acceleration of 0).
+  - Reward volume box: when the box is left with a volume that has no row, the message is
+    shown and the box goes back to the volume of the row in use.
+  - Start Session checks the four video settings and the infrared brightness before
+    anything else, because the session reads them after it has started.
+  - The HOST field is removed. No code read it.
+  Not done: the values in the two parameter files are not checked when they are loaded,
+  the subjects table takes any text (session type, delay), and T67 and T68 are as they
+  were. Test: `sim.button_check`.
+- **T70 The Add dialog lists the session type 'None' and refuses it.** Found 2026-12-23
+  by the button test (T44), in both programs. The dialog's session type list has six
+  items and `accept` compares the choice with the first five, so 'None' gets the error
+  'Subject's cue retained empty or improperly entered'. To decide: accept 'None', or take
+  it out of the list. The button test asserts the refusal as it is today.
+- **T69 The E and W cue buttons read 'S CUE OFF' after being switched off.** Found
+  2026-12-23 by the button test (T44), in `main_ryan` and `main_2s2c_v2` alike. In
+  `control_cue` the branches that switch the east and the west cue off set the button's
+  text to `'S CUE\nOFF'`. The display command and the state are right, and the text is
+  corrected the next time another cue is switched on. **Fixed 2026-12-23** in
+  `main_2s2c_v2.py` (the right letter in both branches). The frozen programs keep the
+  wrong text, and the button test expects each program's own.
+- **T68 At start-up the reward volume box says 100 ul and the 150 ul row is in use.**
+  Found 2026-12-23 by the button test (T44), in `main_ryan` and `main_2s2c_v2` alike. The
+  window starts with `syringe_pump_parameters = syringe_pump_parameters_list[2]`, the
+  150 ul row, and then writes '100' into the box before the box is connected to
+  `update_syringe_pump_table`. The table and the pumps therefore use the 150 ul row (640
+  forward steps in the example file, against 544 for 100 ul) until the text of the box
+  changes. Add To Session writes the subject's volume into the box, and Qt reports no
+  change when the text is the same, so for a subject whose volume is 100 ul the row stays
+  at 150 ul: on a freshly started program its manual rewards and its session's rewards
+  get the 150 ul row, while the session records a volume of 100. **Fixed in
+  `main_2s2c_v2` 2026-12-23** (Ryan: "fix this now so that session sets the correct
+  volume"): the program starts on the row of the box, and Add To Session sets the row
+  from the box even when its text does not change. This is a behaviour change: a 100 ul
+  session of the new program sends 544 forward steps where the old programs sent 640.
+  `main_ryan` and `main_2c2s` are frozen and keep the fault. What follows is the record
+  of the fault. Any other volume, or
+  any change of the box before the session, selects the right row. Read on the rig
+  2026-12-23 (read only, with Ryan's go-ahead): the rig's parameter file has the same two
+  rows as the example (544 forward steps for 100 ul, 640 for 150 ul), and the rig's
+  program has the same start-up lines. Ryan confirmed it in the rig's window the same day:
+  at start-up the box reads 100 and the Fwd column reads 640. Of the 59 CM subjects in the rig's database, 39
+  have 100 ul and 20 have 150 ul (the 20 are all among the earliest, CM000 to CM027).
+  The session table cannot say which row a session used: 2 of 2847 sessions record a
+  volume. So a 100 ul subject got the 640-step row whenever the box had not changed since
+  the program started, which holds for a whole day when every rat that day had 100 ul and
+  nobody touched the box. Not known: how often that was the case, and what volume 640
+  steps delivers (a weighed delivery would say). To do: start with the row the box
+  shows, and pick the row from the box whenever a session is set up. This changes what a
+  100 ul session delivers, so it is a behaviour change to decide, not a tidy-up. The
+  button test asserts the mismatch as it is today.
+- **T67 A subject added through the Add dialog has no start delay.** Found 2026-12-23 by
+  the button test (T44), in `main_ryan` and `main_2s2c_v2` alike. `AddSubjectDialog` puts a
+  delay of '0' in its data, but `SubjectsModel.add_subject` writes only the first six
+  fields and the reward volume, so the `delay` column stays empty (the dialog carries the
+  note `TODO: Add zero value to delay`). Add To Session then shows an empty delay, Start
+  Session accepts it, and the session control worker stops in the first trial at
+  `int(self.start_delay)` with a ValueError. The window stays in its running state, with
+  the video still recording and no trial advancing. On the rig the delay has to be typed
+  into the subjects table before the subject's first session. To do: write the delay in
+  `add_subject`, and refuse to start a session whose delay is not a number. The button
+  test asserts the empty delay as it is today, so it must change with the fix.
 - **T66 Check the free space before a session starts. Done 2026-12-18.** `Start Session`
   in `main_2s2c_v2.py` first compares the free space of the data folder's drive with
   `min_free_gb` (local config, 50 GB by default, a little above the 95th percentile of a

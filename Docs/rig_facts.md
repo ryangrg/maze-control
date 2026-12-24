@@ -33,8 +33,8 @@ Do not put addresses, serial numbers or account names in this file. The reposito
   sketch. The sketches set no time-out, so the library's defaults apply (section 1.5).
 - **Unknown**: which ArduinoModbus version is on the boards. The copy in the lab's Arduino
   folder is 1.0.1 with ArduinoRS485 1.0.0. Section 1.5 reads that copy.
-- **Unknown**: whether the boards hear each other's answers or only the computer's
-  requests. It depends on the wiring (two-wire or four-wire). See section 1.5.
+- The bus is a two-wire design (Ryan, 2026-12-22), so every board is on the same pair as
+  the computer and as every other board.
 
 ### 1.2 Speed of one exchange
 
@@ -96,31 +96,68 @@ a normal read to a different device.
 
 ### 1.5 Where the deaf time comes from
 
-Read from ArduinoModbus 1.0.1 (`src/libmodbus/modbus.c`, `modbus-rtu.cpp`,
-`modbus-private.h`) and ArduinoRS485 1.0.0. Version 1.0.9 has the same values.
+Read from ArduinoModbus 1.0.1 (`src/ModbusRTUServer.cpp`, `src/libmodbus/modbus.c`,
+`modbus-rtu.cpp`, `modbus-private.h`) and ArduinoRS485 1.0.0. Version 1.0.9 has the same
+time-out values. The first reading, on 2026-12-22, missed `_modbus_rtu_receive` and left two
+findings unexplained. It was corrected on 2026-12-23.
+
+How a board receives:
 
 - **Read**: the library does not find the end of a frame by the silence after it. It
   reads the device ID and the function code, works out from the function code how many
-  bytes must follow, and waits for exactly that many.
-- **Read**: while it waits for the next bytes of a frame, it allows `_BYTE_TIMEOUT`,
-  500 ms (`modbus-private.h`). It then reads with `RS485.readBytes()`, which waits up to
-  the Arduino `Stream` time-out, 1000 ms by default, when fewer bytes are there than it
-  asked for.
-- **Inferred**: for a read request cut to 4 bytes, the waits add up to 500 ms, then
-  1000 ms, then 500 ms. That is 2.0 s, which matches the measurement (deaf through 1.5 s,
-  answering from 2.0 s).
-- **Read**: the device ID is checked only after the whole frame has been received, so a
-  cut frame holds every device that hears it, whatever its address.
+  bytes must follow, and waits for exactly that many (`_modbus_receive_msg`).
+- **Read**: a frame carries one ID, the board's, in the request and in the answer. The
+  board checks the ID only after the whole frame has been received
+  (`_modbus_rtu_check_integrity`). A frame for another board is not checked for its
+  checksum.
+- **Read**: after a complete request for another board, the board expects that board's
+  answer next. It reads the next frame as an answer and ignores it
+  (`confirmation_to_ignore` in `_modbus_rtu_receive`). It waits for that answer for up to
+  `_RESPONSE_TIMEOUT`, 500 ms.
+- **Read**: while it waits for the missing bytes of a frame, it allows `_BYTE_TIMEOUT`,
+  500 ms. It then reads with `RS485.readBytes()`, which waits up to the Arduino `Stream`
+  time-out, 1000 ms by default, when fewer bytes are there than it asked for.
 - **Read**: error recovery is off on the server (`MODBUS_ERROR_RECOVERY_NONE`), so the
-  library does not flush its buffer or sleep after a wrong checksum.
-- **Unknown**: why a complete frame with a wrong checksum is followed by about 0.5 s of
-  deaf time. The source as read does not explain it for devices the frame was not
-  addressed to. Only three tries were made at each wait.
-- **Unknown**: by the source, a board that hears another board's 7-byte answer to a read
-  would wait for an eighth byte and lose its place. Reads to all devices in turn are
-  answered, so either the boards do not hear each other's answers or the source was read
-  wrongly. Check the wiring and test with a logic analyser or a second adapter that
-  listens on the bus.
+  library does not flush its buffer after an error.
+
+What follows, with the measurement that confirms each point:
+
+1. **Normal traffic works.** Each board reads the other board's answer as the expected
+   answer and ignores it. **Measured**: a read of device 2, 20 ms after device 1 answered
+   a read: 5 of 5 answered.
+2. **A request that gets no answer makes every other board deaf for 500 ms.** The boards
+   wait for the answer, and the next frame from the computer within that time is taken for
+   it and ignored. **Measured** (2026-12-23, a valid read sent to an ID that no board has,
+   then a read of a real device, 5 tries at each wait): 0 of 5 answered after 0.05, 0.2
+   and 0.4 s. 4 of 5 after 0.5 s. 5 of 5 after 0.6, 0.8 and 1.0 s.
+3. **The swallowed request can leave bytes behind.** A request read as an answer has a
+   different length, so part of it stays in the buffer and is then read as the start of a
+   new request. The board waits for the rest (point 4).
+4. **A frame with bytes missing holds every board for 2.0 s.** For a read request cut to
+   4 bytes the waits are 500 ms, then 1000 ms, then 500 ms. **Measured**: section 1.4,
+   first row.
+5. **Answer bytes that do not follow a request are read as a request.** A read answer has
+   7 bytes and a read request has 8, so the board waits for one more byte (point 4).
+   **Measured**: the 7 bytes of device 1's answer sent by the computer, then a read of
+   device 2 after 20 ms or 0.5 s: 0 of 5 answered each time.
+6. **A complete request with a wrong checksum acts like point 2.** The addressed board
+   rejects it and does not answer, and the others wait 500 ms for the answer.
+   **Measured**: section 1.4, second row.
+
+What it means for the rig:
+
+- **Inferred**: a command sent to a board that does not answer costs the next command.
+  The actuator sketch moves a barrier inside `delay()` and the pump sketch steps in a
+  loop, and neither polls the bus meanwhile. A command to a moving barrier or a running
+  pump gets no answer, so the command sent to any other board within the next 500 ms is
+  lost, and with a multi-register write it can leave bytes that hold the boards for up to
+  2 s more. Not yet measured with a real stroke (section 1.7).
+- **Inferred**: this is what the control program's 0.5 s pause after a failed write
+  works around. 0.5 s is at the edge (4 of 5 answered), and it is too short after a
+  frame with bytes missing.
+- **Rule**: after a request that was not answered, send nothing to any board for more
+  than 0.5 s. After any exchange that came back damaged or short, send nothing for more
+  than 2 s. One rule of 2.5 s covers both.
 
 ### 1.6 Can the deaf time be shortened
 
@@ -133,10 +170,19 @@ Read from ArduinoModbus 1.0.1 (`src/libmodbus/modbus.c`, `modbus-rtu.cpp`,
   2. The 500 ms byte time-out is set with libmodbus's `modbus_set_byte_timeout()`. The
      server class keeps its `modbus_t*` in a protected member, so the sketch needs a small
      subclass that calls it, or a copy of the library with `_BYTE_TIMEOUT` changed.
-- **Inferred**: at 9600 baud one byte takes about 1 ms on the wire. Time-outs of about
-  10 ms each would cut the deaf time after a cut frame from 2 s to about 30 ms. Not tested.
-- The firmware work is planned as T60 in `refactor_todo.md`. Bench-test one actuator and
-  one pump off the maze before the rig is flashed.
+- **Read**: the 500 ms wait for another board's answer is the response time-out, set with
+  `modbus_set_response_timeout()` in the same way as the byte time-out.
+- **Inferred**: at 9600 baud one byte takes about 1 ms on the wire, and a board answers
+  within about 11 ms. A response time-out of about 30 ms and byte and stream time-outs of
+  about 10 ms would cut the deaf times from 0.5 s and 2 s to tens of milliseconds. Not
+  tested. The response time-out must stay longer than the slowest board's answer.
+- **Written, not tested (2026-12-23)**: the sketches in `Arduino/v2` set all three
+  time-outs through a small subclass (`MazeBus.h`): response 50 ms, byte 10 ms, stream
+  10 ms. The response value is above the 30 ms first proposed because an actuator can be
+  13 ms into an EEPROM write when a request arrives. They compile for the Nano and have
+  not run on a board. `Arduino/v2/README.md` has the bench test.
+- The firmware work is T60 in `refactor_todo.md`. Bench-test one actuator and one pump off
+  the maze before the rig is flashed.
 
 ### 1.7 Not yet measured
 
