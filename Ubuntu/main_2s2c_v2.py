@@ -10,7 +10,7 @@ import zmq
 from mazecontrol import devices as mzc
 import local_config
 import sim
-from mazecontrol import frames, log, storage
+from mazecontrol import frames, log, storage, values
 
 # One logger for each part of the program (see mazecontrol/log.py).
 log_gui = log.get('gui')
@@ -1518,10 +1518,12 @@ class TableStaticModel(QAbstractTableModel):
 
 
 class TableEditModel(QAbstractTableModel):
-    def __init__(self, header, data):
+    def __init__(self, header, data, limits=None, flag=None):
         super(TableEditModel, self).__init__()
         self._data = data
         self.header = header
+        self.limits = limits  # one values.Limit for each column, None where anything goes
+        self.flag = flag  # called with the message for a value that was refused
 
     def data(self, index, role=Qt.DisplayRole):
         if index.isValid():
@@ -1544,6 +1546,11 @@ class TableEditModel(QAbstractTableModel):
     def setData(self, index, value, role):
         if role == Qt.EditRole:
             if index.column() != 0:
+                limit = self.limits[index.column()] if self.limits else None
+                if limit is not None and limit.read(value) is None:
+                    if self.flag is not None:
+                        self.flag(limit.message(value))
+                    return False
                 self._data[index.row()][index.column()] = int(value)
                 return True
             else:
@@ -1960,7 +1967,8 @@ class MainWindow(QMainWindow):
             self.actuator_parameters = json.load(f)
         with open('syringe_pump_parameters_list_30ml.json', ) as f:
             self.syringe_pump_parameters_list = json.load(f)
-        self.syringe_pump_parameters = self.syringe_pump_parameters_list[2]
+        # the row of the 100 ul that the reward volume box starts with (T68)
+        self.syringe_pump_parameters = self.syringe_pump_parameters_list[1]
         #
         rat_table_headers = ['name', 'sex', 'behavior', 'cue/goal', 'state', 'last session']
         # FUNCTION VARIABLES
@@ -2447,9 +2455,6 @@ class MainWindow(QMainWindow):
         self.button_close_video.setEnabled(False)
         self.button_close_video.clicked.connect(self.thread_close_video)
         self.label_state_video = QLabel('Idle')
-        label_host = QLabel('HOST')
-        self.line_edit_host = QLineEdit()
-        self.line_edit_host.setText('54321')
         label_fps = QLabel('fps:')
         self.line_edit_fps = QLineEdit()
         self.line_edit_fps.setText('30')
@@ -2514,6 +2519,7 @@ class MainWindow(QMainWindow):
         combo_box_reward_volume.setLineEdit(self.line_edit_reward_volume)
         self.line_edit_reward_volume.setText('100')
         self.line_edit_reward_volume.textChanged.connect(self.update_syringe_pump_table)
+        self.line_edit_reward_volume.editingFinished.connect(self.check_reward_volume)
         # Actuator Table label
         label_actuator_table = QLabel()
         label_actuator_table.setText('Actuator Parameters')
@@ -2526,7 +2532,12 @@ class MainWindow(QMainWindow):
         self.button_play_sound = QPushButton('Play Sound')
         self.button_play_sound.clicked.connect(self.button_mp_play_sound)
         self.line_edit_sound = QLineEdit()
-        self.line_edit_sound.setText('1')
+        self.line_edit_sound.setText('10')  # seconds of white noise
+        self.line_edit_sound.setToolTip('Seconds of white noise')
+        # ends the white noise that the Play Sound button started
+        self.sound_timer = QTimer(self)
+        self.sound_timer.setSingleShot(True)
+        self.sound_timer.timeout.connect(self.end_manual_sound)
 
         # LAYOUT
         button_grid = QGridLayout()
@@ -2576,8 +2587,6 @@ class MainWindow(QMainWindow):
 
         lower_left_grid.addWidget(self.button_close_video, 2, 0, 1, 16)
 
-        lower_left_grid.addWidget(label_host, 3, 0, 1, 3)
-        lower_left_grid.addWidget(self.line_edit_host, 3, 3, 1, 4)
         lower_left_grid.addWidget(label_varThreshold, 3, 7, 1, 2)
         lower_left_grid.addWidget(self.line_edit_varThreshold, 3, 9, 1, 4)
 
@@ -2628,7 +2637,8 @@ class MainWindow(QMainWindow):
             selectionBehavior=QTableView.SelectRows,
         )
         actuator_table_header = ['No.', 'Up Time', 'Down Time']
-        actuator_table_model = TableEditModel(actuator_table_header, self.actuator_parameters)
+        actuator_table_model = TableEditModel(actuator_table_header, self.actuator_parameters,
+                                              values.ACTUATOR_COLUMNS, self.flag_value_later)
         actuator_table.setModel(actuator_table_model)
         actuator_table.setSelectionBehavior(actuator_table.SelectRows)
         actuator_table.resizeRowsToContents()
@@ -2640,7 +2650,8 @@ class MainWindow(QMainWindow):
         )
         self.syringe_pump_table.setMaximumHeight(130)
         self.syringe_pump_table_header = ['No.', 'Fwd', 'Bkwd', 'Spd', 'Acl']
-        self.syringe_pump_table_model = TableEditModel(self.syringe_pump_table_header, self.syringe_pump_parameters)
+        self.syringe_pump_table_model = TableEditModel(self.syringe_pump_table_header, self.syringe_pump_parameters,
+                                                       values.PUMP_COLUMNS, self.flag_value_later)
         self.syringe_pump_table.setModel(self.syringe_pump_table_model)
         self.syringe_pump_table.setSelectionBehavior(self.syringe_pump_table.SelectRows)
         self.syringe_pump_table.resizeRowsToContents()
@@ -2689,6 +2700,45 @@ class MainWindow(QMainWindow):
         device_control.setLayout(v_box)
         return device_control
 
+    def flag_value(self, message):
+        # a typed value was refused: say so in the log and in a message, and send nothing
+        log_gui.warning('value refused: %s', message)
+        QMessageBox.warning(self, 'Invalid value', message)
+
+    def flag_value_later(self, message):
+        # the same from inside a table edit, where a message must wait for the edit to end
+        QTimer.singleShot(0, lambda: self.flag_value(message))
+
+    def read_value(self, field, limit):
+        # the whole number in a text field, or None (with a message) when it is not valid
+        number = limit.read(field.text())
+        if number is None:
+            self.flag_value(limit.message(field.text()))
+        return number
+
+    def read_video_settings(self):
+        # fps, shutter speed, ISO and motion threshold, or None when one is not valid
+        settings = []
+        for field, limit in ((self.line_edit_fps, values.VIDEO_FPS),
+                             (self.line_edit_shutter_speed, values.VIDEO_SHUTTER_SPEED),
+                             (self.line_edit_iso, values.VIDEO_ISO),
+                             (self.line_edit_varThreshold, values.VIDEO_THRESHOLD)):
+            number = self.read_value(field, limit)
+            if number is None:
+                return None
+            settings.append(number)
+        return settings
+
+    def check_reward_volume(self):
+        # when the box is left with a volume that has no row, put back the volume in use
+        text = self.line_edit_reward_volume.text()
+        if text in self.list_reward_volume:
+            return
+        for volume, row in zip(self.list_reward_volume, self.syringe_pump_parameters_list):
+            if row is self.syringe_pump_parameters:
+                self.line_edit_reward_volume.setText(volume)
+        self.flag_value(values.reward_volume_message(text))
+
     def update_syringe_pump_table(self):
         reward_volume = self.line_edit_reward_volume.text()
         if reward_volume == '50':
@@ -2705,7 +2755,8 @@ class MainWindow(QMainWindow):
             self.syringe_pump_parameters = self.syringe_pump_parameters_list[5]
 
         self.syringe_pump_table_header = ['No.', 'Fwd', 'Bkwd', 'Spd', 'Acl']
-        self.syringe_pump_table_model = TableEditModel(self.syringe_pump_table_header, self.syringe_pump_parameters)
+        self.syringe_pump_table_model = TableEditModel(self.syringe_pump_table_header, self.syringe_pump_parameters,
+                                                       values.PUMP_COLUMNS, self.flag_value_later)
         self.syringe_pump_table.setModel(self.syringe_pump_table_model)
 
     def all_barriers(self, direction):
@@ -3157,6 +3208,8 @@ class MainWindow(QMainWindow):
             self.line_edit_reward_volume.setText(str(data[7]))
         else:
             self.line_edit_reward_volume.setText('150')
+        # Qt reports no change when the text is the same, so the row is set here too (T68)
+        self.update_syringe_pump_table()
 
         self.init_session_data()
 
@@ -3195,6 +3248,7 @@ class MainWindow(QMainWindow):
             self.line_edit_reward_volume.setText(data[7])
         else:
             self.line_edit_reward_volume.setText('150')
+        self.update_syringe_pump_table()
 
     def add_seed(self, session_number, date):
         if sim.enabled() and sim.seed is not None:
@@ -7815,18 +7869,33 @@ class MainWindow(QMainWindow):
         self.sound_control.play_sound(sound_type)
 
     def button_mp_play_sound(self):
+        # white noise for the seconds in the field. The player runs in its own process and a
+        # timer ends it, so the window is not held. A click while the noise plays ends it
+        if self.sound_timer.isActive():
+            log_gui.info('white noise stopped')
+            self.end_manual_sound()
+            return
+        if self.state_session[0] == 1:
+            log_gui.warning('Play Sound ignored: the session already plays the white noise')
+            return
+        seconds = self.read_value(self.line_edit_sound, values.SOUND_SECONDS)
+        if seconds is None:
+            return
+        log_gui.info('white noise for %s s', seconds)
+        self.button_play_sound.setText('Stop Sound')
         self.mp_start_sound_process()
-        pass_sound_type = int(self.line_edit_sound.text())
-        if pass_sound_type == 1:
-            log_gui.info('setting sound to noise')
-            self.mp_play_sound(pass_sound_type)
-            time.sleep(10)
-        else:
-            log_gui.info('setting sound to quite')
-            self.mp_play_sound(pass_sound_type)
+        self.mp_play_sound(1)
+        self.sound_timer.start(seconds * 1000)
+
+    def end_manual_sound(self):
+        self.sound_timer.stop()
         self.mp_stop_sound_process()
+        self.button_play_sound.setText('Play Sound')
 
     def thread_run_video(self):
+        video_settings = self.read_video_settings()
+        if video_settings is None:
+            return
         # let main_window know video is running
         self.state_video[0] = 1
 
@@ -7834,10 +7903,7 @@ class MainWindow(QMainWindow):
 
         # trv: thread_run_video
         self.thread_trv = QThread()
-        self.worker_trv = WorkerVideoThread(int(self.line_edit_fps.text()),
-                                            int(self.line_edit_shutter_speed.text()),
-                                            int(self.line_edit_iso.text()),
-                                            int(self.line_edit_varThreshold.text()))
+        self.worker_trv = WorkerVideoThread(*video_settings)
         self.worker_trv.moveToThread(self.thread_trv)
 
         self.thread_trv.started.connect(self.worker_trv.run)
@@ -8022,6 +8088,11 @@ class MainWindow(QMainWindow):
         return True
 
     def thread_run_session(self, testing=False):
+        # a session reads these fields after it has started, so they are checked first
+        if self.read_video_settings() is None:
+            return
+        if self.read_value(self.line_edit_IR_lights, values.INFRARED_BRIGHTNESS) is None:
+            return
         if not testing and not self.storage_check():
             return
         self.button_open_stream_session.setEnabled(False)
@@ -8038,7 +8109,12 @@ class MainWindow(QMainWindow):
 
         self.label_trial_info.setText('Session Info\n\nTrial Info')
 
-        self.sound_control.start_player()
+        if self.sound_timer.isActive():
+            # the Play Sound button's noise is on: it goes on as the session's noise
+            self.sound_timer.stop()
+            self.button_play_sound.setText('Play Sound')
+        else:
+            self.sound_control.start_player()
         self.sound_control.play_sound(1)
 
         # Check if room lights are on and turn on IR lights
@@ -8484,7 +8560,7 @@ class MainWindow(QMainWindow):
             self.state_cue_list[3] = 0
             self.state_cue_list[4] = 0
         elif index == 1 and self.state_cue_list[index] == 1:
-            self.button_cue_list[index].setText('S CUE\nOFF')
+            self.button_cue_list[index].setText('E CUE\nOFF')
             self.button_cue_list[index].setStyleSheet('background-color: Azure')
             self.state_cue_list[index] = 0
             self.state_cue_list[4] = 1
@@ -8527,7 +8603,7 @@ class MainWindow(QMainWindow):
             self.state_cue_list[4] = 0
         elif index == 3 and self.state_cue_list[index] == 1:
             self.monitor_cue.blankDisplays()
-            self.button_cue_list[index].setText('S CUE\nOFF')
+            self.button_cue_list[index].setText('W CUE\nOFF')
             self.button_cue_list[index].setStyleSheet('background-color: Azure')
             self.state_cue_list[index] = 0
             self.state_cue_list[4] = 1
@@ -8591,8 +8667,10 @@ class MainWindow(QMainWindow):
         self.monitor_cue.turn_off_signal_power()
 
     def control_room_lights_bright_on(self):
-
-        self.modbus_room_lights.turn_on(int(self.line_edit_lights.text()))
+        brightness = self.read_value(self.line_edit_lights, values.ROOM_BRIGHTNESS)
+        if brightness is None:
+            return
+        self.modbus_room_lights.turn_on(brightness)
         time.sleep(0.25)
         self.monitor_cue.whiteDisplays()
         self.button_room_lights_ON.setEnabled(False)
@@ -8668,7 +8746,10 @@ class MainWindow(QMainWindow):
         self.state_room_lights[0] = 0
 
     def control_IR_lights_on(self):
-        self.modbus_room_lights.turn_on_IR(int(self.line_edit_IR_lights.text()))
+        brightness = self.read_value(self.line_edit_IR_lights, values.INFRARED_BRIGHTNESS)
+        if brightness is None:
+            return
+        self.modbus_room_lights.turn_on_IR(brightness)
         self.button_IR_lights_ON.setEnabled(False)
         self.button_IR_lights_OFF.setEnabled(True)
         self.state_IR_lights[0] = 1
@@ -8681,6 +8762,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.db_connection.close()
+        if self.sound_timer.isActive():
+            self.end_manual_sound()
         if self.state_session[0] == 1:
             self.thread_close_session()
         if self.state_video[0] == 1:
