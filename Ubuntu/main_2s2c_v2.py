@@ -3043,6 +3043,9 @@ class MainWindow(QMainWindow):
         self.subjects_table.verticalHeader().setVisible(False)
         self.subjects_table.setColumnHidden(7, True)
         self.subjects_table.setColumnHidden(8, True)
+        # the subject's start delay is no longer used or shown; the column stays in the
+        # database (T73 will take the delay from the session type)
+        self.subjects_table.setColumnHidden(10, True)
         delegate_align_center = AlignCenterDelegate(self.subjects_table)
         for i in range(10):
             self.subjects_table.setItemDelegateForColumn(i, delegate_align_center)
@@ -3176,7 +3179,6 @@ class MainWindow(QMainWindow):
             self.session_subject_table.setModel(self.session_subject_table_model)
 
     def open_add_subject_dialog(self):
-        # TODO: Add zero value to delay
         dialog = AddSubjectDialog(self)
         if dialog.exec() == QDialog.Accepted:
             self.subjects_model.add_subject(dialog.data)
@@ -3201,7 +3203,7 @@ class MainWindow(QMainWindow):
         self.label_last_session_data.setText(str(data[4]))
         self.label_cue_conf_data.setText(data[5])
         self.label_session_type_data.setText(data[6])
-        self.label_delay_data.setText(str(data[8]))
+        self.label_delay_data.setText('0')  # the subject's delay is not read (T73)
 
         reward_value = {'50', '100', '150', '200', '250', '300'}
         if str(data[7]) in reward_value:
