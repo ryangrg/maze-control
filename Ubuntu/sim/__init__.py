@@ -59,7 +59,11 @@ def load_program() -> ModuleType:
 
     if CODE_DIR not in sys.path:
         sys.path.insert(0, CODE_DIR)
-    return importlib.import_module(os.environ.get('MAZE_CONTROL_SIM_PROGRAM') or 'main_ryan')
+    program = importlib.import_module(os.environ.get('MAZE_CONTROL_SIM_PROGRAM') or 'main_ryan')
+    from sim import lines
+
+    lines.install(program)  # records the lines that run, when MAZE_CONTROL_SIM_LINES is set
+    return program
 
 
 def enabled() -> bool:

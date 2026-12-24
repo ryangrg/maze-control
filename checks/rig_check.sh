@@ -60,6 +60,7 @@ run maze main_ryan maze_check
 for program in main_ryan main_2s2c_v2; do
     run smoke_$program $program smoke
     run session_$program $program session_check
+    run button_$program $program button_check  # the window's buttons, clicked as an operator would
 done
 run log main_2s2c_v2 log_check  # only the program that logs through mazecontrol/log.py
 run traffic main_2s2c_v2 traffic_check
