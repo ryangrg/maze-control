@@ -115,6 +115,7 @@ CHECKED = hasattr(program, 'values')
 # T68: the row of pump values in use at start-up and after a 100 ul subject is added. The new
 # program has the row of the box (100 ul), main_ryan the row of 150 ul
 START_ROW = 1 if CHECKED else 2
+DELAY_NOTE = 'not read from the subject' if CHECKED else 'typed, T67'
 CUE_OFF_LETTER = CUE_LETTERS if CHECKED else 'NSSS'
 REFUSAL = 'Invalid value'
 
@@ -597,6 +598,47 @@ def check_start(window: Any, files: Files) -> None:
     print('passed  start: every tab reached with a click')
 
 
+def type_delay(window: Any, table: QTableView, row: int, subject_id: int) -> None:
+    """Show that main_ryan's Add To Session leaves the delay empty, then type a delay of 0.
+
+    Args:
+        window: The program's main window.
+        table: The subjects table.
+        row: The subject's row in the table.
+        subject_id: The subject's id in the database.
+    """
+    table.setCurrentIndex(table.model().index(row, 1))
+    click(button_named(window, 'Add To Session'))
+    assert window.label_delay_data.text() == '', window.label_delay_data.text()
+    type_into_cell(table, row, DELAY_COLUMN, '0')
+    assert rows('SELECT delay FROM subjects WHERE subject_id = ?', subject_id) == [(0,)]
+
+
+def add_to_session(window: Any, table: QTableView, row: int, subject_id: int) -> None:
+    """Put the subject into a session with Add To Session, and check the delay.
+
+    main_ryan needs the delay typed first. The new program hides the column and reads
+    nothing from it.
+
+    Args:
+        window: The program's main window.
+        table: The subjects table.
+        row: The subject's row in the table.
+        subject_id: The subject's id in the database.
+    """
+    assert table.isColumnHidden(DELAY_COLUMN) == CHECKED
+    if not CHECKED:
+        type_delay(window, table, row, subject_id)
+    table.setCurrentIndex(table.model().index(row, 1))
+    if CHECKED:  # a wrong row with the box still at the subject's volume (T68)
+        window.syringe_pump_parameters = window.syringe_pump_parameters_list[2]
+        assert window.line_edit_reward_volume.text() == SUBJECT[5]
+    click(button_named(window, 'Add To Session'))
+    assert window.label_delay_data.text() == '0', window.label_delay_data.text()
+    if CHECKED:  # the database column is left as the dialog made it, with no value
+        assert rows('SELECT delay FROM subjects WHERE subject_id = ?', subject_id) == [(None,)]
+
+
 def check_subject(window: Any, dialogs: Dialogs) -> None:
     """Add a subject through the dialog and put it into a session.
 
@@ -667,20 +709,11 @@ def check_subject(window: Any, dialogs: Dialogs) -> None:
     assert window.label_subject_name_data.text() == '', window.label_subject_name_data.text()
     assert not window.button_open_stream_session.isEnabled()
 
-    # The dialog stores no delay, and a session cannot run with an empty one (the session
-    # worker stops at int('') in the first trial; Docs/refactor_todo.md, T67). First the
-    # fault as it is, then the delay typed into the table, as on the rig.
-    table.setCurrentIndex(model.index(row, 1))
-    click(to_session)
-    assert window.label_delay_data.text() == '', window.label_delay_data.text()
-    type_into_cell(table, row, DELAY_COLUMN, '0')
-    assert rows('SELECT delay FROM subjects WHERE subject_id = ?', subject_id) == [(0,)]
-    table.setCurrentIndex(model.index(row, 1))
-    if CHECKED:  # a wrong row with the box still at the subject's volume (T68)
-        window.syringe_pump_parameters = window.syringe_pump_parameters_list[2]
-        assert window.line_edit_reward_volume.text() == SUBJECT[5]
-    click(to_session)
-    assert window.label_delay_data.text() == '0', window.label_delay_data.text()
+    # The dialog stores no delay. In main_ryan a session cannot run with an empty one (the
+    # session worker stops at int('') in the first trial; Docs/refactor_todo.md, T67): first
+    # the fault as it is, then the delay typed into the table, as on the rig. The new
+    # program does not read or show the subject's delay, and the session's delay is 0
+    add_to_session(window, table, row, subject_id)
     assert window.label_subject_id_data.text() == str(subject_id)
     assert window.label_subject_name_data.text() == SUBJECT[0]
     assert window.label_sex_data.text() == SUBJECT[1]
@@ -699,8 +732,9 @@ def check_subject(window: Any, dialogs: Dialogs) -> None:
     assert window.button_open_stream_session.isEnabled(), 'Start Session is not enabled'
     assert len(window.session_general_info['action_vector_list']) > 0
     print(
-        'passed  subject: session type and delay typed into the table, subject added to the '
-        f'session; a {SUBJECT[5]} ul subject gets the {VOLUMES[START_ROW]} ul row (T68)'
+        'passed  subject: session type typed into the table, subject added to the session '
+        f'with a delay of 0 ({DELAY_NOTE}); '
+        f'a {SUBJECT[5]} ul subject gets the {VOLUMES[START_ROW]} ul row (T68)'
     )
 
 
