@@ -37,7 +37,7 @@ sys.path.insert(0, sim.CODE_DIR)
 
 # main_ryan, or the one MAZE_CONTROL_SIM_PROGRAM names
 program: Any = sim.load_program()
-if program.mzc.Instrument is not FakeInstrument:
+if getattr(program, 'modbus', program.mzc).Instrument is not FakeInstrument:
     raise SystemExit('the serial bus was not replaced')
 from PyQt5.QtCore import (  # noqa: E402 (Qt is loaded after the simulation guard and the program)
     QEventLoop,

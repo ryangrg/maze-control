@@ -2,14 +2,16 @@
 
     MAZE_CONTROL_SIM=1 python -m sim.traffic_check
 
-Device part: the program's own ModbusCommunication is given a stand-in device that fails a
-set number of times, and the lines it logs and the number of times it sends are compared
-with what is expected. Frame part: a FrameWatch is fed a stream with a gap, a late frame and
-a repeated frame. Needs no GUI.
+Device part: the program's own bus object (mazecontrol/modbus.py) is given a stand-in device
+that fails a set number of times. The lines it logs and the number of times it sends are
+compared with what is expected. Frame part: a FrameWatch is fed a stream with a gap, a late
+frame and a repeated frame. Needs no GUI.
 """
 
 import logging
 import sys
+import types
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -38,6 +40,7 @@ class FailingDevice:
 
     def __init__(self, failures: int) -> None:
         self.address = DEVICE
+        self.serial = types.SimpleNamespace()  # takes the settings the bus puts on a port
         self.sent = 0
         self._failures = failures
 
@@ -60,6 +63,11 @@ class FailingDevice:
         return READ_VALUE
 
 
+def _made(device: FailingDevice, path: str, address: int) -> FailingDevice:
+    """Hand the bus a device that already exists, in place of opening a port."""
+    return device
+
+
 class Lines(logging.Handler):
     """Keeps every line of one logger as (level name, text)."""
 
@@ -79,9 +87,9 @@ class Lines(logging.Handler):
 
 def _device_problems() -> list[str]:
     """Send commands to failing devices and return what is wrong with the lines, if anything."""
-    from mazecontrol import devices
+    from mazecontrol import modbus
 
-    devices.time.sleep = lambda seconds: None  # the half-second wait after a failed write
+    modbus.time.sleep = lambda seconds: None  # the half-second wait after a failed write
     problems = []
     cases: list[tuple[str, int, int, list[str]]] = [
         # command, failures, commands sent, levels logged
@@ -95,24 +103,25 @@ def _device_problems() -> list[str]:
         ('read_register', TRIES, TRIES, ['WARNING', 'WARNING', 'WARNING', 'ERROR']),
     ]
     for command, failures, sent, levels in cases:
-        bus = devices.ModbusCommunication.__new__(devices.ModbusCommunication)
-        bus.connection_to_server = FailingDevice(failures)
+        device = FailingDevice(failures)
+        bus = modbus.Bus(connect=partial(_made, device))
+        bus.add(DEVICE)
         kept = Lines('maze.devices')
         answered = failures < TRIES
         result: Any
         expected: Any
         if command == 'write_register':
-            result, expected = bus.mc_write_register(0, 1), (True if answered else None)
+            result, expected = bus.write_register(DEVICE, 0, 1), (True if answered else None)
         elif command == 'write_registers':
-            result, expected = bus.mc_write_registers(0, [1, 2]), (True if answered else None)
+            result, expected = bus.write_registers(DEVICE, 0, [1, 2]), (True if answered else None)
         else:
-            result, expected = bus.mc_read_register(5), (READ_VALUE if answered else None)
+            result, expected = bus.read_register(DEVICE, 5), (READ_VALUE if answered else None)
         logging.getLogger('maze.devices').removeHandler(kept)
         case = f'{command} with {failures} failures'
         if result != expected:
             problems.append(f'{case}: returned {result}, not {expected}')
-        if bus.connection_to_server.sent != sent:
-            problems.append(f'{case}: sent {bus.connection_to_server.sent} times, not {sent}')
+        if device.sent != sent:
+            problems.append(f'{case}: sent {device.sent} times, not {sent}')
         if kept.levels() != levels:
             problems.append(f'{case}: logged {kept.levels()}, not {levels}')
         for level, text in kept.lines:

@@ -10,7 +10,7 @@ import zmq
 from mazecontrol import devices as mzc
 import local_config
 import sim
-from mazecontrol import frames, log, storage, values
+from mazecontrol import frames, log, modbus, storage, values
 
 # One logger for each part of the program (see mazecontrol/log.py).
 log_gui = log.get('gui')
@@ -1944,19 +1944,13 @@ class MainWindow(QMainWindow):
             self.sound_control = SoundControl()
 
         # MODBUS CLASSES
-        timeout_arduino_modbus = 0.05
-        timeout_raspi_modbus = 0.25
-        self.modbus_actuator_list = []
-        modbus_actuator_id = [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 18, 19, 20, 17]
-        for i in modbus_actuator_id:
-            self.modbus_actuator_list.append(mzc.Actuator(i, timeout_arduino_modbus, 1))
-
-        self.modbus_syringe_pump_list = []
-        modbus_syringe_pump_id = [4, 16, 12, 8]
-        for i in modbus_syringe_pump_id:
-            self.modbus_syringe_pump_list.append(mzc.SyringePump(i, timeout_arduino_modbus, 1))
-
-        self.modbus_room_lights = mzc.RoomLights(21, timeout_arduino_modbus, 1)
+        # One bus object owns the serial port; every device command goes through it.
+        self.modbus_bus = modbus.Bus(1)
+        self.modbus_actuator_list = [
+            modbus.Actuator(self.modbus_bus, i) for i in modbus.ACTUATOR_IDS]
+        self.modbus_syringe_pump_list = [
+            modbus.SyringePump(self.modbus_bus, i) for i in modbus.PUMP_IDS]
+        self.modbus_room_lights = modbus.RoomLights(self.modbus_bus, modbus.LIGHTS_ID)
 
         if sim.enabled():
             from sim.devices import make_stimulus_display

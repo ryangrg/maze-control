@@ -60,6 +60,7 @@ if not sim.enabled():
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from sim import record
+from sim.bus import ACTUATOR_IDS
 from sim.tracker import subject
 
 program: Any = sim.load_program()
@@ -753,7 +754,7 @@ def check_barriers(window: Any, files: Files) -> None:
             assert len(sent) == 1, (i, sent)
             # command, PWM, stroke time from the table, ramp step, ramp time
             assert sent[0]['values'] == [value, 255, files.actuators[i][value], 1, 300], sent
-            assert sent[0]['id'] == window.modbus_actuator_list[i].connection_to_server.address
+            assert sent[0]['id'] == ACTUATOR_IDS[i]
             assert button.text().endswith(label), button.text()
             assert window.state_barrier_list[i] == state
     click(window.button_barrier_list[5])  # one barrier already up: All UP must skip it

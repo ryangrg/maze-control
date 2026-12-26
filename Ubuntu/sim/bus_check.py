@@ -272,11 +272,11 @@ def _fault_problems(clock: Clock) -> list[str]:
 def _program_problems(clock: Clock) -> list[str] | None:
     """Check the program's own device classes on the bus. None when they cannot be loaded."""
     try:
-        from mazecontrol import devices
+        from mazecontrol import modbus
     except ImportError as error:
         print(f'program part skipped: {error}')
         return None
-    devices.time = clock
+    modbus.time = clock  # type: ignore[assignment]  # the check's clock stands in for time
     problems = []
     # (stroke's middle time in ms, levels logged, door up afterwards)
     cases = [
@@ -285,7 +285,7 @@ def _program_problems(clock: Clock) -> list[str] | None:
         (1450, ['DEBUG', 'WARNING', 'WARNING', 'WARNING', 'ERROR'], 1),  # it outlasts all three
     ]
     for middle, levels, door_up in cases:
-        door = devices.Actuator(B3, TIMEOUT, 1)
+        door = modbus.Actuator(modbus.Bus(1, TIMEOUT), B3)
         kept = Lines('maze.devices')
         door.move_up(255, middle, 1, 300)
         door.move_down(255, middle, 1, 300)  # sent while the door is still rising

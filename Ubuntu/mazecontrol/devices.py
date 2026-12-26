@@ -9,7 +9,6 @@ Created on Thu Jun 24 16:20:50 2021
 import subprocess
 import time
 import threading
-import minimalmodbus
 import pyaudio
 import numpy as np
 import zmq
@@ -21,13 +20,7 @@ from mazecontrol import log
 
 _log = log.get('devices')
 
-# In SIL mode (MAZE_CONTROL_SIM=1) the serial bus is replaced by a recorder; see sim/__init__.py
-if sim.enabled():
-    from sim.devices import FakeInstrument as Instrument
-    import sim.clock
-    time = sim.clock.time_module()  # so a wait after a failed command is session time
-else:
-    Instrument = minimalmodbus.Instrument
+# The Modbus devices (barriers, pumps, room lights) are in mazecontrol/modbus.py.
 
 def update_json(file_name, key, value):
     with open(file_name, 'r+') as f:
@@ -42,145 +35,6 @@ def get_value_json(file_name, key):
         json_file = json.load(f)
         value = json_file[key]
     return value
-
-class ModbusCommunication:
-    tries = 3
-
-    def __init__(self, server_id, timeout, port):
-        if port == 1:
-            self.connection_to_server = Instrument('/dev/ttyUSB0',
-                                                   server_id)
-        elif port == 2:
-            self.connection_to_server = Instrument('/dev/ttyUSB1',
-                                                   server_id)
-        self.connection_to_server.serial.baudrate = 9600
-        self.connection_to_server.serial.timeout = timeout
-        #self.connection_to_server.serial.write_timeout = 0.5
-        self.connection_to_server.debug = False
-        self.connection_to_server.handle_local_echo = False
-        self.connection_to_server.close_port_after_each_call = False
-
-    def _send(self, what, register, values, call, pause):
-        """Send one command to the device, up to `tries` times, and log every attempt.
-
-        DEBUG for an attempt that was answered, WARNING for one that failed (the error's
-        class says how: NoResponseError is a time-out), ERROR when the last attempt failed.
-        `pause` is the wait in seconds after a failed attempt. The first answer ends the
-        sending. Returns True for an answered write, the device's answer for a read, and
-        None when no attempt was answered.
-        """
-        device = self.connection_to_server.address
-        for attempt in range(1, self.tries + 1):
-            started = log.now()
-            try:
-                answer = call()
-            except IOError as error:
-                _log.warning('device %s %s register %s %s: failed, attempt %s of %s, %d ms: %s: %s',
-                             device, what, register, values, attempt, self.tries,
-                             (log.now() - started) * 1000, type(error).__name__, error)
-                if attempt == self.tries:
-                    _log.error('device %s %s register %s %s: gave up after %s attempts',
-                               device, what, register, values, self.tries)
-                if pause:
-                    time.sleep(pause)
-                continue
-            _log.debug('device %s %s register %s %s: answer %s, attempt %s, %d ms',
-                       device, what, register, values, answer, attempt,
-                       (log.now() - started) * 1000)
-            return True if answer is None else answer
-        return None
-
-    def mc_write_register(self, start_address, value):
-        # True when the device answered, None when it did not
-        return self._send('write_register', start_address, value,
-                          lambda: self.connection_to_server.write_register(start_address, value),
-                          pause=0.50)
-
-    def mc_write_registers(self, start_address, values):
-        # True when the device answered, None when it did not
-        return self._send('write_registers', start_address, values,
-                          lambda: self.connection_to_server.write_registers(start_address, values),
-                          pause=0.50)
-
-    def mc_read_register(self, register_address):
-        # The register's value, or None when the device did not answer. (The original read
-        # `tries` times whatever the answer and returned nothing.)
-        return self._send('read_register', register_address, '',
-                          lambda: self.connection_to_server.read_register(register_address),
-                          pause=0)
-
-
-class Actuator(ModbusCommunication):
-    def __init__(self, server_id, timeout, port):
-        super().__init__(server_id, timeout, port)
-
-    def move_up(self, max_PWM, mid_move_time, deceleration_step, end_move_time):
-        self.move = 1  # this tells acutuator to move up
-        super().mc_write_registers(0, [self.move, max_PWM, mid_move_time, deceleration_step, end_move_time])
-
-    def move_up_single(self):
-        super().mc_write_register(0, 1)
-
-    def move_down(self, max_PWM, mid_move_time, deceleration_step, end_move_time):
-        self.move = 2  # this tells actuator to move down
-        super().mc_write_registers(0, [self.move, max_PWM, mid_move_time, deceleration_step, end_move_time])
-
-    def move_down_single(self):
-        super().mc_write_register(0, 2)
-
-    def update_parameters(self, max_PWM, mid_move_time_up, mid_move_time_down, deceleration_step, end_move_time):
-        super().mc_write_registers(1, [max_PWM, mid_move_time_up, mid_move_time_down, deceleration_step, end_move_time])
-
-    def get_cycle_count(self):
-        # holding register 5 on accutator has cycle count
-        return super().mc_read_register(5)
-
-
-class RoomLights(ModbusCommunication):
-    def __init__(self, server_id, timeout, port):
-        super().__init__(server_id, timeout, port)
-
-    def turn_on(self, PWM_brightness=250):
-        super().mc_write_register(0, PWM_brightness)
-
-    def turn_off(self):
-        super().mc_write_register(0, 0)
-
-    def turn_on_IR(self, PWM_IR_brightness=250):
-        super().mc_write_register(1, PWM_IR_brightness)
-
-    def turn_off_IR(self):
-        super().mc_write_register(1, 0)
-
-    def set_brightness(self, PWM_brightness):
-        super().mc_write_register(0, PWM_brightness)
-
-    def get_brightness(self):
-        return super().mc_read_register(int(0))
-
-    def set_IR_brightness(self, PWM_IR_brightness):
-        super().mc_write_register(1, PWM_IR_brightness)
-
-
-class SyringePump(ModbusCommunication):
-    def __init__(self, server_id, timeout, port):
-        super().__init__(server_id, timeout, port)
-        self.fluid_empty = False
-
-    def deliver_reward(self, num_steps, step_back, motor_speed, accel, pulseWidth=25):
-        super().mc_write_registers(0, [num_steps, step_back, motor_speed, accel, pulseWidth])
-
-    def get_time(self):
-        tc1 = super().mc_read_register(5)
-        time.sleep(0.01)
-        tc2 = super().mc_read_register(6)
-        time.sleep(0.01)
-        tc3 = super().mc_read_register(7)
-        if None in (tc1, tc2, tc3):
-            return None
-        time_delivery = (tc1*10000 + tc2*100 + tc3)/1000
-        return(time_delivery)
-
 
 class StimulusDisplay:
 
