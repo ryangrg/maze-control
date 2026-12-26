@@ -104,7 +104,9 @@ class WorkerDeviceControlThread(QObject):
                 break
 
         # 3 Check barrier states and emit signal to actuator control
-        intermodbus_sleep_time = 0.250
+        # Rest after each barrier command: 10 ms (Ryan, 2026-12-25; Docs/rig_facts.md 1.7).
+        # Every command of one change must be out before the first stroke ends.
+        intermodbus_sleep_time = 0.010
         # Shift indexes such that barriers close right behind animal
         # when pretrial configuration (2) action happens.
         # Check if pretrial in east start arm (also this condition is ok
