@@ -25,7 +25,7 @@ in the sections below.
 | Item | What | Status | Left to do, or note |
 |---|---|---|---|
 | T1 | Remove dead cue-light code and the LGTOM session type | **Done** |  |
-| T2 | One Modbus bus object per serial port, with a lock and reads that return values | Not started |  |
+| T2 | One Modbus bus object per serial port, with a lock and reads that return values | Structure built (2026-12-25) | The gap and the quiet after a failure are still to do |
 | T3 | Merge the rig's newer `main_ryan` code | **Done** | On-Off Imaging is in the new program; the data drive is T4 |
 | T4 | Session data folder in the local config | **Done** | In `main_2s2c_v2.py`; the internal drive is too small for a fifth of recording days, see T4 |
 | T5 | Runtime files out of git | **Done** |  |
@@ -37,7 +37,7 @@ in the sections below.
 | T11 | Non-blocking actuator firmware | Not started | Covered by T60 |
 | T12 | Light firmware: limit PWM to 0–255 | Not started |  |
 | T13 | Confirm the light board type | **Done** |  |
-| T14 | Name the pump time registers and their decoding | Not started |  |
+| T14 | Name the pump time registers and their decoding | **Done** | With T2 (2026-12-25) |
 | T15 | Tidy up the rig at cutover | Not started |  |
 | T16 | Retune or drop the 250 ms barrier stagger | Decided: 10 ms of rest (2026-12-25) | Built with T42 |
 | T17 | White noise level and band | Not started |  |
@@ -611,6 +611,17 @@ serial timing).
    The 250 ms barrier stagger stays in `main_ryan.py` for now (T16). The SIL recorder replaces
    `minimalmodbus.Instrument`, below the classes T2 rewrites, so its register-level log should
    be unchanged by T2 apart from timing.
+   **Structure built 2026-12-25** in `Ubuntu/mazecontrol/modbus.py`, with the same commands,
+   tries and pauses as before: `Bus` (one per port, one command at a time under a lock,
+   reads return their value, a final failure returns None and logs an error), the device
+   classes `Actuator`, `SyringePump` and `RoomLights` on a bus and an ID, the device IDs,
+   registers and command codes as named constants. The Modbus classes are gone from
+   `mazecontrol/devices.py`, with the methods nothing called (`update_parameters`, which
+   would have overwritten the cycle count, the single-register moves, the brightness
+   setters). `main_2s2c_v2.py` builds one bus and its devices from the module's ID lists.
+   Still to do, each as its own behaviour change: 10 ms of silence between exchanges, and
+   2.5 s of quiet after a failed exchange in place of the 0.5 s pause. Until the device
+   worker exists (T42) a quiet of 2.5 s would hold the window, so it waits for T42.
 
 ## Next
 
@@ -723,6 +734,8 @@ serial timing).
   many. (rig)
 - **T12 [P5] Light firmware: clamp PWM to 0–255** (values above 255 wrap on the 8-bit timer). (rig)
 - **T14 Pump `get_time`**: name the registers 5–7 and the `tc1*10000 + tc2*100 + tc3` decoding.
+  **Done 2026-12-25** with T2: `SyringePump.delivery_time` and the `PUMP_TIME_*` registers in
+  `mazecontrol/modbus.py`.
 - **T15 Rig tidy-up at cutover**: PyCharm run config on `~/maze-control`; the live file is
   `main_ryan .py` (space in the name); archive the dated copies of `main_ryan` (leave other
   people's files alone); the rig's `~/.ssh/config` sets `User root` for every host.
