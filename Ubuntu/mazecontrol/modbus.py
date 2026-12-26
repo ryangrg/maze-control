@@ -1,6 +1,7 @@
 """The maze's Modbus devices: the barriers, the syringe pumps and the room lights.
 
-One `Bus` owns one serial port. Every exchange on that port goes through it, one at a time.
+One `Bus` owns one serial port. Every exchange on that port goes through it, one at a time,
+with a short silence after each.
 The device classes (`Actuator`, `SyringePump`, `RoomLights`) take a bus and a device ID and
 turn an action into register writes. The register layouts are those of the sketches in
 `Arduino/`. Measured facts about the bus are in `Docs/rig_facts.md`.
@@ -33,6 +34,9 @@ else:
 PORTS = {1: '/dev/ttyUSB0', 2: '/dev/ttyUSB1'}
 BAUD_RATE = 9600
 TIMEOUT = 0.05  # seconds to wait for a device's answer
+# Seconds of silence on the port after every exchange, answered or not. Measured: reads
+# were answered in full down to 5 ms (Docs/rig_facts.md, section 1).
+SILENCE = 0.010
 
 # Device IDs, in the order of the program's lists (barriers A1 to A16, pumps R1 to R4).
 ACTUATOR_IDS = (1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 18, 19, 20, 17)
@@ -90,6 +94,7 @@ class Bus:
         self._connect = connect or Instrument
         self._connections: dict[int, Any] = {}
         self._lock = threading.RLock()
+        self._free_at = 0.0  # the time from which the next exchange may start
 
     def add(self, device: int) -> None:
         """Open the connection to one device.
@@ -134,10 +139,12 @@ class Bus:
         """
         with self._lock:
             for attempt in range(1, self.tries + 1):
+                self._keep_silence()
                 started = log.now()
                 try:
                     answer = call()
                 except OSError as error:
+                    self._free_at = time.time() + SILENCE
                     _log.warning(
                         'device %s %s register %s %s: failed, attempt %s of %s, %d ms: %s: %s',
                         device, what, register, values, attempt, self.tries,
@@ -156,8 +163,15 @@ class Bus:
                     device, what, register, values, answer, attempt,
                     (log.now() - started) * 1000,
                 )  # fmt: skip
+                self._free_at = time.time() + SILENCE
                 return True if answer is None else answer
         return None
+
+    def _keep_silence(self) -> None:
+        """Wait until the silence after the last exchange is over."""
+        wait = self._free_at - time.time()
+        if wait > 0:
+            time.sleep(min(wait, SILENCE))  # never longer, even if the clock was set back
 
     def write_register(self, device: int, register: int, value: int) -> bool | None:
         """Write one register.
