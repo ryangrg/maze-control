@@ -39,7 +39,7 @@ in the sections below.
 | T13 | Confirm the light board type | **Done** |  |
 | T14 | Name the pump time registers and their decoding | Not started |  |
 | T15 | Tidy up the rig at cutover | Not started |  |
-| T16 | Retune or drop the 250 ms barrier stagger | Not started | After T60 |
+| T16 | Retune or drop the 250 ms barrier stagger | Decided: 10 ms of rest (2026-12-25) | Built with T42 |
 | T17 | White noise level and band | Not started |  |
 | T18 | Fix or delete `update_actuator_parameters` | **Done** | Deleted from `main_2s2c_v2.py` |
 | T19 | Pi addresses in an ignored local config | **Done** |  |
@@ -728,6 +728,7 @@ serial timing).
   people's files alone); the rig's `~/.ssh/config` sets `User root` for every host.
 - **T16 [P6] Retune or drop the 250 ms barrier stagger** after the firmware fix; keep it if the
   12 V rail needs it. (rig) (protocol)
+  **Decided 2026-12-25: 10 ms of rest**, without waiting for the firmware. See T42.
 - **T17 White noise level and band**: N(0,1) into float32 clips about 32% of samples, and the
   noise runs to 96 kHz while the Methods state 50 Hz–20 kHz at about 60 dB. (protocol)
 - **T21 Move the cue-display buttons to where the UV buttons were.** In the control-panel grid
@@ -1367,6 +1368,16 @@ serial timing).
   worker with a command queue, one owner per serial bus; (4) give the simulated bus a write
   time so the SIL log shows the spacing. Do it together with T2. The SIL device log is the
   before/after check. (rig for step 1)
+  **Step 2 decided (Ryan, 2026-12-25): 10 ms of rest after each barrier command**, in
+  place of the 250 ms, wherever the new device code sends a barrier change. Measured with
+  the rig checker (`Docs/rig_facts.md` section 1.7): all 16 barriers 48 ms apart, every
+  command answered, no board reset. At 144 ms apart a barrier was deaf after its lowering,
+  so every command of one change goes out before the first stroke ends. Each intersection
+  has its own power supply. The session path already sends its barrier commands with no
+  rest, so this changes the action-vector test button's worker and sets the rule for the
+  device worker of step 3. **The test button's worker in `main_2s2c_v2.py` rests 10 ms since
+  2026-12-25.** Step 1 is still open: the checker measured its own spacing, not
+  the session's.
 - **T18 `update_actuator_parameters` is broken and unused**: it indexes with `i` instead of
   `list_index` (pyflakes: undefined name), so it would raise if called; nothing calls it. Delete it
   or fix it with T2. **Deleted 2026-12-20** from `main_2s2c_v2.py`. `Actuator.update_parameters`

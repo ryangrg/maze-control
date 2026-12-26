@@ -33,6 +33,11 @@ Do not put addresses, serial numbers or account names in this file. The reposito
   sketch. The sketches set no time-out, so the library's defaults apply (section 1.5).
 - **Unknown**: which ArduinoModbus version is on the boards. The copy in the lab's Arduino
   folder is 1.0.1 with ArduinoRS485 1.0.0. Section 1.5 reads that copy.
+- Each intersection's barriers have their own power supply, bought to carry the start
+  current of all the barriers of that intersection at once (Ryan, 2026-12-25, from
+  memory). Not tested. The intersections are East (A1 to A3), North (A4 to A6), West
+  (A7 to A9), South (A10 to A12) and the centre (A13 to A16), from the door registry of
+  the shared context package.
 - The bus is a two-wire design (Ryan, 2026-12-22), so every board is on the same pair as
   the computer and as every other board.
 
@@ -227,6 +232,21 @@ tracker's video. Adapter timer at 16 ms. All ran as predicted.
   and 800 steps/s2): each pump reports 2.75 s for the delivery. The AccelStepper formula
   gives 2.91 s. Each answered a read 4.4 s after the command. Where its silent time ends
   was not searched.
+- **Measured** (shorter rests, one run each): all 16 barriers raised and lowered with
+  commands 80 ms apart (50 ms of rest) and 48 ms apart (10 ms of rest). Every command was
+  answered, every stroke ended, every cycle count rose by one and no board was reset. At
+  those spacings all 16 commands are out (1.2 s and 0.7 s) before the shortest stroke ends
+  (1.5 s). Groups of 3 and of 8 barriers passed at 144, 80 and 48 ms.
+- **Measured** (one run): all 16 with commands 144 ms apart (100 ms of rest). The
+  commands take 2.2 s, so the first strokes end while later commands are on the wire.
+  After the lowering, the first barrier did not answer a read 2.2 s after its stroke
+  ended, 1.7 s after the last command to another barrier. It had lowered (cycle count up
+  by one) and answered after 2.5 s of quiet. This is the fault of the frame-in-flight
+  test, seen in a barrier change. The same change 288 ms apart passed once, so the fault
+  depends on where a frame falls against the end of a stroke.
+- **Inferred**: a barrier change is safest when every command is sent before the first
+  stroke ends, and nothing is sent to a barrier for 2.5 s after the last traffic that
+  overlapped the end of its stroke.
 - **Unknown**: the spacing of the barrier commands in a real session, where the program's
   own code sends them.
 
