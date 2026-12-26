@@ -67,6 +67,8 @@ run traffic main_2s2c_v2 traffic_check
 run bus main_2s2c_v2 bus_check
 run storage main_2s2c_v2 storage_check  # only the program that reads mazecontrol/storage.py
 run upload main_2s2c_v2 upload_check  # the nightly upload, with a local folder standing in for Box
+run rig_tests main_2s2c_v2 rig_tests_check  # the rig checker's tests, against the device models
+run rig_checker main_2s2c_v2 rig_checker_check  # the rig checker's window, clicked
 if [ -n "$SET" ]; then
     $PY -m sim.rat_batch $OUT/reference --workers 4 --first-instance 51 --only "$SET" > /dev/null &
     MAZE_CONTROL_SIM_PROGRAM=main_2s2c_v2 $PY -m sim.rat_batch $OUT/changed --workers 4 --first-instance 61 --only "$SET" > /dev/null &
