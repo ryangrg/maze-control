@@ -46,6 +46,7 @@ PUMP_ROW = 1  # the row of the 100 ul reward
 
 COMMAND_REGISTER = 0
 CYCLES_REGISTER = 5
+MAX_PWM_REGISTER = 1
 WHITE_REGISTER = 0
 INFRARED_REGISTER = 1
 PUMP_TIME_REGISTERS = (5, 6, 7)
@@ -60,6 +61,16 @@ END_MOVE_MS = 300
 FLOOR_PWM = {UP: 100, DOWN: 70}
 PULSE_WIDTH = 25
 STAGGER = 0.25  # seconds the program waits after each barrier command of one change
+SHORT_GAPS_MS = (100, 50, 10)  # shorter rests to try in place of STAGGER
+# The barriers of each intersection, as places in the program's list (the shared context
+# package's door registry). Each intersection has its own power supply (Ryan, 2026-12-25).
+INTERSECTIONS = (
+    ('East', 0, 3),
+    ('North', 3, 6),
+    ('West', 6, 9),
+    ('South', 9, 12),
+    ('Centre', 12, 16),
+)
 
 ANSWER_TIMEOUT = 0.30  # seconds; an answer is complete within 24 ms (rig_facts 1.2)
 PROGRAM_TIMEOUT = 0.05  # seconds; the control program's time-out for an answer
@@ -771,11 +782,29 @@ def frame_in_flight(run: Run, barrier: Barrier, idle: Barrier) -> tuple[str, dic
     return f'{barrier.name} answered right after {answered} of {len(ends)} stroke ends', data
 
 
-def barrier_change(run: Run, barriers: list[Barrier]) -> tuple[str, dict[str, Any]]:
-    """Raise and lower several barriers the way a session does, 0.25 s apart.
+def _boards_reset(run: Run, strokes: list[Stroke]) -> list[str]:
+    """Name the barriers whose board no longer holds the values of its last move command.
+
+    The sketch keeps the command's maxPWM in register 1 until the next command. A board
+    that was reset, as by a supply that sagged, starts with 0 there.
+    """
+    values = [run.read(stroke.barrier.device, MAX_PWM_REGISTER).value for stroke in strokes]
+    return [s.barrier.name for s, value in zip(strokes, values, strict=True) if value != MAX_PWM]
+
+
+def barrier_change(
+    run: Run, barriers: list[Barrier], gap: float = STAGGER
+) -> tuple[str, dict[str, Any]]:
+    """Raise and lower several barriers one after the other, as a session does.
 
     After the last stroke's predicted end every barrier is read: its command register
-    must be 0. After the lowering every cycle count must have risen by one.
+    must be 0 and it must still hold the command's values. After the lowering every cycle
+    count must have risen by one.
+
+    Args:
+        run: The test's use of the bus.
+        barriers: The barriers to move, in the order of their commands.
+        gap: Seconds of rest after each command. The default is the control program's.
 
     Returns:
         The line for the list, the times of the move commands and their spacing.
@@ -786,13 +815,16 @@ def barrier_change(run: Run, barriers: list[Barrier]) -> tuple[str, dict[str, An
         strokes = []
         for barrier in barriers:
             strokes.append(run.start_stroke(barrier, direction))
-            run.rest(STAGGER)
+            run.rest(gap)
         last = max(stroke.end for stroke in strokes) + MARGIN + EEPROM_WRITE
         ended = [run.read(stroke.barrier.device, at=last) for stroke in strokes]
         still = [s.barrier.name for s, read in zip(strokes, ended, strict=True) if read.value]
         run.expect(not still, f'{label}: the command register is not 0 on {", ".join(still)}')
+        reset = _boards_reset(run, strokes)
+        run.expect(not reset, f'{label}: BOARD RESET during the change: {", ".join(reset)}')
         starts = [stroke.start for stroke in strokes]
         data[label] = {
+            'reset': reset,
             'write_ms': [round(stroke.write_ms, 1) for stroke in strokes],
             'spacing_ms': [round((b - a) * MS) for a, b in zip(starts, starts[1:], strict=False)],
             'ended': sum(read.value == 0 for read in ended),
@@ -802,10 +834,10 @@ def barrier_change(run: Run, barriers: list[Barrier]) -> tuple[str, dict[str, An
         run.expect_cycles(barrier, count, 1)
     words = [
         f'{label}: {data[label]["ended"]} of {len(barriers)} strokes ended, '
-        f'commands {min(data[label]["write_ms"]):.0f} to {max(data[label]["write_ms"]):.0f} ms'
+        f'commands {max(data[label]["spacing_ms"])} ms apart'
         for _, label in DIRECTIONS
     ]
-    return '; '.join(words), data
+    return '; '.join(words) + '; no board reset', data
 
 
 def lower_all(run: Run) -> tuple[str, dict[str, Any]]:
@@ -976,6 +1008,28 @@ def build(rig: Rig) -> list[Test]:
             round(by_time[-1].up_ms / MS * 2 + 2 * len(barriers) * (STAGGER + 0.05) + 2 * HOLD + 4),
             partial(barrier_change, barriers=list(barriers)),
         ),
+    ]
+    shortest = SHORT_GAPS_MS[-1]
+    groups = [
+        (f'gap_{name}_{shortest}ms', f'{name} intersection', barriers[start:end], shortest)
+        for name, start, end in INTERSECTIONS
+    ]
+    groups += [
+        (f'gap_{len(barriers)}_{gap_ms}ms', f'All {len(barriers)} barriers', list(barriers), gap_ms)
+        for gap_ms in SHORT_GAPS_MS
+    ]
+    tests += [
+        Test(
+            key,
+            'Shorter gap between barrier commands',
+            f'{title}: up with {gap_ms} ms of rest after each command, then down',
+            f'{", ".join(b.name for b in group)} rise almost together, all the way, and go down.'
+            ' Watch for a barrier that stalls or stops short.',
+            BARRIERS_MOVE,
+            round(max(_stroke_time(b) for b in group) + 2 * len(group) * (gap_ms / MS + 0.03) + 2),
+            partial(barrier_change, barriers=list(group), gap=gap_ms / MS),
+        )
+        for key, title, group, gap_ms in groups
     ]
     tests += [
         Test(
