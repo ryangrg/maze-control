@@ -25,7 +25,7 @@ in the sections below.
 | Item | What | Status | Left to do, or note |
 |---|---|---|---|
 | T1 | Remove dead cue-light code and the LGTOM session type | **Done** |  |
-| T2 | One Modbus bus object per serial port, with a lock and reads that return values | Structure built (2026-12-25) | The gap and the quiet after a failure are still to do |
+| T2 | One Modbus bus object per serial port, with a lock and reads that return values | Structure and the 10 ms silence built (2026-12-26) | The quiet after a failure waits for T42 |
 | T3 | Merge the rig's newer `main_ryan` code | **Done** | On-Off Imaging is in the new program; the data drive is T4 |
 | T4 | Session data folder in the local config | **Done** | In `main_2s2c_v2.py`; the internal drive is too small for a fifth of recording days, see T4 |
 | T5 | Runtime files out of git | **Done** |  |
@@ -619,7 +619,14 @@ serial timing).
    `mazecontrol/devices.py`, with the methods nothing called (`update_parameters`, which
    would have overwritten the cycle count, the single-register moves, the brightness
    setters). `main_2s2c_v2.py` builds one bus and its devices from the module's ID lists.
-   Still to do, each as its own behaviour change: 10 ms of silence between exchanges, and
+   **10 ms of silence after every exchange built 2026-12-26** (`SILENCE` in the bus). Against
+   the 64 reference sessions: the program's commands to barriers, pumps, lights, displays
+   and sound are the same and in the same order, each at most 0.155 s later (16 barrier
+   commands of one change, 10 ms each). The simulated rat's events are identical, every
+   file has the same number of rows, and in the trial tables only the time column differs.
+   The reference set was remade for this change on 2026-12-26, and a second run of the
+   same code is equal to it.
+   Still to do as its own behaviour change:
    2.5 s of quiet after a failed exchange in place of the 0.5 s pause. Until the device
    worker exists (T42) a quiet of 2.5 s would hold the window, so it waits for T42.
 
