@@ -94,6 +94,7 @@ in the sections below.
 | T72 | Play Sound takes a time in seconds and does not hold the window | Done 2026-12-23 | `main_2s2c_v2` only; white noise only, 1 to 3600 s, ended by a timer |
 | T69 | The E and W cue buttons read 'S CUE OFF' after being switched off | Done 2026-12-23 | Fixed in `main_2s2c_v2`; the frozen programs keep it |
 | T73 | The start delay moves from the subject to the session type | First part done 2026-12-23 | The subject's delay is hidden and not read, every session runs with a delay of 0; taking a delay from the session type is for later |
+| T74 | Decide what the database keeps: the unused subject delay, and a split into an archive and a current database | Cut decided, not built | Ryan 2026-12-23: by subject at the earliest CM entry, all later subjects stay in the current database; goes with T8 |
 | T70 | The Add dialog lists the session type 'None' and refuses it | Not started | The dialog's check covers five of the list's six items; found by T44 |
 | T71 | Typed values are checked and flagged | Done 2026-12-23 | `mazecontrol/values.py`; fields and parameter tables of `main_2s2c_v2`; Ryan confirmed the limits 2026-12-23 |
 | T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`); a backup drive takes the session after a warning (2026-12-22) |
@@ -131,6 +132,18 @@ deleted. The rest of step 3 (T43, T37, T45, the rotated maze of T31) keeps its p
    Ryan is not at the rig for part B, so it runs with the room lights on and the tracker's
    video recorded, and the recording is checked before and after every move. Barriers and
    lights need Ryan's go-ahead, and pumps a separate one, because a pump test delivers fluid.
+   Part B tool, built 2026-12-24 and not yet run on the maze: the rig checker
+   (`python -m mazecontrol.rig_checker`, tests in `mazecontrol/rig_tests.py`). It shows the
+   tracker's video and a list of 30 tests. Ryan selects a row, presses Run, watches the maze
+   and ticks "Looked right". The bus's own result fills the row, and the verdict of whoever
+   checks the measurements afterwards is stored with `python -m mazecontrol.rig_progress`.
+   Progress is kept in a folder, so the window can be closed and reopened. The tests keep the
+   bus rules below. Barrier tests need "The maze is empty" ticked, and the pump tests need
+   their own box. The actuator sketch throws away what arrives during a stroke
+   (`clearBuffer`), so the silent time is found with one read per stroke at a planned moment,
+   not with a read that waits for a late answer. Checked in simulation by
+   `sim/rig_tests_check.py` and `sim/rig_checker_check.py`. On the rig it runs from a scratch
+   copy with a desktop launcher, and reads the parameter files of the rig's clone.
 2. Tests before the code moves: the button tests (T44), and the simulated bus given the
    measured write time and no-answer window.
 3. Remove the legacy session code (T46): out of the menus, then deleted. `Fixed Cue On-Off
@@ -1147,6 +1160,48 @@ serial timing).
   shows, and pick the row from the box whenever a session is set up. This changes what a
   100 ul session delivers, so it is a behaviour change to decide, not a tidy-up. The
   button test asserts the mismatch as it is today.
+- **T74 Decide what the database keeps.** Raised by Ryan 2026-12-23, after the subject's
+  start delay was taken out of the window (T73): the `delay` column of `subjects` is now
+  unused by `main_2s2c_v2` but still in the database, and that is the one thing left to
+  deal with. Ryan's idea: version the database, with one database for the data from
+  before the CM rats and one for the data after. Nothing is decided or built. To settle:
+  - where the cut is: by subject (CM rats and later against everything earlier) or by
+    date, and what happens to the subjects of other lab members in the same file;
+  - whether the older database is a frozen archive that only `main_ryan` and the analysis
+    read, and the newer one the only database the new program writes;
+  - what the newer schema drops or changes (the subject's `delay`. Other candidates are
+    the session's `reward_volume`, which 2 of 2847 sessions fill, and the session type
+    'None' of T70), and how the schema carries a version number that the start-up check
+    of T8 reads;
+  - whether session and subject ids carry on across the cut or start again, because
+    `corner-maze-analysis` and the file names on Box refer to them;
+  - that the frozen `main_ryan` keeps working on whatever it is pointed at, because it
+    opens `MazeControl.db` by name in its own folder.
+  The repository holds only `schema.sql`. A real database is never committed.
+  *Decided 2026-12-23 (Ryan): the cut is at the first CM rat.* The subjects before the
+  first CM rat and their sessions go to the archive database. The CM rats, everything
+  after them and all new sessions are the current database, the one the new program
+  writes. Still to settle: the other points above, and first of all the ids. Proposed:
+  the rows keep the ids they have in both databases, so that `corner-maze-analysis` and
+  the file names on Box still match. Also to settle: on which side the subjects of other
+  lab members and the test subjects fall when their dates lie after the first CM rat.
+  The split is made on a copy and compared row by row with the original before anything
+  on the rig changes.
+  *Counted on the rig 2026-12-23 (read only, with Ryan's go-ahead).* The database has no
+  schema version (`user_version` 0) and four tables: `subjects`, `session`, `trial` and
+  `session_event`. Of 141 subjects, 42 were created before the first CM rat and 99 from
+  it on: the 59 CM rats and 40 others (imaging subjects and other lab members'). Of 2847
+  sessions, the 1202 before the first CM session all belong to the 42 earlier subjects.
+  The 1645 from the first CM session on are 774 of CM rats (2023-05-27 to 2025-04-06),
+  724 of the 40 other later subjects, and 147 of earlier subjects that were still running.
+  So the cut is clean by subject and not by session id or date. By subject, the archive
+  gets 42 subjects and 1349 sessions, the current database 99 subjects and 1498 sessions.
+  Every session has a subject that exists.
+  *Decided 2026-12-23 (Ryan): the cut goes by subject, at the earliest CM entry, and every
+  subject added after it stays.* The archive holds the 42 earlier subjects with all their
+  sessions, trials and session events, also those recorded after the first CM session.
+  The current database holds the 99 subjects from the first CM rat on with theirs. Not
+  yet confirmed by Ryan: that the ids stay as they are, and what the new schema drops.
 - **T73 The start delay moves from the subject to the session type.** Asked by Ryan
   2026-12-23 (spoken, so the wording here is a summary). The delay belongs to the cue
   delay task: the cue is shown and then switched off, and the rat has to remember where

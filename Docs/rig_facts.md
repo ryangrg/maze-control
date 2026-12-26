@@ -184,13 +184,51 @@ What it means for the rig:
 - The firmware work is T60 in `refactor_todo.md`. Bench-test one actuator and one pump off
   the maze before the rig is flashed.
 
-### 1.7 Not yet measured
+### 1.7 The bus while the maze moves
 
-- How long a write takes, for one register and for five.
-- For each barrier, the time during a stroke in which it does not answer. The actuator
-  sketch moves inside `delay()` and does not poll the bus until the stroke ends.
-- The same for a pump delivery.
-- The real spacing between the barrier writes of one barrier change in a session.
+Measured 2026-12-25 with the rig checker (`python -m mazecontrol.rig_checker`, tests in
+`Ubuntu/mazecontrol/rig_tests.py`): 30 tests, each run once and watched by Ryan on the
+tracker's video. Adapter timer at 16 ms. All ran as predicted.
+
+- **Read** (`Arduino/ActuatorControl_Modbus_Maze.ino`, the AccelStepper pump sketch): after
+  a stroke or a delivery the sketch empties its serial buffer (`clearBuffer`). A request
+  sent to a moving barrier or a running pump is never answered, not even after the motion
+  ends. A frame that is on the wire at that moment is cut in two.
+- **Measured**: a move command (five registers) is answered in 5 to 21 ms, median 15 ms
+  (over 100 commands). A read takes 3 to 25 ms, median 13 ms. A one-register write to the
+  lights takes 5 to 19 ms.
+- **Measured**: a barrier's silent time is the sketch's stroke time,
+  midMoveTime + (255 - floor) x 1 + 300 ms, with the floor 100 going up and 70 going down,
+  counted from the answer to the move command. All 16 barriers answered a read sent 60 ms
+  (up) or 75 ms (down) after that time, and each cycle count rose by one.
+- **Measured** (fastest and slowest barrier, one stroke at each moment): going up, no
+  answer 30 ms before the predicted end and an answer at the predicted end. Going down, no
+  answer at the predicted end and an answer 30 ms after it. The lowering stores the cycle
+  count in the EEPROM before the sketch looks at the bus again.
+- **Measured**: all 20 reads sent to a barrier before the end of its stroke went
+  unanswered, and the barrier answered after 2.5 s of quiet each time.
+- **Measured** (one run): after a read of a moving barrier went unanswered, a read of an
+  idle barrier 0.1 s later was not answered, and neither was a second one 0.8 s after the
+  lost read. After 2.5 s of quiet all 16 barriers answered. This confirms section 1.5,
+  points 2 and 3, with a real stroke: the program's 0.5 s pause is too short.
+- **Measured**: reads of two idle barriers every 0.25 s during another barrier's stroke
+  were all answered (13 of 13), and the moving barrier answered after its stroke.
+- **Measured** (three cycles of one barrier, the same timing each cycle): with reads of an
+  idle barrier back to back across the end of the stroke, the barrier that had moved did
+  not answer 115 ms after the predicted end of all three lowerings, and answered after
+  2.5 s of quiet. After all three raisings it answered at 100 ms. So a frame on the wire
+  when a stroke ends can leave that barrier deaf for a time.
+- **Inferred**: in a session a barrier can miss a command sent to it within about 2 s of
+  the end of its own stroke, when another command was on the wire at that end.
+- **Measured**: three barriers, and all 16, raised and lowered with 0.25 s of rest after
+  each command (288 ms from command to command): every command was answered, and every
+  command register read 0 after the last stroke.
+- **Measured** (four pumps, one delivery of 544 steps forward and 320 back at 1600 steps/s
+  and 800 steps/s2): each pump reports 2.75 s for the delivery. The AccelStepper formula
+  gives 2.91 s. Each answered a read 4.4 s after the command. Where its silent time ends
+  was not searched.
+- **Unknown**: the spacing of the barrier commands in a real session, where the program's
+  own code sends them.
 
 ## 2. Control computer storage
 
