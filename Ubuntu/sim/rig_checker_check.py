@@ -101,14 +101,14 @@ def text(window: Any, key: str, column: int) -> str:
 
 def check_start(window: Any) -> None:
     """Part 1: the list as a new folder shows it."""
-    assert window.table.rowCount() == len(window.tests) == 30
+    assert window.table.rowCount() == len(window.tests) == 38
     assert window.table.currentRow() == 0
     assert text(window, 'health', rig_checker.RESULT) == 'not run yet'
     looked = window.table.item(0, rig_checker.LOOKED)
     assert not looked.flags() & Qt.ItemIsUserCheckable
-    assert window.label_count.text().startswith('0 of 30')
+    assert window.label_count.text().startswith('0 of 38')
     assert 'Nothing moves' in window.label_watch.text()
-    print('start: 30 rows, none run, the first selected')
+    print('start: 38 rows, none run, the first selected')
 
 
 def check_guards(window: Any, messages: Messages, first: rig_tests.Barrier) -> None:
@@ -149,7 +149,7 @@ def check_confirm(window: Any, folder: str) -> None:
     assert looked.flags() & Qt.ItemIsUserCheckable
     looked.setCheckState(Qt.Checked)
     window.table.item(row, rig_checker.NOTE).setText('lights stayed on')
-    assert window.label_count.text().startswith('1 of 30'), window.label_count.text()
+    assert window.label_count.text().startswith('1 of 38'), window.label_count.text()
     rig_progress.Progress(folder).set_review('health', True, 'answer times normal')
     pump(rig_checker.REVIEW_PERIOD_MS / 1000 + 0.5)
     assert text(window, 'health', rig_checker.REVIEW) == 'OK: answer times normal'
@@ -211,7 +211,7 @@ def check_memory(window: Any, folder: str, first: rig_tests.Barrier) -> Any:
     assert looked.checkState() == Qt.Checked
     assert text(again, 'health', rig_checker.NOTE) == 'lights stayed on'
     assert again.table.currentRow() == row_of(again, 'lights')  # the first that is not finished
-    assert again.label_count.text().startswith('1 of 30')
+    assert again.label_count.text().startswith('1 of 38')
     print('memory: a second window shows the stored results and selects the first open test')
     return again
 

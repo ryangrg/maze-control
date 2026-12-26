@@ -152,6 +152,11 @@ def check_tests(rig: rig_tests.Rig) -> None:
         for direction in ('up', 'down'):
             answered = [row['answered'] for row in results[key].data[direction]]
             assert answered == [False, False, False, True, True], (key, direction, answered)
+    assert results['lower_all'].data['ended'] == 16
+    fast = results['gap_16_10ms'].data['up']
+    assert fast['ended'] == 16 and not fast['reset'] and max(fast['spacing_ms']) < 60, fast
+    assert len([key for key in results if key.startswith('gap_')]) == 8
+    assert results['gap_Centre_10ms'].data['barriers'] == [b.name for b in rig.barriers[12:]]
     busy = results['busy_command'].data
     assert not busy['moving_answered'] and busy['answered_after_quiet'] == 16
     assert results['traffic'].data['up']['answered'] == results['traffic'].data['up']['sent'] > 3

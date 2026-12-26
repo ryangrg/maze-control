@@ -1086,7 +1086,7 @@ def check_vector(window: Any) -> None:
     deadline = time.time() + 20
     while time.time() < deadline and not commands_from(mark, 'actuator'):
         pump(0.1)
-    pump(6)  # the barrier writes are 250 ms apart
+    pump(6)  # main_ryan rests 250 ms after each barrier write, main_2s2c_v2 10 ms
     moved = commands_from(mark, 'actuator')
     assert moved, 'the action vector moved no barrier'
     up = [i for i in range(BARRIERS) if window.state_barrier_list[i] == 1]
