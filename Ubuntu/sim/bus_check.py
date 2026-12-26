@@ -15,6 +15,7 @@ import logging
 import os
 import sys
 import tempfile
+from typing import Any
 
 import sim
 
@@ -26,6 +27,7 @@ from sim.traffic_check import Lines  # noqa: E402
 
 PORT = '/dev/ttyUSB0'
 TIMEOUT = 0.05
+LIGHTS = 21  # node ID of the room lights
 B1, B2, B3 = 1, 2, 3  # node IDs of the first three actuators
 UP = [1, 255, 1450, 1, 300]  # the program's move_up for a door with a 1450 ms middle time
 DOWN = [2, 255, 1200, 1, 300]
@@ -269,6 +271,30 @@ def _fault_problems(clock: Clock) -> list[str]:
     return [f'faults: {text}' for ok, text in checks if not ok]
 
 
+def _silence_problems(clock: Clock, modbus: Any) -> list[str]:
+    """Check that the bus keeps its silence between two commands sent back to back."""
+    lights = modbus.RoomLights(modbus.Bus(1, TIMEOUT), LIGHTS)
+    waits: list[float] = []
+    sleep = clock.sleep
+
+    def counted(seconds: float) -> None:
+        waits.append(seconds)
+        sleep(seconds)
+
+    clock.sleep = counted  # type: ignore[method-assign]
+    try:
+        lights.turn_on()  # the first command after a long rest: no wait
+        lights.turn_off()
+        clock.sleep(1)
+        lights.turn_on()
+    finally:
+        clock.sleep = sleep  # type: ignore[method-assign]
+    silences = [wait for wait in waits if 0 < wait <= modbus.SILENCE]
+    if len(silences) != 1:
+        return [f'program: 3 commands, 2 back to back: waits {waits}, not one silence']
+    return []
+
+
 def _program_problems(clock: Clock) -> list[str] | None:
     """Check the program's own device classes on the bus. None when they cannot be loaded."""
     try:
@@ -295,6 +321,7 @@ def _program_problems(clock: Clock) -> list[str] | None:
             problems.append(f'program: middle time {middle}: logged {kept.levels()}, not {levels}')
         if maze.rig.doors_up[2] != door_up:
             problems.append(f'program: middle time {middle}: the door is not where expected')
+    problems += _silence_problems(clock, modbus)
     return problems
 
 
