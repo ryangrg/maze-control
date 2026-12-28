@@ -268,3 +268,87 @@ Checked 2026-12-22.
 - **Measured** (from file sizes on Box, 2025 and 2026): a session's video has a median of
   30 GB, a 95th percentile of about 45 GB and a maximum of 113 GB. 44 of 221 recording
   days exceeded 100 GB in total. The largest day was 201 GB.
+
+## 3. Boards and parts
+
+Added 2026-12-27 from Ryan's product documents and photos of two bench set-ups, one actuator
+and one pump. The light board was not photographed.
+
+### 3.1 RS-485 converter, on every board seen
+
+- The board is a generic design, XY-K485, sold under several brands. The last units bought
+  were ACEIRMC (Ryan, 2026-12-27). The brand of the units on the maze is **unknown**.
+- **Read** (manual of the DROK version, SKU 2001709006; its part layout matches the two boards
+  photographed): supply 3.0 to 30 V, works with 3.3 V and 5 V logic, 110 to 256000 baud, at
+  least 40 devices on one network. **Unknown**: whether every brand uses the same chips.
+- **Read** (same manual): the converter's TXD pin is its input and RXD its output, so the
+  wires are not crossed: D1 (TX) to TXD, D0 (RX) to RXD.
+- **Read** (manual): the 120 ohm termination is off unless the `R0` pads are shorted.
+  **Unknown**: whether any converter on the maze has them shorted.
+- Direction control is automatic (Ryan, 2026-12-27). The logic side has only VCC, TXD, RXD
+  and GND.
+- **Read** (ArduinoRS485 1.0.0, `RS485.h`): on an AVR board the library's default direction
+  pin is D2. **Inferred**: nothing needs that signal, so D2 can be released.
+
+### 3.2 Nano
+
+- **Working assumption** (Ryan, 2026-12-27): every board is a standard Nano V3 clone. The
+  unknowns below are not being pursued.
+- **Read** (photos): Mini-USB connector and an Atmel processor. The leads plug onto the
+  header pins; the board is not in a socket.
+- **Read** (LAFVIN Nano V3.0 manual, a third-party copy on manuals.plus, 2026-12-27):
+  ATmega328P-AU at 16 MHz, CH340G USB chip, 7 to 12 V recommended on VIN, 40 mA per pin (the
+  chip's absolute maximum; design for 20 mA). It says to disconnect D0 and D1 for an upload,
+  and to try the "Old Bootloader" setting if an upload fails.
+- **Read** (photo of the bench actuator, 2026-12-27): red on VIN, black on the GND beside it,
+  nothing on RST, red on the 5 V pin. A second black lead is on the other GND, beside D2.
+- **Read** (photos of both sides of one loose Nano, 2026-12-27): a diode with its symbol on
+  the board beside the USB connector, two resistors marked 102 (1 kohm) beside the 16-pin USB
+  chip, a three-pin 5 V regulator in the large surface-mount package (SOT-223), and a
+  separate crystal for the USB chip.
+- **Inferred**: the diode stops the board's 5 V from feeding the USB port, and the two
+  resistors sit between the USB chip and D0 and D1. The processor's clock part looks like a
+  ceramic resonator, which is less accurate than a crystal. None of these was measured.
+- **Unknown**: the regulator's type (its marking is not readable), and whether every Nano
+  on the maze is this version.
+- **Barrier: VIN is fed 12 V from the motor supply** (Ryan, 2026-12-27). **Read** (photo): a
+  thin red and black pair is clamped in the driver's supply terminals with the supply cable.
+  This is within the 7 to 12 V recommended for VIN, at its upper end.
+- **Barrier: one shared 5 V rail** (Ryan and photo, 2026-12-27). The red leads of the Nano's 5 V
+  pin, the driver's VCC and the RS-485 converter are joined, and so are their grounds.
+  **Inferred**: the Nano's regulator is the rail's only source, fed by the 12 V on VIN.
+- **Inferred**: the 12 V lead and the 5 V lead are both red, have the same plug and are three
+  positions apart on the Nano. Swapping them would put 12 V on the 5 V rail and could destroy the Nano,
+  the converter and the driver's logic together.
+- **Pump: VIN is fed 12 V** from a 12 V and ground rail (Ryan, 2026-12-27; his 2021 note on
+  uploading to the pump says the same). **Read** (photo): the stepper driver sits on a perforated
+  board with rails, and the RS-485 converter is beside the Nano.
+- **Read** (photo of one pump's Nano, checked against the sketch's pins): red on D1 and white on
+  D0, both to the RS-485 converter. Orange on D9 (step) and pale yellow on D8 (direction), both
+  to the stepper driver. Dark red on A4 to the red light. Two bright yellow leads on A0 and A1
+  to the buttons. Which button is on which pin is not visible.
+- **Inferred** (same photo): the two black leads on A2 and A3 go to the limit sensors. The rail
+  on the right of the driver board carries 5 V from the Nano's 5 V pin to the converter (yellow)
+  and to the driver (green). The white leads of the buttons and the light return to ground there.
+- **Unknown** (pump): the wiring of the driver's enable, sleep and microstep pins, and whether
+  the red light has a series resistor. The wiring diagram has not been found.
+- **Lights**: the source and the voltage on VIN are **unknown**.
+- **Unknown**: the voltage on any board's VIN or 5 V pin. Not measured.
+- **Read** (LAFVIN's store page and its tutorial downloads, 2026-12-27): the maker gives the
+  same processor and USB chip, and an external supply of 5 to 12 V. It lists no schematic,
+  data sheet or download for the Nano.
+
+### 3.3 Barrier motor driver and actuator
+
+- **Read** (module guide): BTS7960 module, motor supply 6 to 27 V, PWM up to 25 kHz. `R_IS`
+  and `L_IS` are its current outputs. **Inferred** (photos): neither is connected.
+- **Read** (Infineon BTS 7960 data sheet, rev. 1.1): the current output is the load current
+  divided by 8500, with a range of 3000 to 14000 at 5 A. It works only while the high-side
+  switch is on. In a fault it gives 4 to 7 mA whatever the load.
+- **Unknown**: the value of the module's sense resistors.
+- **Read** (PA-15 data sheet): limit switches inside the actuator, not adjustable, with no
+  feedback signal. No-load and full-load current are 2.0 and 9.0 A at 12 V, 1.0 and 4.5 A at
+  24 V. Duty cycle 20 % (4 minutes on, 16 off).
+- The motor supply is 12 V (Ryan, 2026-12-27).
+- **Unknown**: whether every barrier uses a PA-15, and whether a
+  barrier's stroke ends at the actuator's limit switch or before it.
