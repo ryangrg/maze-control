@@ -1,0 +1,3 @@
+# Docs/firmware_standard.md, section 5.
+BasedOnStyle: Google
+ColumnLimit: 100

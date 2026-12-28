@@ -4,7 +4,7 @@ Each test is one row of the rig checker's list (mazecontrol/rig_checker.py). It 
 commands the control program sends, times every exchange and says whether the bus did what
 the firmware's source predicts. A person watches the maze and confirms what the barriers did.
 
-What the tests rely on, read from the sketches in `Arduino/`:
+What the tests rely on, read from the sketches in `Arduino/legacy/`:
 
 - An actuator answers a move command and then moves inside delay(). It does not look at the
   bus until the stroke ends, and it then throws away every byte that arrived meanwhile

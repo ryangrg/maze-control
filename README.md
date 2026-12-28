@@ -76,11 +76,17 @@ maze-control/
 │   ├── StimulusDisplayRaspiZeroMQ_A.py    # Visual stimulus display (screen pair A)
 │   └── StimulusDisplayRaspiZeroMQ_B.py    # Visual stimulus display (screen pair B)
 │
-├── Arduino/
-│   ├── ActuatorControl_Modbus_Maze.ino              # Barrier actuator firmware
-│   ├── SyringePumpControl_Toshiba_AccelStepper.ino  # Syringe pump firmware
-│   ├── SyringePumpControl_stepback_Toshiba_Modbus_Maze.ino  # Earlier version of the pump firmware
-│   └── Modbus_12V_PWM_Light_Control_Maze.ino        # Room/IR light PWM firmware
+├── Arduino/                         # Firmware: one PlatformIO project (Arduino/README.md)
+│   ├── platformio.ini               # Board, pinned core and libraries, one environment per build
+│   ├── lib/MazeBus/                 # Bus code shared by every board (new firmware, in progress)
+│   ├── src/                         # One folder per build: bus_test, lights, barrier, pump
+│   ├── bench/                       # Bench tests for one board on an RS-485 adapter
+│   └── legacy/                      # The sketches the maze runs today
+│       ├── ActuatorControl_Modbus_Maze.ino              # Barrier actuator firmware
+│       ├── SyringePumpControl_Toshiba_AccelStepper.ino  # Syringe pump firmware
+│       ├── SyringePumpControl_stepback_Toshiba_Modbus_Maze.ino  # Earlier version of the pump firmware
+│       ├── Modbus_12V_PWM_Light_Control_Maze.ino        # Room/IR light PWM firmware
+│       └── v2/                                          # 2026-12-23 rewrite, never run on a board
 │
 ├── hardware/
 │   └── syringe_pump/                # Syringe pump CAD: Fusion archive, STEP, print meshes, manifest

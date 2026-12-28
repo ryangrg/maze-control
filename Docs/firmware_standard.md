@@ -13,10 +13,13 @@ BARR-C and MISRA C++. The code is not checked against either guide and claims no
 
 | Code | Status |
 |---|---|
-| `Arduino/*.ino` | Never covered. These sketches run on the maze today and are the record of what it did. |
-| `Arduino/ActuatorControl_Modbus_Maze_NonBlocking/` | Never covered. A draft that v2 replaced. |
-| `Arduino/v2/` | Covered when work on it resumes. It was written before this standard. |
-| New sketches | Covered from the first line. |
+| `Arduino/legacy/*.ino` | Never covered. These sketches run on the maze today and are the record of what it did. |
+| `Arduino/legacy/ActuatorControl_Modbus_Maze_NonBlocking/` | Never covered. A draft that v2 replaced. |
+| `Arduino/legacy/v2/` | Never covered. Reference only since the fresh start of 2026-12-27. |
+| New firmware in `Arduino/src/` and `Arduino/lib/` | Covered from the first line. |
+
+The old sketches, the draft and v2 were moved to `Arduino/legacy/` on 2026-12-27 and stay
+there until the new firmware is on the boards (Ryan, 2026-12-27).
 
 ## 2. The hardware the code assumes
 
@@ -31,30 +34,41 @@ change to this table first.
 | D0, D1 and `Serial` | The Modbus bus, on every board |
 | D2 | Free once the bus code sets no direction pin. Until then the RS485 library drives it. |
 | Timer0 | The Arduino core (`millis`, `micros`, `delay`). Never reconfigured. |
-| Timer1 | PWM on D9 and D10 |
-| Timer2 | Actuator and pump: the motion interrupt. Lights: PWM on D3. |
+| Timer1 | Actuator and lights: PWM on D9 and D10. Pump: the step pulses (proposed). |
+| Timer2 | Actuator: the motion interrupt. Pump: free. Lights: free, once the room light is on D10. |
 
 The bus code must not use Timer1 or Timer2, because the boards use them differently.
 
 ## 3. Structure
 
-- Each type of board has one sketch folder (Ryan, 2026-12-27) with two files, which open as two
-  tabs in the Arduino IDE:
-  1. The `.ino`, with everything that belongs to that board.
-  2. `MazeBus.h`, the bus code that all three boards need: start-up, time-outs, status registers,
-     error codes, restart count.
-- `MazeBus.h` is the same file in all three folders. It is changed in one place, by its own
-  commit, and copied to the other folders in that commit. A build of one sketch does not edit it.
-  `checks/firmware_check.sh` fails if the copies differ.
+- The firmware is one PlatformIO project in `Arduino/`, edited in VS Code (Ryan, 2026-12-27):
+
+  | Path | Content |
+  |---|---|
+  | `platformio.ini` | The board, the pinned core and libraries, one environment for each build |
+  | `lib/MazeBus/MazeBus.h` | The bus code that all three boards need: start-up, time-outs, status registers, error codes, restart count |
+  | `src/bus_test/` | The test sketch for `MazeBus.h`, with no pins of its own |
+  | `src/lights/`, `src/barrier/`, `src/pump/` | One `main.cpp` for each type of board, with everything that belongs to that board |
+  | `bench/` | The bench script and its tests (Python) |
+  | `legacy/` | The old sketches, the draft and v2 |
+
+- There is one copy of `MazeBus.h`. It is changed by its own commit. A build of one board does
+  not edit it.
 - `MazeBus.h` holds no pins, command registers, motion or firmware version.
-- The order in each `.ino` is the same: description and register table, board ID, settings and
+- Borrowed libraries are pinned in `platformio.ini` by the tag of their own repository, because
+  the PlatformIO registry keeps only the newest version. Their source is not copied into the
+  repository.
+- The order in each `main.cpp` is the same: description and register table, board ID, settings and
   pins, `setup()`, `loop()`, then the board's own functions.
 - Anything that takes time is a state machine with named states (`enum class`).
 
 ## 4. Language rules
 
 - C++11, which is what the Arduino AVR core compiles.
-- No heap: no `new`, `malloc` or `String`. All storage has a fixed size.
+- No heap: no `new`, `malloc` or `String`. All storage has a fixed size. The rule covers our
+  own code. The ArduinoModbus library allocates its register storage once at start-up and never
+  frees it. That call is allowed, its return value is checked, and its bytes are subtracted from
+  the free RAM that the memory report gives (section 11).
 - Fixed-width types (`uint8_t`, `int16_t`, `uint32_t`) for registers, times, EEPROM and
   anything shared with an interrupt. On this processor `int` has 16 bits, so a product such
   as `200 * 200` overflows. Widen a value before the arithmetic.
@@ -164,16 +178,19 @@ The bus code must not use Timer1 or Timer2, because the boards use them differen
 
 | Step | What it proves | Today |
 |---|---|---|
-| Format (`clang-format`) | Layout | Not set up |
-| Static analysis (`cppcheck`) | Common C++ mistakes | Not set up |
-| Compile with all warnings, none allowed in our code | It builds for the Nano | `checks/firmware_check.sh` builds v2 with default warnings |
+| Format (`clang-format`) | Layout | `Arduino/.clang-format`. Run by hand. |
+| Static analysis (`pio check`, which runs `cppcheck`) | Common C++ mistakes | `pio check -d Arduino -e bus_test`. Run by hand. |
+| Unit tests on a computer | The logic of `MazeBus.h`, against stand-ins for the libraries | `pio test -d Arduino -e native`, 17 tests |
+| Compile with all warnings, none allowed in our code | It builds for the Nano | `pio run -d Arduino`, with `-Wall -Wextra` on our code. Warnings do not yet fail the build. `checks/firmware_check.sh` builds only v2. |
 | Memory report | At least 500 bytes of RAM free after global variables | Printed, no limit set |
-| Bench test on one board | Timing, motion, faults and bus behaviour | `mazecontrol/firmware_bench.py`, never run |
+| Bench test on one board | Timing, motion, faults and bus behaviour | New script in `Arduino/bench/`, not yet written |
 
-- Library versions are pinned. The versions used are listed in the build script.
+- Library versions are pinned in `platformio.ini`.
 - Firmware goes onto the maze only after a bench test of that exact commit. The date, commit
   and boards are recorded.
 - The previous `.hex` file for each board is kept, so the board can be put back.
+  The light board also needs its room-light lead moved back from D10 to D3
+  (`firmware_common.md`, section 7).
 - **To flash over USB:** supply off, unplug the VIN lead and the D0 and D1 leads, connect USB,
   flash, disconnect USB, plug the leads back in, restore power, read the version register. If a
   board is ever fed on its 5 V pin, that lead is unplugged too.

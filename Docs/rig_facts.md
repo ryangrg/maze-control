@@ -28,7 +28,7 @@ Do not put addresses, serial numbers or account names in this file. The reposito
   | Room lights | 21 |
 
 - **Measured** (2026-12-22): all 21 answer a read of holding register 0.
-- **Read** (`Arduino/*.ino`): each board is an Arduino Nano running the ArduinoModbus RTU
+- **Read** (`Arduino/legacy/*.ino`): each board is an Arduino Nano running the ArduinoModbus RTU
   server. Holding registers: 8 on an actuator, 2 on the lights, 3 on the stepback pump
   sketch. The sketches set no time-out, so the library's defaults apply (section 1.5).
 - **Unknown**: which ArduinoModbus version is on the boards. The copy in the lab's Arduino
@@ -181,11 +181,11 @@ What it means for the rig:
   within about 11 ms. A response time-out of about 30 ms and byte and stream time-outs of
   about 10 ms would cut the deaf times from 0.5 s and 2 s to tens of milliseconds. Not
   tested. The response time-out must stay longer than the slowest board's answer.
-- **Written, not tested (2026-12-23)**: the sketches in `Arduino/v2` set all three
+- **Written, not tested (2026-12-23)**: the sketches in `Arduino/legacy/v2` set all three
   time-outs through a small subclass (`MazeBus.h`): response 50 ms, byte 10 ms, stream
   10 ms. The response value is above the 30 ms first proposed because an actuator can be
   13 ms into an EEPROM write when a request arrives. They compile for the Nano and have
-  not run on a board. `Arduino/v2/README.md` has the bench test.
+  not run on a board. `Arduino/legacy/v2/README.md` has the bench test.
 - The firmware work is T60 in `refactor_todo.md`. Bench-test one actuator and one pump off
   the maze before the rig is flashed.
 
@@ -195,7 +195,7 @@ Measured 2026-12-25 with the rig checker (`python -m mazecontrol.rig_checker`, t
 `Ubuntu/mazecontrol/rig_tests.py`): 30 tests, each run once and watched by Ryan on the
 tracker's video. Adapter timer at 16 ms. All ran as predicted.
 
-- **Read** (`Arduino/ActuatorControl_Modbus_Maze.ino`, the AccelStepper pump sketch): after
+- **Read** (`Arduino/legacy/ActuatorControl_Modbus_Maze.ino`, the AccelStepper pump sketch): after
   a stroke or a delivery the sketch empties its serial buffer (`clearBuffer`). A request
   sent to a moving barrier or a running pump is never answered, not even after the motion
   ends. A frame that is on the wire at that moment is cut in two.
@@ -250,6 +250,25 @@ tracker's video. Adapter timer at 16 ms. All ran as predicted.
 - **Unknown**: the spacing of the barrier commands in a real session, where the program's
   own code sends them.
 
+### 1.8 What the bus library costs on a board
+
+Read and built 2026-12-27 (ArduinoModbus 1.0.1, ArduinoRS485 1.0.0, PlatformIO's AVR platform
+5.1.0, the test sketch in `Arduino/src/bus_test`). Nothing here was measured on a board.
+
+- **Read** (`ModbusRTUServer.cpp`, `modbus.c`, `modbus-rtu.cpp`): `poll()` returns at once only
+  when no byte is waiting. Once a frame has started it stays inside `poll()` until the frame is
+  complete or a time-out ends the wait. After a complete request to another board, the next
+  `poll()` waits for that board's answer for up to the response time-out.
+- **Inferred**: with the library's defaults a board's `loop()` can stand still for 500 ms, and
+  for up to 2 s after a frame with bytes missing. With the new time-outs the longest wait is
+  the response time-out, 50 ms.
+- **Read** (same files): `poll()` keeps a 256-byte buffer for the request on the stack, and the
+  reply adds one of 260 bytes. The bus therefore needs more than 516 bytes of stack.
+- **Built**: a sketch with only the stock server uses 1,039 of the 2,048 bytes of RAM for global
+  variables and 12,548 bytes of flash. The test sketch with `MazeBus.h` uses 1,126 bytes of RAM
+  and 14,192 bytes of flash, which leaves 922 bytes for the stack and the library's heap
+  (the 32 registers take 64 bytes of it).
+
 ## 2. Control computer storage
 
 Checked 2026-12-22.
@@ -289,6 +308,13 @@ and one pump. The light board was not photographed.
   and GND.
 - **Read** (ArduinoRS485 1.0.0, `RS485.h`): on an AVR board the library's default direction
   pin is D2. **Inferred**: nothing needs that signal, so D2 can be released.
+- **Read** (ArduinoRS485 1.0.0, `RS485.cpp`, 2026-12-27): with the default, `begin()` makes D2
+  an output at 0 V, and the library raises it to 5 V while the board sends an answer, with a
+  50 us wait before and after. Every use of the pin is skipped when its number is -1, so
+  `RS485.setPins(1, -1, -1)` before the bus starts leaves D2 untouched: an input, as after a
+  reset. The receive-enable pin is already -1 on an AVR board. Not yet measured on a board.
+- **Inferred**: a multimeter on a bare D2 reads about 0 V in both cases. With 10 kohm from D2 to
+  the 5 V pin it reads 5 V when D2 is released and 0 V when the library drives it.
 
 ### 3.2 Nano
 

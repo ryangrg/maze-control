@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compile the Arduino firmware in Arduino/v2 for the Nano, one build for each board ID.
+# Compile the Arduino firmware in Arduino/legacy/v2 for the Nano, one build for each board ID.
 #   checks/firmware_check.sh              compile only
 #   checks/firmware_check.sh --keep DIR   also keep the .hex files in DIR, named by board ID
 # Needs arduino-cli (the Arduino IDE has one inside it) with the arduino:avr core, and the
@@ -13,7 +13,7 @@ IDE_CLI="/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resour
 LIBRARIES=${ARDUINO_LIBRARIES:-$("$CLI" config get directories.user)/libraries}
 FQBN=arduino:avr:nano
 KEEP=""; [ "$1" = "--keep" ] && KEEP=$2 && mkdir -p "$KEEP"
-V2=Arduino/v2
+V2=Arduino/legacy/v2
 failed=0
 
 echo "== shared header"

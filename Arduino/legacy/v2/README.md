@@ -90,7 +90,7 @@ with the board's ID and the port that `arduino-cli board list` shows:
 
 ```
 arduino-cli compile --upload -p <port> --fqbn arduino:avr:nano \
-  --build-property compiler.cpp.extra_flags=-DNODE_ID=<id> Arduino/v2/ActuatorControl_v2
+  --build-property compiler.cpp.extra_flags=-DNODE_ID=<id> Arduino/legacy/v2/ActuatorControl_v2
 ```
 
 A Nano with the old bootloader needs `--fqbn arduino:avr:nano:cpu=atmega328old`. Keep the
@@ -101,11 +101,11 @@ Pumps R1 to R4 are 4, 16, 12, 8. The light board is 21.
 
 ## Bench test
 
-With one flashed board on an RS-485 adapter, from the `Ubuntu` folder:
+With one flashed board on an RS-485 adapter, from the repository's top folder:
 
 ```
-python -m mazecontrol.firmware_bench <serial port> actuator <id>
-python -m mazecontrol.firmware_bench <serial port> actuator <id> --move
+PYTHONPATH=Ubuntu python Arduino/legacy/v2/firmware_bench.py <serial port> actuator <id>
+PYTHONPATH=Ubuntu python Arduino/legacy/v2/firmware_bench.py <serial port> actuator <id> --move
 ```
 
 The first run moves nothing: it reads the status registers and measures how soon the

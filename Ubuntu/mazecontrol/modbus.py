@@ -4,7 +4,7 @@ One `Bus` owns one serial port. Every exchange on that port goes through it, one
 with a short silence after each.
 The device classes (`Actuator`, `SyringePump`, `RoomLights`) take a bus and a device ID and
 turn an action into register writes. The register layouts are those of the sketches in
-`Arduino/`. Measured facts about the bus are in `Docs/rig_facts.md`.
+`Arduino/legacy/`. Measured facts about the bus are in `Docs/rig_facts.md`.
 """
 
 import threading

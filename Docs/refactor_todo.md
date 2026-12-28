@@ -540,7 +540,7 @@ serial timing).
    against. Timings come from measurements on the rig, not guesses.
    Stage one done 2026-12-15 (`sim/bus.py`, on with `MAZE_CONTROL_SIM_BUS=firmware`; off by
    default, so every earlier capture still compares equal). Modelled from the sketches in
-   `Arduino/`: actuator registers and stroke time, the actuator not answering while it
+   `Arduino/legacy/`: actuator registers and stroke time, the actuator not answering while it
    moves and dropping what arrived, the cycle count, the lights' two registers, a wire time
    per transaction at 9600 baud, a time-out for an unanswered command, and four switchable
    faults (`MAZE_CONTROL_SIM_BUS_FAULTS`: no reply, bad CRC, wrong value, device missing).
@@ -553,7 +553,7 @@ serial timing).
    that is still moving, and the retry after the 0.5 s pause rescues every one (see T59, T60).
    Pump added the same day: the sketch that matches the program (8 registers, 5 written,
    delivery time in 5 to 7) was in Ryan's Arduino folder and is now
-   `Arduino/SyringePumpControl_Toshiba_AccelStepper.ino`; the older
+   `Arduino/legacy/SyringePumpControl_Toshiba_AccelStepper.ino`; the older
    `SyringePumpControl_stepback_Toshiba_Modbus_Maze.ino` (3 registers, does not compile)
    stays beside it. The model: the pump does not answer while it delivers, clears registers
    0 to 4 afterwards and reports the time; move times follow the stepper library's speed
@@ -905,10 +905,10 @@ serial timing).
   `ModbusRTUServer.poll()`, so every command is answered at once. To settle: what a command
   to a moving device does (queue it, refuse it with a Modbus "busy" exception, or replace
   the move), a state register the program can read (with T55), and a stop command. A
-  draft, `Arduino/ActuatorControl_Modbus_Maze_NonBlocking/`, already does this for the
+  draft, `Arduino/legacy/ActuatorControl_Modbus_Maze_NonBlocking/`, already does this for the
   actuator with a 1 kHz Timer2 interrupt, command 3 (stop) and state register 7; it is
   reviewed below, not flashed or bench-tested. The pump's sketch is
-  `Arduino/SyringePumpControl_Toshiba_AccelStepper.ino` (T45); its `moveMotor` loop is the
+  `Arduino/legacy/SyringePumpControl_Toshiba_AccelStepper.ino` (T45); its `moveMotor` loop is the
   part to replace, and T61 belongs in the same rewrite. Steps: add both behaviours to `sim/bus.py` (old and new firmware) and run the 62 sessions
   against each; bench-test one actuator and one pump off the maze; flash the rig; then
   review the pauses and retries (T59) and the stagger (T42). Record which sessions ran
@@ -957,7 +957,7 @@ serial timing).
   this sketch each is an instant reversal, where the blocking sketch and the retry left a
   pause.
   **Firmware v2 written, 2026-12-23** (Ryan: build the interrupt design for the pumps and
-  the barriers, then flash). `Arduino/v2` holds three sketches and a shared header:
+  the barriers, then flash). `Arduino/legacy/v2` holds three sketches and a shared header:
   `ActuatorControl_v2` (the draft with its review points 1 to 6 settled: shared variables
   set with interrupts off, no waiting command, PWM above 255 and a ramp step of 0 refused),
   `SyringePumpControl_v2` (the delivery stepped by AccelStepper from a 20 kHz Timer2
@@ -966,7 +966,7 @@ serial timing).
   status registers of T55 on every board). A busy board refuses a command and counts it, as
   T62 decided. `checks/firmware_check.sh` compiles all 21 builds for `arduino:avr:nano`
   (actuator 15,748 bytes with 742 bytes of RAM free, pump 19,756 with 778, lights 13,848
-  with 911; the old actuator sketch leaves 820). `mazecontrol/firmware_bench.py` is the
+  with 911; the old actuator sketch leaves 820). `Arduino/legacy/v2/firmware_bench.py` is the
   bench test. Not done: nothing has run on a board, the simulated bus still has the draft's
   waiting command, and the control program does not read the new registers.
   **Order that matters:** the maze must not be flashed before the program confirms each
@@ -974,11 +974,11 @@ serial timing).
   that command is acknowledged and refused, so the 297 A4 commands above would be lost.
   To check on the bench: the pump's delivery time and weight against the old sketch (each
   step can be up to 50 us late, about 4 % at 1600 steps/s), the stroke times, the deaf
-  times, and the answer time during an EEPROM write. `Arduino/v2/README.md` lists them.
+  times, and the answer time during an EEPROM write. `Arduino/legacy/v2/README.md` lists them.
   **Parked (Ryan, 2026-12-23).** The firmware change comes later in the refactor. Ryan is
   writing firmware that measures the actuator's motor current to tell whether a barrier is
   fully up or down, and the two will be combined then. Until then the maze keeps the
-  blocking sketches, and the program work goes on against them. `Arduino/v2`, the build
+  blocking sketches, and the program work goes on against them. `Arduino/legacy/v2`, the build
   script and the bench test stay as a starting point: compiled, never run on a board.
   Ideas noted for that later version, none built: the bus speed held in a register and the
   EEPROM (answered at the old speed, applied at power-up, any invalid value falls back to
@@ -1076,7 +1076,7 @@ serial timing).
   2026-12-16): home the saddle that pushes the syringe at start-up, count its travel from
   there, and tell the control program roughly how much reward is left. The GUI warns when a
   session is started and a pump does not hold enough.
-  Read in `Arduino/SyringePumpControl_Toshiba_AccelStepper.ino` (not tried on a pump):
+  Read in `Arduino/legacy/SyringePumpControl_Toshiba_AccelStepper.ino` (not tried on a pump):
   - There is no homing at start-up yet. The parts for it exist: an end sensor on the motor
     side (pin 16) and one on the syringe side (pin 17).
   - No delivery runs while either sensor is active, so homing must finish with the saddle

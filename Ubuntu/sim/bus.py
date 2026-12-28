@@ -8,7 +8,7 @@
                                        not measured on the rig yet)
     MAZE_CONTROL_SIM_BUS_FAULTS=...    faults to inject, see add_fault() and _faults_from()
 
-What the models take from the firmware in `Arduino/`:
+What the models take from the firmware in `Arduino/legacy/`:
 
 - Each device has a fixed number of holding registers. A command that reaches past them is
   answered with Modbus's "illegal data address" error.
@@ -21,7 +21,7 @@ What the models take from the firmware in `Arduino/`:
   lowering in register 5. The count is a long in the EEPROM and the register holds 16 bits,
   so the register shows the count modulo 65536.
 - The lights keep two registers, the brightness of the white and of the infra-red lights.
-- A pump (Arduino/SyringePumpControl_Toshiba_AccelStepper.ino) is deaf in the same way while
+- A pump (Arduino/legacy/SyringePumpControl_Toshiba_AccelStepper.ino) is deaf in the same way while
   it delivers: it runs the forward move and the step back inside one loop, then clears
   registers 0 to 4, leaves the measured time in registers 5 to 7 and throws away what
   arrived meanwhile. The AccelStepper library ignores an acceleration of 0, so the pump
@@ -30,7 +30,7 @@ What the models take from the firmware in `Arduino/`:
   and 2 x sqrt(steps/acceleration) when it does not.
 
 - With MAZE_CONTROL_SIM_BUS=nonblocking an actuator runs the draft
-  Arduino/ActuatorControl_Modbus_Maze_NonBlocking sketch instead: it always answers, a
+  Arduino/legacy/ActuatorControl_Modbus_Maze_NonBlocking sketch instead: it always answers, a
   command written during a stroke waits in register 0 and starts when the stroke ends (a
   later one replaces it), command 3 stops the motor at once, and register 7 holds the
   running command or 0. Stroke times are the same. The pump is unchanged.
@@ -39,7 +39,7 @@ What they do not take from it:
 
 - The pump's sensors and buttons. The model assumes that neither end sensor is tripped and
   that no button is pressed, so the syringe never runs empty.
-- Which sketch the boards run. The actuator and pump sketches in `Arduino/` are assumed.
+- Which sketch the boards run. The actuator and pump sketches in `Arduino/legacy/` are assumed.
 - Time. A transaction takes the time its bytes need at 9600 baud (10 bits per byte), plus
   the latency above. A command that is not answered takes the instrument's time-out. The
   devices' own reaction time and the motor's real travel time are not measured yet.
@@ -88,14 +88,14 @@ WRITE_MANY_REPLY_BYTES = 8
 READ_BYTES = 8 + 7  # function 3, one register
 REFUSAL_BYTES = 5  # a device's error answer
 
-# Actuator sketch (Arduino/ActuatorControl_Modbus_Maze.ino)
+# Actuator sketch (Arduino/legacy/ActuatorControl_Modbus_Maze.ino)
 COMMAND, MAX_PWM, MID_MOVE_MS, DECEL_STEP_MS, END_MOVE_MS, CYCLES, NEW_CYCLES = range(7)
 UP, DOWN, SET_CYCLES, PRETEND_UP, PRETEND_DOWN = 1, 2, 5, 6, 7
 STOP, STATE = 3, 7  # the draft non-blocking sketch only: a command and a register
 UP_FLOOR_PWM = 100
 DOWN_FLOOR_PWM = 70
 
-# Pump sketch (Arduino/SyringePumpControl_Toshiba_AccelStepper.ino)
+# Pump sketch (Arduino/legacy/SyringePumpControl_Toshiba_AccelStepper.ino)
 STEPS, STEP_BACK, SPEED, ACCELERATION, PULSE_WIDTH, TIME_1, TIME_2, TIME_3 = range(8)
 POWER_UP_ACCELERATION = 1.0  # steps/s2: what AccelStepper's constructor sets
 
@@ -247,7 +247,7 @@ class Device:
 
 
 class Lights(Device):
-    """The room lights (Arduino/Modbus_12V_PWM_Light_Control_Maze.ino): white and infra-red."""
+    """Room lights (Arduino/legacy/Modbus_12V_PWM_Light_Control_Maze.ino): white and infrared."""
 
     REGISTERS = 2
 
@@ -274,7 +274,7 @@ def move_time(steps: int, speed: float, acceleration: float) -> float:
 
 
 class Pump(Device):
-    """A syringe pump running Arduino/SyringePumpControl_Toshiba_AccelStepper.ino.
+    """A syringe pump running Arduino/legacy/SyringePumpControl_Toshiba_AccelStepper.ino.
 
     Attributes:
         busy_until: The session time at which the running delivery ends, or None when idle.
@@ -333,7 +333,7 @@ class Pump(Device):
 
 
 class Actuator(Device):
-    """A door actuator running the blocking sketch (Arduino/ActuatorControl_Modbus_Maze.ino).
+    """A door actuator running the blocking sketch (Arduino/legacy/ActuatorControl_Modbus_Maze.ino).
 
     Attributes:
         busy_until: The session time at which the running stroke ends, or None when idle.
@@ -398,7 +398,7 @@ class Actuator(Device):
 class NonBlockingActuator(Actuator):
     """A door actuator running the draft sketch that answers while it moves (T60).
 
-    Arduino/ActuatorControl_Modbus_Maze_NonBlocking: a timer interrupt times the stroke and
+    Arduino/legacy/ActuatorControl_Modbus_Maze_NonBlocking: a timer interrupt times the stroke and
     the main loop keeps polling the bus. A command written during a stroke waits in register
     0 and starts when the stroke ends; a later command replaces the one that waits.
 

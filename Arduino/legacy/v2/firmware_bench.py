@@ -1,8 +1,8 @@
-"""Bench test for one board that runs the firmware in Arduino/v2.
+"""Bench test for one board that runs the firmware in Arduino/legacy/v2.
 
-    python -m mazecontrol.firmware_bench <serial port> <kind> <device ID> [--move]
+    PYTHONPATH=Ubuntu python Arduino/legacy/v2/firmware_bench.py <port> <kind> <device ID> [--move]
 
-Run it from the Ubuntu folder, with ONE board on an RS-485 adapter on the bench, not on
+Run it from the repository's top folder, with ONE board on an RS-485 adapter on the bench, not on
 the maze. kind is actuator, pump or light.
 
 Without --move nothing moves. The script reads the status registers, and then measures
@@ -27,7 +27,6 @@ import sys
 import time
 
 import serial
-
 from mazecontrol.bus_timing import BAUD, crc16
 
 log = logging.getLogger('maze.firmware_bench')
