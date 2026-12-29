@@ -72,7 +72,9 @@ maze-control/
 │
 ├── Raspberry-Pi/
 │   ├── MotionTrack_ZeroMQ_picam2.py       # Camera + motion tracking (auto white balance)
-│   ├── MotionTrack_ZeroMQ_picam2_mwb.py   # Camera + motion tracking (manual white balance)
+│   ├── MotionTrack_ZeroMQ_picam2_mwb.py   # The tracker until 2026-12-28 (manual white balance)
+│   ├── motion_tracker.py                  # Tracker on the Pi since 2026-12-28, installed there as *_picam2_mwb.py
+│   ├── tracker_check.py                   # Checks motion_tracker.py against the old script
 │   ├── StimulusDisplayRaspiZeroMQ_A.py    # Visual stimulus display (screen pair A)
 │   └── StimulusDisplayRaspiZeroMQ_B.py    # Visual stimulus display (screen pair B)
 │

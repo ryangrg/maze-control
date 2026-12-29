@@ -10,10 +10,11 @@ The board firmware has its own standard, `firmware_standard.md`.
 |---|---|
 | `Ubuntu/sim/` (the simulation harness) | Covered. Passes since 2026-12-11. |
 | `Ubuntu/mazecontrol/` (code taken out of the program during the refactor) | Covered from its first line. |
+| `Raspberry-Pi/motion_tracker.py`, `Raspberry-Pi/tracker_check.py` | Covered from their first line, as Python 3.9 (the Pi's version). |
 | `Ubuntu/mazecontrol/devices.py` | Excluded for now: a straight copy of `MazeControl_ZMQ.py` with its prints as log calls. Covered once it is reworked. |
 | `Ubuntu/main_2s2c_v2.py` | Excluded for now. Each part is covered once the refactor moves it into `mazecontrol/`. |
 | `Ubuntu/main_ryan.py`, `Ubuntu/main_2c2s.py` | Never covered. They are frozen records and must not be edited. |
-| `Ubuntu/MazeControl_ZMQ.py`, `Ubuntu/local_config.py`, `Ubuntu/zone_overlay_viewer.py`, `Raspberry-Pi/` | Excluded until the refactor reaches them. They are still compiled and scanned. |
+| `Ubuntu/MazeControl_ZMQ.py`, `Ubuntu/local_config.py`, `Ubuntu/zone_overlay_viewer.py`, the older scripts in `Raspberry-Pi/` | Excluded until the refactor reaches them. They are still compiled and scanned. |
 
 The exclusion list is `extend-exclude` in `pyproject.toml`. Removing a file from that list is
 how the file comes under the standard.
