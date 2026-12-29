@@ -50,7 +50,7 @@ in the sections below.
 | T24 | Delete the unused `mutex` | **Done** | Deleted from `main_2s2c_v2.py` |
 | T25 | Reset the tracked zone at session start | Not started |  |
 | T26 | Fix the fragile `zone.copy()` in Exposure | Not started |  |
-| T27 | Zone entry as an event instead of polling | Not started |  |
+| T27 | Zone entry as an event instead of polling | Not started | Wanted next, after T42 (Ryan, 2026-12-29) |
 | T28 | Pi tracker: safe frame handoff | Installed 2026-12-28 | `Raspberry-Pi/motion_tracker.py`, on the Pi under the old name; first real session still to come |
 | T29 | Simulation: start the program with no hardware | **Done** |  |
 | T30 | Simulation: session video worker and hand-driven subject | **Done** |  |
@@ -65,7 +65,7 @@ in the sections below.
 | T39 | Fill unrecorded conditions by rotating sessions | Not started |  |
 | T40 | Simulation: replay one recorded session | **Done** |  |
 | T41 | Make the replay cheaper per frame | Partly | Trace the remaining 1.6 ms per frame |
-| T42 | Device commands off the GUI thread | Not started |  |
+| T42 | Device commands off the GUI thread | Modbus commands moved (2026-12-29) | Reference comparison and a maze run still open; displays and tracker not moved |
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
@@ -629,6 +629,13 @@ serial timing).
    file has the same number of rows, and in the trial tables only the time column differs.
    The reference set was remade for this change on 2026-12-26, and a second run of the
    same code is equal to it.
+   **First run on the real maze, 2026-12-29** (Ryan at the rig, RC car, `main_2s2c_v2.py`
+   at `f901505`, one short Fixed Cue 1 session): 58 exchanges (48 to barriers, 8 to the
+   lights, 2 to a pump), every one answered on the first attempt, in 21 to 45 ms (median
+   37). No warning or error in the log, and the crash log is empty. A second start the same
+   day covered All UP, All DOWN (16 commands each, sent in 0.72 s) and the action-vector
+   test button (5 barriers up, then 5 down): 45 more exchanges, all answered on the first
+   attempt, the commands 48 ms apart. Ryan saw the barriers move as expected.
    Still to do as its own behaviour change:
    2.5 s of quiet after a failed exchange in place of the 0.5 s pause. Until the device
    worker exists (T42) a quiet of 2.5 s would hold the window, so it waits for T42.
@@ -1399,8 +1406,23 @@ serial timing).
   has its own power supply. The session path already sends its barrier commands with no
   rest, so this changes the action-vector test button's worker and sets the rule for the
   device worker of step 3. **The test button's worker in `main_2s2c_v2.py` rests 10 ms since
-  2026-12-25.** Step 1 is still open: the checker measured its own spacing, not
-  the session's.
+  2026-12-25.** **Step 1 measured 2026-12-29** in a session on the real maze, with the bus's 10 ms
+  silence in place and the commands still sent from the window's thread: 48 ms from one
+  barrier command to the next (about 37 ms for the exchange, then the silence), the same in
+  every change of 2 to 8 barriers. A change of 8 barriers held the window for 0.38 s. See
+  `Docs/rig_facts.md` section 1.7.
+  **Step 3 built 2026-12-29 for the Modbus devices.** `Bus.post` hands a command to the
+  bus's own thread, which sends the posted commands in order. `main_2s2c_v2.py` posts every
+  barrier, pump and light command, so the window no longer waits for the serial port, and
+  it waits for the queue to empty when it closes. A failed command is logged and the ones
+  after it still go out. Checks: `sim/post_check.py` posts 1 to 16 real barrier commands
+  back to back under the frame-locked clock (it fails on a first version that stopped
+  session time for good when 3 or more commands were queued), and `sim/bus_check.py`
+  checks order, the thread and a failing command. All 15 simulation checks pass. Still
+  open: the 64-session comparison and a new reference set (later steps now start up to
+  0.15 s sooner after a barrier change, because the window no longer waits), a run on the
+  real maze, and the cue displays and the tracker, whose commands still run on the
+  window's thread with their 0.25 s waits.
 - **T18 `update_actuator_parameters` is broken and unused**: it indexes with `i` instead of
   `list_index` (pyflakes: undefined name), so it would raise if called; nothing calls it. Delete it
   or fix it with T2. **Deleted 2026-12-20** from `main_2s2c_v2.py`. `Actuator.update_parameters`
@@ -1426,6 +1448,12 @@ serial timing).
   attribute every 10–100 ms in its zone loops. In the engine the video worker should raise the
   zone-entered event (a `Condition` notified per frame, or a Qt signal into the engine's queue), so
   the engine never polls and reacts within one frame.
+  **Asked for by Ryan 2026-12-29, to follow T42**, in his words: the loop checks should not
+  run on delays. A flag is released when a new frame comes in, and then the loop check runs.
+  To settle in the design: the dwell times (a zone held for a set time becomes a count of
+  frames, or stays a time measured between frames). A time-out on the wait, so a video
+  stream that stops cannot hold the session (see T75). The reference set is remade,
+  because events will be logged up to 100 ms earlier than today.
 - **T28 Pi tracker frame handoff** (`Raspberry-Pi/MotionTrack_ZeroMQ_picam2_mwb.py`; check the
   Pi's live copy against the repo first). Three processes pass frames through two `mp.Array`
   buffers with two integer flags (`img_lock`, `send_flag`): a single-slot, latest-frame mailbox, the

@@ -247,8 +247,12 @@ tracker's video. Adapter timer at 16 ms. All ran as predicted.
 - **Inferred**: a barrier change is safest when every command is sent before the first
   stroke ends, and nothing is sent to a barrier for 2.5 s after the last traffic that
   overlapped the end of its stroke.
-- **Unknown**: the spacing of the barrier commands in a real session, where the program's
-  own code sends them.
+- **Measured** (2026-12-29, one short session run by `main_2s2c_v2.py`, 58 exchanges):
+  in a session the barrier commands of one change start 48 ms apart (47 to 49), in changes
+  of 2 to 8 barriers. A write of five registers was answered in 37 ms (21 to 45), and the
+  bus then keeps its 10 ms of silence. A change of 8 barriers is sent in 0.38 s, and All UP and
+  All DOWN (16 barriers) were each sent in 0.72 s, which is before the first stroke ends. Every exchange was
+  answered on the first attempt.
 
 ### 1.8 What the bus library costs on a board
 
