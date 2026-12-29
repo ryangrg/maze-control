@@ -4,7 +4,7 @@
 
 Four checks: the zone of every position, and the data written for a run of pictures, both equal
 to those of the tracker it replaces (MotionTrack_ZeroMQ_picam2_mwb.py); what a full queue
-drops and logs; and the whole program,
+drops and logs; a camera that stops delivering; and the whole program,
 streaming from a camera whose frames come in bursts faster than the tracking, publishes every
 captured frame once and in order, with each picture whole and carrying its own frame's position
 and time. With a launcher (a command) the
@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -45,6 +46,9 @@ PICTURES = 600
 STREAMED = 400  # frames read from the running program
 LEARNING = 200  # frames left out first, while the background is being learned
 WAIT_MS = 10000
+STALL_VARIABLE = 'TRACKER_CHECK_STALL'
+STALL_AFTER = 30  # frames the stand-in camera gives before it stops, in the stall check
+STALL_WAIT = 2.5  # seconds the stall check lets the tracker run without frames
 BURST = 3  # frames the stand-in camera gives with no wait between them, so that they queue
 BURST_PAUSE = 0.03  # seconds before the next burst, for the tracking to catch up
 # The closing step moves the square's centre by up to 4 units at the picture's edge. The places
@@ -62,11 +66,18 @@ PLACES = CORNERS[:23]  # a prime number, so that skipping every second frame sti
 # pixel (0, 1) has the whole number. The small picture has a bright square whose place also
 # follows from the number. The capture times go to a file, one line for each frame.
 FAKE_CAMERA = f"""
+import os
+import threading
 import time
 import cv2
 import numpy as np
 
 PLACES = {PLACES}
+STALL = int(os.environ.get('{STALL_VARIABLE}', '0'))  # frames before the camera stops
+
+
+class Job:
+    result = None
 
 
 class Picamera2:
@@ -83,7 +94,24 @@ class Picamera2:
     def start(self):
         pass
 
-    def capture_arrays(self, names):
+    def capture_arrays(self, names, wait=None, signal_function=None):
+        if signal_function is None:
+            return self._produce()
+        job = Job()
+
+        def run():
+            job.result = self._produce()
+            signal_function(job)
+
+        threading.Thread(target=run, daemon=True).start()
+        return job
+
+    def wait(self, job):
+        return job.result
+
+    def _produce(self):
+        if STALL and self.number >= STALL:
+            time.sleep(3600)  # the camera has stopped delivering
         if self.number % {BURST} == 0:
             time.sleep({BURST_PAUSE})
         self.number += 1
@@ -235,19 +263,29 @@ def check_queue(new: Any) -> None:
     print('queue: a full queue drops the oldest frame and logs its time; the rest stay in order')
 
 
-def receive(launcher: list[str], folder: str) -> tuple[list[np.ndarray], int]:
+def receive(
+    launcher: list[str], folder: str, streamed: int = STREAMED, stall_after: int = 0
+) -> tuple[list[np.ndarray], int]:
     """Run a tracker as the control program does and take frames from it.
+
+    Args:
+        launcher: The command that starts the tracker.
+        folder: Where it runs, and where the stand-in camera and the log go.
+        streamed: Frames to take, after the first LEARNING.
+        stall_after: Frames after which the stand-in camera stops delivering; 0 for never. The
+            tracker is then left without frames for STALL_WAIT before it is told to stop.
 
     Returns:
         The frames, and the program's exit status.
     """
+    environment = {'PYTHONPATH': folder, STALL_VARIABLE: str(stall_after)}
     for name, text in (('picamera2.py', FAKE_CAMERA), ('libcamera.py', FAKE_CONTROLS)):
         Path(folder, name).write_text(text)
     command = [*launcher, '30', str(THRESHOLD), '480', '480', '4000', '4000']
     context = zmq.Context()
     with open(Path(folder, LOG_FILE), 'w') as log_file:
         process = subprocess.Popen(  # noqa: S603 (the command is the person's own)
-            command, cwd=folder, env={'PYTHONPATH': folder}, start_new_session=True, stderr=log_file
+            command, cwd=folder, env=environment, start_new_session=True, stderr=log_file
         )
     try:
         request, subscriber = context.socket(zmq.REQ), context.socket(zmq.SUB)
@@ -257,11 +295,12 @@ def receive(launcher: list[str], folder: str) -> tuple[list[np.ndarray], int]:
         subscriber.setsockopt_string(zmq.SUBSCRIBE, '')
         request.send_string('Start')
         assert int(request.recv_string()) == process.pid
-        for _ in range(LEARNING):
+        time.sleep(STALL_WAIT if stall_after else 0)
+        for _ in range(LEARNING if streamed else 0):
             subscriber.recv()
         frames = [
             msgpack.unpackb(subscriber.recv(), object_hook=msgpack_numpy.decode)
-            for _ in range(STREAMED)
+            for _ in range(streamed)
         ]
         request.send_string('Hello')
         assert request.recv_string() == "Send 'Stop' to close video"
@@ -317,12 +356,25 @@ def check_stream(launcher: list[str]) -> None:
     assert status == 0
 
 
+def check_stall() -> None:
+    """Stop the stand-in camera: the tracker logs it, still answers, and ends on 'Stop'."""
+    with tempfile.TemporaryDirectory() as folder:
+        launcher = [sys.executable, str(HERE / 'motion_tracker.py')]
+        _, status = receive(launcher, folder, streamed=0, stall_after=STALL_AFTER)
+        log_text = Path(folder, LOG_FILE).read_text()
+    assert 'no frame from the camera' in log_text, log_text
+    assert status == 0
+    print('stall: with the camera stopped the tracker logged it, answered and ended on Stop')
+
+
 def main() -> None:
     """Run the checks. An assertion fails when one does not pass."""
     new, old = load('motion_tracker'), load(OLD_TRACKER)
     check_zones(new, old)
     check_tracking(new, old)
     check_queue(new)
+    if not sys.argv[1:]:  # the old script never ends when the camera stops
+        check_stall()
     check_stream(sys.argv[1:] or [sys.executable, str(HERE / 'motion_tracker.py')])
     print('all tracker checks passed')
 

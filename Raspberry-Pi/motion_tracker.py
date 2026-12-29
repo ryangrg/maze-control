@@ -12,6 +12,9 @@ every frame is tracked and published in the order captured, and a slow frame onl
 ones behind it late. The session's record needs every frame; a program that acts on the rat's
 position should use the newest frame it has received.
 
+If the camera stops delivering frames, the log says so and the program goes on answering
+requests, so 'Stop' still ends it.
+
 Requests (REP socket, port 5101): 'Start' begins publishing and is answered with the process ID;
 'Stop' ends the program. Frames (PUB socket, port 5102): the picture, height x width x 3 uint8,
 packed with msgpack. The first eleven pixels of column 0, channel 0 carry the data: step in rows
@@ -46,6 +49,7 @@ REPLY_LINGER_MS = 1000  # time the last answer is given to leave before the sock
 
 CAMERA_SETTLE = 4.0  # seconds between starting the camera and the first tracked frame
 CAMERA_BUFFERS = 6
+CAMERA_WAIT = 1.0  # seconds without a frame before the camera counts as stalled
 # Frames that may wait for the tracking. Four let it catch up after a slow frame or two and
 # keep the newest frame at most four frame periods late.
 QUEUE_FRAMES = 4
@@ -340,21 +344,62 @@ def answer(message: str, publish: threading.Event) -> tuple[str, bool]:
     return "Send 'Stop' to close video", True
 
 
-def capture(camera: Any, start_time: float) -> Frame:
-    """Wait for the camera's next frame and return it.
+class FrameSource:
+    """Takes frames from the camera one at a time, with a limit on the wait for each.
 
-    Args:
-        camera: The running camera.
-        start_time: When the video started, in seconds since 1970.
+    The camera's plain call waits for ever when the camera stops delivering, and the program
+    could then not answer 'Stop'. Here the camera is asked for a frame and signals when it has
+    one. After CAMERA_WAIT without a signal the caller gets None and can do its other work; the
+    request stays with the camera, so a later call returns the frame if the camera recovers.
+    A stall and its end go to the log.
 
-    Returns:
-        The frame. Its arrays are copies that belong to the caller.
+    Time stamps come from the monotonic clock, which does not jump when the Pi's time of day
+    is corrected.
     """
-    (picture, small), _ = camera.capture_arrays(['main', 'lores'])
-    time_stamp = int((time.time() - start_time) * 1000)
-    # The camera pads each row of the small picture; the padding is cut off
-    small = cv2.cvtColor(small, cv2.COLOR_YUV420p2BGR)[:, :GRID]
-    return Frame(picture, small, time_stamp)
+
+    def __init__(self, camera: Any) -> None:
+        """Begin the video: time stamps count from this moment.
+
+        Args:
+            camera: The running camera.
+        """
+        self._camera = camera
+        self._start = time.monotonic()
+        self._arrived = threading.Event()
+        self._job: Any = None  # the camera's pending request, or None
+        self._asked = 0.0  # monotonic seconds
+        self._moment = 0.0  # monotonic seconds, when the frame arrived
+        self._stalled = False
+
+    def _signal(self, _job: Any) -> None:
+        """Note the arrival of the frame. The camera's own thread calls this."""
+        self._moment = time.monotonic()
+        self._arrived.set()
+
+    def next_frame(self) -> Frame | None:
+        """Wait up to CAMERA_WAIT for the camera's next frame.
+
+        Returns:
+            The frame, whose arrays are copies that belong to the caller, or None when the
+            camera has not delivered one in that time.
+        """
+        if self._job is None:
+            self._arrived.clear()
+            self._asked = time.monotonic()
+            self._job = self._camera.capture_arrays(['main', 'lores'], signal_function=self._signal)
+        if not self._arrived.wait(CAMERA_WAIT):
+            if not self._stalled:
+                self._stalled = True
+                log.error('no frame from the camera for %.0f s', CAMERA_WAIT)
+            return None
+        (picture, small), _ = self._camera.wait(self._job)
+        self._job = None
+        if self._stalled:
+            self._stalled = False
+            log.warning('the camera gave a frame again after %.1f s', self._moment - self._asked)
+        # The camera pads each row of the small picture; the padding is cut off
+        small = cv2.cvtColor(small, cv2.COLOR_YUV420p2BGR)[:, :GRID]
+        return Frame(picture, small, int((self._moment - self._start) * 1000))
 
 
 def stream(camera: Any, request: Any, thread: TrackingThread, frames: FrameQueue) -> None:
@@ -369,13 +414,18 @@ def stream(camera: Any, request: Any, thread: TrackingThread, frames: FrameQueue
     Raises:
         RuntimeError: The tracking thread has failed.
     """
-    start_time = time.time()
+    start_time = (
+        time.time()
+    )  # read together with the source's own clock, before the file is written
+    source = FrameSource(camera)
     START_TIME_FILE.write_text(str(start_time))
     captured = 0
     going = True
     while going:
-        frames.put(capture(camera, start_time))
-        captured += 1
+        frame = source.next_frame()
+        if frame is not None:
+            frames.put(frame)
+            captured += 1
         if thread.error is not None:
             raise RuntimeError('tracking failed') from thread.error
         if request.poll(0):

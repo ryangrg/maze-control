@@ -1471,6 +1471,12 @@ serial timing).
     the recorded zone, about 40% of one core; the old one none lost, 99.4%, two full cores.
   - From the rig's own `main_ryan` (Ryan, video opened for a minute): 1,923 frames captured and
     tracked, none dropped, Start and Stop answered.
+  Two weaknesses found on review and fixed the same evening: the tracker waited without limit
+  for the camera, so with a stalled camera 'Stop' got no answer (now it waits a second, logs
+  the stall and goes on answering); and the time stamps came from the time of day, which
+  jumps when the Pi's clock is corrected (now the monotonic clock). `tracker_check.py` stops
+  its stand-in camera to check the first. Run again on the Pi with the real camera: 30 s,
+  991 frames, none dropped.
   On the Pi `~/Code/MotionTrack_ZeroMQ_picam2_mwb.py` is now `motion_tracker.py`, and the script
   that ran until then is beside it as `MotionTrack_ZeroMQ_picam2_mwb_old_2026-12-28.py`; to go
   back, copy that file over the live name. The date is in the context package
