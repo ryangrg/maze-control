@@ -1945,6 +1945,7 @@ class MainWindow(QMainWindow):
 
         # MODBUS CLASSES
         # One bus object owns the serial port; every device command goes through it.
+        # The window posts its commands (Bus.post) and the bus's own thread sends them.
         self.modbus_bus = modbus.Bus(1)
         self.modbus_actuator_list = [
             modbus.Actuator(self.modbus_bus, i) for i in modbus.ACTUATOR_IDS]
@@ -8507,18 +8508,21 @@ class MainWindow(QMainWindow):
             self.button_barrier_list[i].setStyleSheet("background-color : Peru")
             self.button_barrier_list[i].setText(f'{self.actuator_parameters[i][0]}\nUP')
             self.state_barrier_list[i] = 1
-            self.modbus_actuator_list[i].move_up(255, self.actuator_parameters[i][1], 1, 300)
+            self.modbus_bus.post(self.modbus_actuator_list[i].move_up,
+                                 255, self.actuator_parameters[i][1], 1, 300)
         elif self.state_barrier_list[i] == 1:
             self.button_barrier_list[i].setStyleSheet("background-color : Khaki")
             self.button_barrier_list[i].setText(f'{self.actuator_parameters[i][0]}\nDWN')
             self.state_barrier_list[i] = 0
-            self.modbus_actuator_list[i].move_down(255, self.actuator_parameters[i][2], 1, 300)
+            self.modbus_bus.post(self.modbus_actuator_list[i].move_down,
+                                 255, self.actuator_parameters[i][2], 1, 300)
 
     def control_syringe_pump(self, index):
-        self.modbus_syringe_pump_list[index].deliver_reward(self.syringe_pump_parameters[index][1],
-                                                            self.syringe_pump_parameters[index][2],
-                                                            self.syringe_pump_parameters[index][3],
-                                                            self.syringe_pump_parameters[index][4])
+        self.modbus_bus.post(self.modbus_syringe_pump_list[index].deliver_reward,
+                             self.syringe_pump_parameters[index][1],
+                             self.syringe_pump_parameters[index][2],
+                             self.syringe_pump_parameters[index][3],
+                             self.syringe_pump_parameters[index][4])
 
     def control_cue(self, index):
         if index == 0 and self.state_cue_list[index] == 0:
@@ -8668,7 +8672,7 @@ class MainWindow(QMainWindow):
         brightness = self.read_value(self.line_edit_lights, values.ROOM_BRIGHTNESS)
         if brightness is None:
             return
-        self.modbus_room_lights.turn_on(brightness)
+        self.modbus_bus.post(self.modbus_room_lights.turn_on, brightness)
         time.sleep(0.25)
         self.monitor_cue.whiteDisplays()
         self.button_room_lights_ON.setEnabled(False)
@@ -8687,7 +8691,7 @@ class MainWindow(QMainWindow):
         self.state_room_lights[0] = 1
 
     def control_room_lights_bright_off(self):
-        self.modbus_room_lights.turn_off()
+        self.modbus_bus.post(self.modbus_room_lights.turn_off)
         time.sleep(0.25)
         self.monitor_cue.blankDisplays()
         self.button_room_lights_OFF.setEnabled(False)
@@ -8706,7 +8710,7 @@ class MainWindow(QMainWindow):
         self.state_room_lights[0] = 0
 
     def control_room_lights_dim_on(self):
-        self.modbus_room_lights.turn_off()
+        self.modbus_bus.post(self.modbus_room_lights.turn_off)
         time.sleep(0.25)
         self.monitor_cue.grey_displays()
         self.button_dim_lights_ON.setEnabled(False)
@@ -8725,7 +8729,7 @@ class MainWindow(QMainWindow):
         self.state_room_lights[0] = 2
 
     def control_room_lights_dim_off(self):
-        self.modbus_room_lights.turn_off()
+        self.modbus_bus.post(self.modbus_room_lights.turn_off)
         time.sleep(0.25)
         self.monitor_cue.blankDisplays()
         self.button_dim_lights_OFF.setEnabled(False)
@@ -8747,13 +8751,13 @@ class MainWindow(QMainWindow):
         brightness = self.read_value(self.line_edit_IR_lights, values.INFRARED_BRIGHTNESS)
         if brightness is None:
             return
-        self.modbus_room_lights.turn_on_IR(brightness)
+        self.modbus_bus.post(self.modbus_room_lights.turn_on_IR, brightness)
         self.button_IR_lights_ON.setEnabled(False)
         self.button_IR_lights_OFF.setEnabled(True)
         self.state_IR_lights[0] = 1
 
     def control_IR_lights_off(self):
-        self.modbus_room_lights.turn_off_IR()
+        self.modbus_bus.post(self.modbus_room_lights.turn_off_IR)
         self.button_IR_lights_ON.setEnabled(True)
         self.button_IR_lights_OFF.setEnabled(False)
         self.state_IR_lights[0] = 0
@@ -8771,6 +8775,8 @@ class MainWindow(QMainWindow):
             time.sleep(0.250)
         if self.state_IR_lights[0] == 1:
             self.control_IR_lights_off()
+        if not self.modbus_bus.finish():
+            log_devices.error('closing with device commands still unsent')
 
         with open('actuator_parameters.json', 'w', encoding='utf-8') as f:
             json.dump(self.actuator_parameters, f, ensure_ascii=False, indent=4)

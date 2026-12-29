@@ -341,6 +341,7 @@ def click(button: QAbstractButton) -> None:
     clicked.add(id(button))
     QTest.mouseClick(button, Qt.LeftButton)
     QApplication.processEvents()
+    sim.settle()
 
 
 def button_named(parent: QWidget, text: str) -> QPushButton:
@@ -368,6 +369,7 @@ def commands(device: str, since: int) -> list[dict[str, Any]]:
     Returns:
         The matching events, oldest first.
     """
+    sim.settle()
     return [e for e in record.events[since:] if e['device'] == device]
 
 
@@ -1107,6 +1109,7 @@ def commands_from(since: int, prefix: str) -> list[dict[str, Any]]:
     Returns:
         The matching events, oldest first.
     """
+    sim.settle()
     return [e for e in record.events[since:] if e['device'].startswith(prefix)]
 
 

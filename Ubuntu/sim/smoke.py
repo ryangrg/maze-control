@@ -38,6 +38,7 @@ def commands(device: str) -> list[dict[str, Any]]:
     Returns:
         The matching entries of record.events.
     """
+    sim.settle()
     return [e for e in record.events if e['device'] == device]
 
 

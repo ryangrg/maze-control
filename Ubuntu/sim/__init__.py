@@ -183,6 +183,21 @@ def _count_video_output(window: Any) -> None:
         window.display_video = lambda *args: None  # the slot the video workers' frames are drawn by
 
 
+_window: Any = None  # the main window given to attach()
+
+
+def settle() -> None:
+    """Wait until the window's bus has sent every command posted to it.
+
+    The new program hands its device commands to the bus's own thread, so a check that reads
+    the device record right after a click calls this first. Does nothing for a program
+    without such a bus.
+    """
+    bus = getattr(_window, 'modbus_bus', None)
+    if bus is not None:
+        bus.finish()
+
+
 def attach(window: Any) -> None:
     """Connect the harness to the program's main window.
 
@@ -195,6 +210,8 @@ def attach(window: Any) -> None:
     """
     from sim import clock, pi
 
+    global _window
+    _window = window
     clock.attach_gui()
     _count_video_output(window)
 

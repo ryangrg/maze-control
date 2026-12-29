@@ -198,6 +198,23 @@ class FrameTime:
             self.holds -= 1
             self._touch()
 
+    def working(self) -> None:
+        """Count the calling thread as reacting, as if the scheduler had just woken it.
+
+        For a thread that waits for work on something other than the clock (a queue): it calls
+        this when it takes work and idle() when the work is done, so session time does not
+        move while it works.
+        """
+        with self.cv:
+            self.busy.add(threading.get_ident())
+            self._touch()
+
+    def idle(self) -> None:
+        """Undo working(): the calling thread has finished its work."""
+        with self.cv:
+            self.busy.discard(threading.get_ident())
+            self._touch()
+
     def thread_starting(self) -> None:
         """Tell the clock that a thread is being started.
 
@@ -407,3 +424,17 @@ def release() -> None:
     clock = time_module()
     if isinstance(clock, FrameTime):
         clock.release()
+
+
+def working() -> None:
+    """Count the calling thread as reacting. Does nothing unless the clock is frame-locked."""
+    clock = time_module()
+    if isinstance(clock, FrameTime):
+        clock.working()
+
+
+def idle() -> None:
+    """Undo working(). Does nothing unless the clock is frame-locked."""
+    clock = time_module()
+    if isinstance(clock, FrameTime):
+        clock.idle()
