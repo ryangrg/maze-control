@@ -15,6 +15,8 @@ import logging
 import os
 import sys
 import tempfile
+import threading
+import time as real_time
 from typing import Any
 
 import sim
@@ -295,6 +297,37 @@ def _silence_problems(clock: Clock, modbus: Any) -> list[str]:
     return []
 
 
+def _post_problems(modbus: Any) -> list[str]:
+    """Check that posted commands run in order on the bus's own thread, past a failure."""
+    posted_bus = modbus.Bus(1, TIMEOUT)
+    ran: list[tuple[int, int]] = []
+
+    def note(number: int) -> None:
+        if number == 2:  # the bus must log this failure and go on
+            raise RuntimeError('a failing command')
+        ran.append((number, threading.get_ident()))
+
+    quiet = logging.getLogger('maze.devices')
+    level = quiet.level
+    quiet.setLevel(logging.CRITICAL)  # the failure's traceback is expected
+    try:
+        for number in range(5):
+            posted_bus.post(note, number)
+        deadline = real_time.time() + 5
+        while len(ran) < 4 and real_time.time() < deadline:
+            real_time.sleep(0.01)
+    finally:
+        quiet.setLevel(level)
+    problems = []
+    if [number for number, _ in ran] != [0, 1, 3, 4]:
+        problems.append(f'program: posted commands ran as {ran}, not 0, 1, 3, 4 in order')
+    if any(thread == threading.get_ident() for _, thread in ran):
+        problems.append('program: a posted command ran on the thread that posted it')
+    if not posted_bus.finish():
+        problems.append('program: finish() says commands are left after all of them ran')
+    return problems
+
+
 def _program_problems(clock: Clock) -> list[str] | None:
     """Check the program's own device classes on the bus. None when they cannot be loaded."""
     try:
@@ -322,6 +355,7 @@ def _program_problems(clock: Clock) -> list[str] | None:
         if maze.rig.doors_up[2] != door_up:
             problems.append(f'program: middle time {middle}: the door is not where expected')
     problems += _silence_problems(clock, modbus)
+    problems += _post_problems(modbus)
     return problems
 
 

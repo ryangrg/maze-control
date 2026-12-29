@@ -28,7 +28,10 @@ if [ -n "$REF" ]; then
 cd ~/$DIR || exit 1
 export MAZE_CONTROL_SIM=1 QT_QPA_PLATFORM=offscreen OMP_NUM_THREADS=1 MAZE_CONTROL_SIM_PROGRAM=main_2s2c_v2
 STORE=~/maze-control-reference; OUT=$(mktemp -d /tmp/rig_reference.XXXXXX)
-$PY -m sim.rat_batch $OUT --workers 6 --first-instance 71 --names reference_runs.txt > /dev/null
+# The limit is kept on this machine, so a run that stands still ends even when the
+# connection that started it has dropped. timeout signals the batch and its sessions.
+timeout -k 30 5400 $PY -m sim.rat_batch $OUT --workers 6 --first-instance 71 --names reference_runs.txt > /dev/null
+[ $? -ge 124 ] && { echo "REFERENCE RUN STOPPED at its time limit (output in $OUT)"; exit 1; }
 passed=$(grep -c 'problems=0' $OUT/progress.txt); total=$(grep -c . reference_runs.txt)
 echo "$passed of $total sessions passed their own checks"
 [ "$passed" = "$total" ] || { echo "REFERENCE RUN FAILED (output in $OUT)"; exit 1; }
@@ -65,6 +68,7 @@ done
 run log main_2s2c_v2 log_check  # only the program that logs through mazecontrol/log.py
 run traffic main_2s2c_v2 traffic_check
 run bus main_2s2c_v2 bus_check
+run post main_2s2c_v2 post_check  # posted commands under the frame-locked clock
 run storage main_2s2c_v2 storage_check  # only the program that reads mazecontrol/storage.py
 run upload main_2s2c_v2 upload_check  # the nightly upload, with a local folder standing in for Box
 run rig_tests main_2s2c_v2 rig_tests_check  # the rig checker's tests, against the device models
