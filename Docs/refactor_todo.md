@@ -51,7 +51,7 @@ in the sections below.
 | T25 | Reset the tracked zone at session start | Not started |  |
 | T26 | Fix the fragile `zone.copy()` in Exposure | Not started |  |
 | T27 | Zone entry as an event instead of polling | Not started |  |
-| T28 | Pi tracker: safe frame handoff | Not started |  |
+| T28 | Pi tracker: safe frame handoff | Installed 2026-12-28 | `Raspberry-Pi/motion_tracker.py`, on the Pi under the old name; first real session still to come |
 | T29 | Simulation: start the program with no hardware | **Done** |  |
 | T30 | Simulation: session video worker and hand-driven subject | **Done** |  |
 | T31 | Simulation: walking rat that runs whole sessions | Partly | Rotated-maze comparison (the switch and criterion checks are done) |
@@ -98,6 +98,9 @@ in the sections below.
 | T70 | The Add dialog lists the session type 'None' and refuses it | Not started | The dialog's check covers five of the list's six items; found by T44 |
 | T71 | Typed values are checked and flagged | Done 2026-12-23 | `mazecontrol/values.py`; fields and parameter tables of `main_2s2c_v2`; Ryan confirmed the limits 2026-12-23 |
 | T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`); a backup drive takes the session after a warning (2026-12-22) |
+| T75 | Heartbeat from the host to the three Pis | Not started | When the host goes silent, the tracker stops its stream and the displays keep the cue |
+| T76 | Video workers act on the newest frame, record all | Not started | Goes with T28's queue; `main_2s2c_v2.py` only |
+| T77 | Save the tracker's log with each session | Not started | The log says how many frames the tracker dropped and how far it fell behind |
 
 ## Order of work
 
@@ -116,7 +119,7 @@ Recommended order for the open items (2026-12-16). It replaces the numbering in 
 | 8 | New firmware | T7 (Arduino compile check), T60 with T11, T55, T61, T12 | Needs bench and rig time. |
 | 9 | Review the old pauses | T59, T16 | The pauses cannot go until the new firmware is on the boards. |
 | 10 | GUI and start-up checks | T8, T10, T21, T22, T23 | Mostly independent, so any can move earlier. |
-| 11 | Raspberry Pis | T54, T28 | T28 changes the tracking data stream, so it needs its own rig test. |
+| 11 | Raspberry Pis | T54, T28, T75, T76, T77 | T28 changes the tracking data stream, so it needs its own rig test. |
 | 12 | Switch the rig to the new program | T15 | After real sessions have run on it. |
 | 13 | Later features | T63, T64, T17 | T63 needs the session designer, T64 needs the new pump firmware, and T17 changes what the rat hears. |
 
@@ -1440,6 +1443,86 @@ serial timing).
   L336. T7's pyflakes on `Raspberry-Pi/` catches the two undefined names. Any change here alters
   the data stream the workspace's tracking-data chapter describes (`08_tracking_data.md`, section 5),
   so record there which sessions ran the old tracker. (rig)
+  **Installed 2026-12-28.** The Pi's live copy equalled the repo's (same MD5). The replacement
+  is `Raspberry-Pi/motion_tracker.py`: one process with a capture thread and a tracking thread
+  that pass each frame as a separate array, so nothing is shared that a capture can overwrite.
+  The frames pass through a queue of four (Ryan: the record must keep every captured frame for
+  post hoc analysis, so a late frame waits instead of being replaced; see T76); a frame dropped
+  from a full queue is logged with its time stamp. No spinning loops, no dependence on fork.
+  Same command line, ports, messages and frame layout, so no control program changes.
+  How it was checked:
+  - `Raspberry-Pi/tracker_check.py`, on any computer: the zone at all 57,600 positions and the
+    tracking data for 600 pictures equal the old script's; a full queue drops the oldest frame
+    and logs it; with a stand-in camera whose frames come in bursts no captured frame is missing
+    and none carries another's data (the old script fails that part).
+  - Recorded sessions (the saved video is lossless and each frame still carries the Pi's data
+    pixels): 4,500 frames from CM063 1e (2025-03-12) and CM029 1e (2023-08-14), turned back to
+    the camera's orientation and reduced to 240 px. The new and the old tracking code gave the
+    same position on every frame. Against the position the Pi reported that day, at threshold
+    200: a median of 1.0 to 1.4 units apart, the same zone on 95 to 99% of frames. It cannot be
+    exact, because the Pi tracked the camera's own 240 px stream with a background learned from
+    earlier frames.
+  - On the Pi with the real camera (30 fps, nothing moving): 190 s, 5,708 frames captured and
+    tracked, none dropped, never more than one waiting, no capture interval over 40 ms, about
+    half of one core. The old script the same way for 60 s: two capture intervals over 50 ms,
+    one frame lost, a first frame with unset data pixels, two cores at 100% (its waiting loops).
+  - On the Pi with a 50 s clip of CM063 1e replayed at 30 fps by a stand-in for the camera,
+    45 s through each tracker: the new one sent 1,350 frames, none dropped or late, 99.1% in
+    the recorded zone, about 40% of one core; the old one none lost, 99.4%, two full cores.
+  - From the rig's own `main_ryan` (Ryan, video opened for a minute): 1,923 frames captured and
+    tracked, none dropped, Start and Stop answered.
+  On the Pi `~/Code/MotionTrack_ZeroMQ_picam2_mwb.py` is now `motion_tracker.py`, and the script
+  that ran until then is beside it as `MotionTrack_ZeroMQ_picam2_mwb_old_2026-12-28.py`; to go
+  back, copy that file over the live name. The date is in the context package
+  (`08_tracking_data.md`, section 5). Still to do: read the tracker's log after the first real
+  session; and decide the repo's file names (the source is `Raspberry-Pi/motion_tracker.py`,
+  while the file with the old name is still the old script, which `tracker_check.py`,
+  `sim/pi_zones.py` and the context package's `check_context.py` read).
+- **T75 Heartbeat from the host to the Pis.** Asked by Ryan 2026-12-28, so that the tracker and
+  the two cue displays know when the Ubuntu machine or the network is down. Today none of them can
+  tell: the display scripts block in `server.recv_string()` with no timeout, so the last cue stays
+  up, and the tracker keeps capturing and publishing until it receives 'Stop'. Proposed: the host
+  publishes a small heartbeat at a fixed interval on its own ZeroMQ PUB socket, from a thread that
+  slow work cannot block, and each Pi polls for it with a timeout and counts the misses. Decided
+  (Ryan, 2026-12-28): when the heartbeat stops, the tracker stops capturing and sending the video
+  stream, and the cue displays keep showing the current cue. Still to decide: the interval and
+  number of misses; what happens on the host's return; and whether the cue displays also send
+  one, so the host notices a dead display.
+  The other direction, for the tracker (Ryan, 2026-12-28: this belongs with the heartbeat): the
+  host must notice when the tracker's frames stop. Today the video workers wait on the socket
+  with no timeout, so a silent Pi leaves the session waiting with the zone at its last value and
+  nothing logged (`FrameWatch` only sees frames that arrive). The frame stream is the
+  tracker's own heartbeat: the video worker waits a set time for a frame (about a second), then
+  logs an error and warns the operator. Recovery is a restart of the tracker: kill its
+  process on the Pi (a tracker that has stopped will not answer 'Stop'), launch it again and
+  repeat the 'Start' exchange. The new tracker counts steps and time from zero, so the video
+  worker sets the two offsets it already adds to every frame and never changes
+  (`step_correct`, `timestamp_correct`, `main_2s2c_v2.py` L1357–1362): the step offset is the
+  last step received, the time offset is the new start time minus the old one, both read from
+  `ntp_start_time.csv`, so the first file is copied before the second launch overwrites it. Each
+  row of the coordinate CSV gets a segment number that marks the gap, as the stitched sessions
+  have in the analysis tables (`source_segment`). The first positions after a restart are
+  unreliable until the background is learned again. Still to decide: whether the session pauses
+  while this happens, and after how many restarts it ends. A late addition to the refactor
+  (Ryan): T28 comes first. (rig)
+- **T76 The video workers act on the newest frame and record them all.** Asked by Ryan
+  2026-12-28, with T28's queue. `motion_tracker.py` sends every captured frame in order, so when
+  the tracking has fallen behind, up to four frames arrive late and close together. Today the
+  video workers (`main_2s2c_v2.py`, `WorkerSessionVideoThread` and `WorkerVideoThread`) take one
+  frame per pass of their loop, so the zone the control worker reads can be a few frames old
+  until the backlog clears. Change: on each pass read every frame waiting on the socket, write
+  all of them to the video and the coordinate list in order, and take the zone and the picture
+  shown from the newest. Not in `main_ryan.py` or `main_2c2s.py` (frozen); there a backlog only
+  makes the zone late by the frames waiting. Goes with T27. (rig)
+- **T77 Save the tracker's log with each session.** Asked by Ryan 2026-12-28. The tracker's
+  output already goes to a file on the Pi (`~/Code/Logs/ryan_camera_output_<date_time>.txt`,
+  named by the video worker that launches it). `motion_tracker.py` writes there a warning with
+  the time stamp of each frame it drops and, at the end, the frames captured, tracked and dropped and the most
+  that waited at once. When the session ends, `WorkerSessionVideoThread` copies that file into
+  the session's folder, next to `ntp_start_time.csv`, so that a session whose data look odd can
+  be checked against what happened on the Pi, and all sessions can be scanned for dropped
+  frames. Also empty `~/Code/Logs` on the Pi from time to time
+  (135 KB of directory entries by 2026-12). `main_2s2c_v2.py` only. (rig)
 
 ## Done
 
