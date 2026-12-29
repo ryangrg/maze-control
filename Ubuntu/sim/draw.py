@@ -156,7 +156,7 @@ def _sprite(heading: float, px_per_m: float) -> np.ndarray:
         )
         t = np.linspace(0, 2 * np.pi, 200)
         across = np.sin(t) * np.sin(t / 2) ** 1.4
-        across = across / np.abs(across).max()
+        across = across / np.max(np.abs(across))
         body = np.array(
             [
                 point(a * RAT_LENGTH / 2, b * RAT_WIDTH / 2)
