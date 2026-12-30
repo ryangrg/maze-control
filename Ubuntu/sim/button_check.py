@@ -28,6 +28,10 @@ Parts, in the order they run:
 - session: Start Session, trials with the subject moved to each waited-for zone, Pause
   Session (nothing advances while the dialog is open), resume, a reward with the steps of
   the subject's reward volume, and End Session before the session is complete.
+- virtual: Run Virtual (main_2s2c_v2 only) is refused while the video is on, does nothing
+  when its dialog is cancelled, and asks for a restart when accepted. The restart is
+  replaced by a recorder. The virtual run folder, the environment of the new run and a
+  program started again with it are then checked directly.
 - close: the window is closed with one changed cell in each table, and the two parameter
   files hold exactly that change. The files are then put back as they were.
 
@@ -1265,6 +1269,109 @@ def check_session(window: Any, dialogs: Dialogs, files: Files) -> None:
     print(f'passed  session: the subject tab lists the session ({listed[0]})')
 
 
+def check_virtual(window: Any, dialogs: Dialogs) -> None:
+    """Click Run Virtual: refused with the video on, cancelled, then accepted.
+
+    The restart itself is replaced by a recorder, because it would end this program. What
+    the restart does is then checked piece by piece: the virtual run folder made from the
+    database in use, the environment of the new run, and a program started again with it.
+
+    Args:
+        window: The program's main window. A program without the button is passed over.
+        dialogs: The dialog answerer.
+    """
+    button = getattr(window, 'button_virtual', None)
+    if button is None:
+        print('passed  virtual: this program has no Run Virtual button')
+        return
+    import subprocess
+
+    from mazecontrol import virtual
+
+    assert button.text() == 'Run Virtual', button.text()
+    asked: list[Any] = []
+    window.restart = asked.append
+    answer = [QDialogButtonBox.Cancel]
+
+    def respond(dialog: Any) -> None:
+        if isinstance(dialog, QMessageBox):
+            dialogs.press(dialog, dialog.button(QMessageBox.Ok))
+        else:
+            boxes = dialog.findChildren(QDialogButtonBox)
+            dialogs.press(dialog, boxes[0].button(answer[0]))
+
+    dialogs.handlers['Virtual Session'] = respond
+    window.state_video[0] = 1  # as while the video stream is open
+    since = len(dialogs.seen)
+    click(button)
+    window.state_video[0] = 0
+    assert asked == [] and 'End the session' in dialogs.seen[since][1], dialogs.seen[since:]
+    click(button)  # the speed dialog, cancelled
+    assert asked == [], asked
+    answer[0] = QDialogButtonBox.Ok
+    click(button)
+    assert asked == [virtual.SPEEDS[virtual.DEFAULT_SPEED]], asked
+    del dialogs.handlers['Virtual Session']
+
+    target = virtual.folder(sim.run_dir())
+    stale = os.path.join(target, 'left_by_an_earlier_run')
+    os.makedirs(stale)
+    virtual.prepare(window.db_path, os.getcwd(), target)
+    assert not os.path.exists(stale), 'the virtual run folder was not made anew'
+    copied = sqlite3.connect(os.path.join(target, 'MazeControl.db'))
+    names = [row[0] for row in copied.execute('select name from subjects')]
+    copied.close()
+    assert SUBJECT[0] in names, names
+    for name in sim.RUNTIME_FILES:
+        with open(name + '.json') as a, open(os.path.join(target, name + '.json')) as b:
+            assert json.load(a) == json.load(b), name
+    try:
+        virtual.prepare(window.db_path, os.getcwd(), sim.run_dir())
+        raise AssertionError('a folder not named virtual_run was accepted')
+    except ValueError:
+        pass
+    env = virtual.environment(dict(os.environ), target, 4)
+    wanted = {
+        virtual.ENV: '1',
+        sim.ENV_FLAG: '1',
+        sim.ENV_DIR: target,
+        'MAZE_CONTROL_SIM_CLOCK': 'frame',
+        'MAZE_CONTROL_SIM_PACE': '4',
+        'MAZE_CONTROL_SIM_RAT': '0.25',
+    }
+    assert {name: env.get(name) for name in wanted} == wanted, env
+    back = virtual.real_environment(env)
+    assert not [name for name in (*wanted, 'MAZE_CONTROL_SIM_INSTANCE') if name in back], back
+    assert back['PATH'] == os.environ['PATH']
+
+    script = os.path.join(target, 'started_again.py')
+    with open(script, 'w') as f:
+        f.write(
+            'import os\n'
+            f'print(os.environ.get({virtual.ENV!r}), os.environ.get({sim.ENV_DIR!r}), '
+            'os.path.basename(os.getcwd()))\n'
+        )
+    code = (
+        'import os, sys; from mazecontrol import virtual; '
+        'virtual.restart(virtual.environment(dict(os.environ), sys.argv[1], 2), sys.argv[2])'
+    )
+    done = subprocess.run(  # noqa: S603 (a fixed command)
+        [sys.executable, '-c', code, target, script],
+        cwd=sim.CODE_DIR,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.stdout.split() == ['1', target, virtual.FOLDER], (done.stdout, done.stderr[-400:])
+    print(
+        'passed  virtual: Run Virtual is refused with the video on, does nothing when '
+        f'cancelled and asks for a restart at {asked[0]} times real time; the virtual run '
+        f'folder is made anew with the database ({len(names)} subjects) and '
+        f'{len(sim.RUNTIME_FILES)} parameter files; a program started again gets the '
+        'virtual environment, and going back removes it'
+    )
+
+
 def check_coverage(window: Any) -> None:
     """Name every control of the window that the check never worked.
 
@@ -1340,6 +1447,7 @@ def main() -> None:
     check_parameters(window, dialogs, files)
     check_vector(window)
     check_session(window, dialogs, files)
+    check_virtual(window, dialogs)
     check_coverage(window)
     check_close(window, files)
     app.quit()
