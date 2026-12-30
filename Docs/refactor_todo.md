@@ -101,6 +101,7 @@ in the sections below.
 | T75 | Heartbeat from the host to the three Pis | Not started | When the host goes silent, the tracker stops its stream and the displays keep the cue |
 | T76 | Video workers act on the newest frame, record all | Not started | Goes with T28's queue; `main_2s2c_v2.py` only |
 | T77 | Save the tracker's log with each session | Not started | The log says how many frames the tracker dropped and how far it fell behind |
+| T78 | The 0.25 s wait before a cue display command | Not started | Later, after Ryan's last set of behavior sessions; a change to the task's timing, so his decision |
 
 ## Order of work
 
@@ -1584,6 +1585,22 @@ serial timing).
   be checked against what happened on the Pi, and all sessions can be scanned for dropped
   frames. Also empty `~/Code/Logs` on the Pi from time to time
   (135 KB of directory entries by 2026-12). `main_2s2c_v2.py` only. (rig)
+- **T78 The 0.25 s wait before a cue display command.** Raised 2026-12-29 after the cue
+   displays got their own thread (T42). **Left for later on purpose (Ryan, 2026-12-29):
+   he will run one last set of behavior sessions on the code as built so far, because it
+   is working well, so the task's timing stays as it is until those sessions are done.**
+   The wait is fixed in the control program, before each cue command and after each light
+   change. It is not ZeroMQ time: on the real maze both display Pis answered a command in
+   3 to 5 ms. No note says why the wait was added. The display script answers at once,
+   draws and flips the screen, and then idles until 200 ms have passed since its last loop
+   (`clock.tick(5)`), so a second display command within 200 ms of the first waits for that
+   loop. Steps: (1) make the wait one named setting. (2) With the program closed, send
+   display commands 0, 50, 100 and 250 ms apart and time each reply. (3) Short sessions
+   with the wait at 0 and at 0.05 s, Ryan watching the cue against the barriers. A phone's
+   slow-motion video of a screen and a barrier is enough to compare, and an exact time on
+   the screen needs a camera or a light sensor. The manuscript's rats were run with the
+   cue about 0.25 s after the barrier commands start, so a shorter wait is a deliberate
+   change to the task's timing: Ryan's decision, to be dated here. (rig)
 
 ## Done
 
