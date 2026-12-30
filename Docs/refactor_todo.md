@@ -65,7 +65,7 @@ in the sections below.
 | T39 | Fill unrecorded conditions by rotating sessions | Not started |  |
 | T40 | Simulation: replay one recorded session | **Done** |  |
 | T41 | Make the replay cheaper per frame | Partly | Trace the remaining 1.6 ms per frame |
-| T42 | Device commands off the GUI thread | Modbus and cue display commands moved (2026-12-29) | Run on the real maze; reference comparison open |
+| T42 | Device commands off the GUI thread | Modbus and cue display commands moved (2026-12-29) | Run on the real maze; compared with the reference and the reference set remade (2026-12-29) |
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
@@ -1451,6 +1451,18 @@ serial timing).
   to 5 ms, the cue about 0.25 s after its phase change as before. All 27 bus commands were
   answered on the first attempt. Ryan saw no pause at the phase changes. Nothing was left
   unsent at exit.
+  **Compared with the reference set 2026-12-29** (`53503aa`, the 64 sessions, about 30
+  minutes on six cores): all 64 passed their own checks. With times set aside, every
+  session had the same trials, the same session events, the same scores in the database
+  and the same commands in the same order to every device. Only timing changed, as
+  intended: barrier and pump commands leave 0.15 to 0.25 s earlier in session time,
+  because the session's next step no longer waits behind the 0.25 s of the cue displays.
+  Lights, displays and sound shift by up to 0.9 s at the start and end of a session.
+  Session events fall within 3 video frames of the reference, trial latency changes by
+  0.25 s at most (median 0), and 56 sessions differ in length by up to 10 frames. No run
+  is byte-equal to the earlier set, so **the reference set was remade from these runs**
+  (Ryan's word, the same day) and `checks/reference_digest.json` rewritten. The earlier
+  set is kept on the Linux machine under a dated name.
 - **T18 `update_actuator_parameters` is broken and unused**: it indexes with `i` instead of
   `list_index` (pyflakes: undefined name), so it would raise if called; nothing calls it. Delete it
   or fix it with T2. **Deleted 2026-12-20** from `main_2s2c_v2.py`. `Actuator.update_parameters`
