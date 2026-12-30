@@ -48,9 +48,9 @@ in the sections below.
 | T22 | Terminal output panel in the GUI | Not started |  |
 | T23 | Show the video area when there is no feed | Not started |  |
 | T24 | Delete the unused `mutex` | **Done** | Deleted from `main_2s2c_v2.py` |
-| T25 | Reset the tracked zone at session start | Not started |  |
-| T26 | Fix the fragile `zone.copy()` in Exposure | Not started |  |
-| T27 | Zone entry as an event instead of polling | Not started | Wanted next, after T42 (Ryan, 2026-12-29) |
+| T25 | Reset the tracked zone at session start | Done in v2 (2026-12-29) | With T27 |
+| T26 | Fix the fragile `zone.copy()` in Exposure | Done in v2 (2026-12-29) | With T27 |
+| T27 | Zone entry as an event instead of polling | Built in v2 (2026-12-29) | The zone loops look once for each frame. A session on the maze and the remade reference set are still owed |
 | T28 | Pi tracker: safe frame handoff | Installed 2026-12-28 | `Raspberry-Pi/motion_tracker.py`, on the Pi under the old name; first real session still to come |
 | T29 | Simulation: start the program with no hardware | **Done** |  |
 | T30 | Simulation: session video worker and hand-driven subject | **Done** |  |
@@ -104,6 +104,7 @@ in the sections below.
 | T78 | The 0.25 s wait before a cue display command | Wait set to 0 and display script replaced on both Pis (2026-12-29, Ryan's decision); a session on the maze is left | The reference set predates the change and needs remaking |
 | T79 | Run Virtual: a session on the simulated maze from the program's own window | Set aside (Ryan, 2026-12-29) | A first build that restarted the program was taken out again; wanted inside the running program |
 | T80 | Save the session's data during the session | Not started | Today the event and trial rows are written only when the session ends, so a crash loses them |
+| T81 | The session-type checks of the main loop as named functions | Done in v2 2026-12-30 | `session_type_rules` and one function for each rule; 64 of 64 reference sessions equal before and after. The detour check after a step is left |
 
 ## Order of work
 
@@ -1497,6 +1498,34 @@ serial timing).
   frames, or stays a time measured between frames). A time-out on the wait, so a video
   stream that stops cannot hold the session (see T75). The reference set is remade,
   because events will be logged up to 100 ms earlier than today.
+  **Built in `main_2s2c_v2.py` 2026-12-29.**
+  - The 19 waits of `run_action_vector` go through one function, `zone_wait`. It waits on
+    `frames.FrameSignal`, which the video worker publishes every frame to. The loops and
+    their logic are as they were.
+  - The dwell times stay times measured on the clock. They are now looked at once for each
+    frame (33 ms at 30 frames per second), where the loops looked every 10 to 100 ms.
+  - The wait ends after 0.1 s without a frame (`FRAME_WAIT_LIMIT`), so a stream that has
+    stopped cannot hold the session. The end-session button and the end of the stream wake
+    it at once.
+  - Ryan's decision: one frame with the rat in a wrong well counts as an error. The time in
+    the error zone is therefore 0 (it was 0.010 s, which with one look for each frame would
+    have asked for two frames in a row). The 2 s out of the error zones before a well can
+    count again is unchanged, and keeps a rat on the edge of a zone from being counted
+    again and again.
+  - An event row takes its frame, time stamp, position and zone from the frame the worker
+    acted on (`FrameSignal.latest`), not from the window's copy. That removes the
+    "event row one frame behind" quirk recorded under T47.
+  - T25 and T26 went in with it: a session starts with zone 0, and the Exposure wait reads
+    the zone as an `int`.
+  - The fixed start waits of the video worker (7 s in a session, 3 s for the button) are
+    gone as well: the worker waits until its frame socket has connected and the tracker
+    has answered `Start`, and warns every 10 s while it has not.
+  - In simulation: a thread that waits for a frame holds session time until it has reacted
+    (`FrameSignal` with `sim.clock`), and the simulated tracker parks for a moment after
+    each frame (`SETTLE` in `sim/pi.py`), so that the rat's next step is computed only after
+    the session worker has reacted. Without that, the same session gave different results
+    from run to run.
+  - Not done: a session on the real maze with these changes.
 - **T28 Pi tracker frame handoff** (`Raspberry-Pi/MotionTrack_ZeroMQ_picam2_mwb.py`; check the
   Pi's live copy against the repo first). Three processes pass frames through two `mp.Array`
   buffers with two integer flags (`img_lock`, `send_flag`): a single-slot, latest-frame mailbox, the
@@ -1727,6 +1756,31 @@ serial timing).
   or none), and whether the scores are also kept up to date in a small file beside the
   CSVs. A check stops a simulated session in the middle and reads the rows written so
   far. `main_2s2c_v2.py` only. Goes with the cleanup of `run` and `run_action_vector`.
+
+- **T81 The session-type checks of the main loop as named functions (done in v2
+  2026-12-30).** The seven checks at the top of the session worker's main loop, about 260
+  lines, are `session_type_rules` and one function for each rule: `rule_random_goal_once`
+  (Fixed Switch 1), `rule_random_goal_repeated` (Fixed Switch N),
+  `rule_opposite_goal_at_trial` (Fixed Cue Switch, Dark Reverse, Fixed Cue Switch Twist),
+  `rule_cue_off` (Fixed Cue On-Off Imaging), `rule_reversal_first` and
+  `rule_reversal_second` (the four reversal types), `rule_rotate_goals` (Diff LGT Switch,
+  Rotate Reverse and its Imaging type). The corner table and the loop that rewrites the
+  remaining steps exist once (`GOALS`, `OPPOSITE`, `set_goal`). What the rules keep between
+  steps is one object, `rule`.
+  - Proof: the 64 reference sessions on the commit before and on the commit with the
+    cleanup gave equal captures in 64 of 64.
+  - Left: the detour check that runs after a step is still written out in the loop.
+  - The comparison itself had to be made repeatable first, because since the cue wait of 0
+    and the frame-driven loops several things happened at one instant in an order that
+    chance decided. In `sim/` only: the device log's lines of one instant are put in a
+    fixed order by sender (`capture._sender`). The harness starts a session only after the
+    program's start-up commands are out (`rat_session`). The simulated tracker parks after
+    each frame until the reaction to it has finished (`pi.SETTLE`). A line that another
+    thread writes at the instant the session log opens is left out of the capture.
+  - The reference set was remade on 2026-12-30 for the frame-driven loops. Against the
+    set before: the same 2272 trials, 982 errors and 1443 perfect trials, in every
+    session. The mean trial time went from 13.738 s to 13.782 s.
+
 
 ## Done
 
