@@ -59,9 +59,10 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel,
 
 
 # Seconds a session waits before it tells the cue displays to change, counted from the phase
-# change. The manuscript's rats were run with 0.25 s. To change it is to change the task's
-# timing: Docs/refactor_todo.md, T78.
-CUE_WAIT = 0.250
+# change. 0 since 2026-12-29 (Ryan's decision): the command is sent at once. The manuscript's
+# rats were run with 0.25 s, which the display script of that time needed between commands.
+# Docs/refactor_todo.md, T78.
+CUE_WAIT = 0.0
 # Seconds between a room-light or dim-light button and the command to the displays that
 # goes with it. Not part of a session.
 LIGHTS_DISPLAY_WAIT = 0.25
