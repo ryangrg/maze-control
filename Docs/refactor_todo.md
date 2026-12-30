@@ -25,7 +25,7 @@ in the sections below.
 | Item | What | Status | Left to do, or note |
 |---|---|---|---|
 | T1 | Remove dead cue-light code and the LGTOM session type | **Done** |  |
-| T2 | One Modbus bus object per serial port, with a lock and reads that return values | Structure and the 10 ms silence built (2026-12-26) | The quiet after a failure waits for T42 |
+| T2 | One Modbus bus object per serial port, with a lock and reads that return values | Built: structure, 10 ms silence, 2.5 s quiet after a failure (2026-12-29) | The quiet has not run on the real maze |
 | T3 | Merge the rig's newer `main_ryan` code | **Done** | On-Off Imaging is in the new program; the data drive is T4 |
 | T4 | Session data folder in the local config | **Done** | In `main_2s2c_v2.py`; the internal drive is too small for a fifth of recording days, see T4 |
 | T5 | Runtime files out of git | **Done** |  |
@@ -65,7 +65,7 @@ in the sections below.
 | T39 | Fill unrecorded conditions by rotating sessions | Not started |  |
 | T40 | Simulation: replay one recorded session | **Done** |  |
 | T41 | Make the replay cheaper per frame | Partly | Trace the remaining 1.6 ms per frame |
-| T42 | Device commands off the GUI thread | Modbus commands moved (2026-12-29) | Reference comparison and a maze run still open; displays and tracker not moved |
+| T42 | Device commands off the GUI thread | Modbus and cue display commands moved (2026-12-29) | Reference comparison open; the display part has not run on the real maze |
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
@@ -636,9 +636,12 @@ serial timing).
    day covered All UP, All DOWN (16 commands each, sent in 0.72 s) and the action-vector
    test button (5 barriers up, then 5 down): 45 more exchanges, all answered on the first
    attempt, the commands 48 ms apart. Ryan saw the barriers move as expected.
-   Still to do as its own behaviour change:
-   2.5 s of quiet after a failed exchange in place of the 0.5 s pause. Until the device
-   worker exists (T42) a quiet of 2.5 s would hold the window, so it waits for T42.
+   **2.5 s of quiet after a failed exchange built 2026-12-29** (`QUIET` in the bus), in
+   place of the 0.5 s pause after a failed write, and for reads too. The bus's own thread
+   keeps it (T42), so the window is not held. In simulation a command sent to a moving
+   barrier is now answered on the second attempt for a usual stroke, on the third for one
+   of 3.5 s, and lost when the stroke outlasts all three. A device that never answers
+   costs about 7.5 s on the bus (it was 1.6 s), and the commands queued behind it wait.
 
 ## Next
 
@@ -1423,6 +1426,25 @@ serial timing).
   0.15 s sooner after a barrier change, because the window no longer waits), a run on the
   real maze, and the cue displays and the tracker, whose commands still run on the
   window's thread with their 0.25 s waits.
+  **Run on the real maze 2026-12-29** (Ryan at the rig, `d9e4788`, All UP, All DOWN, the
+  lights and a short session with the RC car): 80 exchanges, all sent by the bus's thread,
+  all answered on the first attempt, 48 ms apart as before. All DOWN (16 commands) went out
+  in 0.72 s and the window stayed usable meanwhile. Nothing was left unsent at exit. Seen:
+  (1) a pause of about 0.25 s in the window at each phase change, which is the wait before
+  the cue command on the window's thread. (2) The cue command now leaves about 0.25 s after
+  the barrier change is posted, whatever its size, so in a change of 7 or 8 barriers it
+  goes out before the last barrier commands (sent up to 0.34 s after the first). Before
+  T42 the cue followed the last barrier command by 0.25 s. **Decided
+  (Ryan, 2026-12-29): the cue does not need to wait for the last barrier command.** Its
+  time is counted from the phase change.
+  **Cue displays moved the same day.** The queue and its thread are now
+  `mazecontrol/posting.py` (`Poster`), used by the bus and by a second thread,
+  `cue-displays`. The window posts every display command (cues, blank, white, grey, power,
+  connect, exit) through `send_to_displays`, and the 0.25 s wait before a cue or after a
+  light change is kept by that thread, so the window no longer pauses. At close the window
+  waits up to 10 s for the displays' queue. The tracker needed no move: its start, stop
+  and stream already run on the two video threads. Left on the window's thread: the 1 s
+  wait after the sound stops when a session is closed.
 - **T18 `update_actuator_parameters` is broken and unused**: it indexes with `i` instead of
   `list_index` (pyflakes: undefined name), so it would raise if called; nothing calls it. Delete it
   or fix it with T2. **Deleted 2026-12-20** from `main_2s2c_v2.py`. `Actuator.update_parameters`
