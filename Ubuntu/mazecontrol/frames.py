@@ -12,11 +12,18 @@ A FrameWatch is told the step and the time stamp of each frame that arrives, and
   not be decoded or a tracker that restarted.
 
 summary() logs the totals when the stream ends.
+
+A FrameSignal is how a thread waits for the tracker's next frame. The video worker
+publishes each frame's values to it, and a thread that acts on the rat's position waits on
+it, so that thread looks once for every frame and not at a fixed interval.
 """
 
 import logging
+import threading
+from typing import NamedTuple
 
 import numpy as np
+import sim
 
 LATE_FACTOR = 1.5  # a frame is late when it comes this many frame periods after the last
 MS_PER_S = 1000
@@ -24,6 +31,108 @@ MS_PER_S = 1000
 STEP_ROWS = (0, 1, 2, 3)  # least significant first
 TIME_STAMP_ROWS = (4, 5, 6, 7)
 DIGIT_PAIR = 100
+
+if sim.enabled():
+    import sim.clock  # the frame-locked clock is told who waits for a frame
+
+
+class FrameValues(NamedTuple):
+    """What one frame says about the rat.
+
+    Attributes:
+        step: The frame's number from the tracker.
+        time_stamp: The tracker's time for the frame, in milliseconds since it started.
+        x: The rat's position along the tracker's x axis, in tracking units.
+        y: The rat's position along the tracker's y axis, in tracking units.
+        zone: The maze zone the rat is in.
+    """
+
+    step: int
+    time_stamp: int
+    x: int
+    y: int
+    zone: int
+
+
+class FrameSignal:
+    """Wakes waiting threads when a frame arrives, and keeps the newest frame's values.
+
+    Attributes:
+        latest: The values of the newest frame published, all zero before the first.
+    """
+
+    def __init__(self) -> None:
+        """Start with no frame published."""
+        self.latest = FrameValues(0, 0, 0, 0, 0)
+        self._arrived = threading.Condition()
+        self._count = 0
+        self._wakes = 0
+        # For the simulation's frame-locked clock: each waiting thread, and whether session
+        # time is held until that thread has taken the frame just published.
+        self._waiting: dict[int, bool] = {}
+
+    @property
+    def count(self) -> int:
+        """The number of frames published so far."""
+        return self._count
+
+    def publish(self, values: FrameValues) -> None:
+        """Take in a frame and wake every thread that waits for one.
+
+        Args:
+            values: The frame's values.
+        """
+        with self._arrived:
+            self.latest = values
+            self._count += 1
+            self._wake_waiting()
+
+    def wake(self) -> None:
+        """Wake every waiting thread without a frame.
+
+        For a change the waiting threads must see at once, such as the end of a session or
+        of the stream: their wait returns the count they already had.
+        """
+        with self._arrived:
+            self._wakes += 1
+            self._wake_waiting()
+
+    def _wake_waiting(self) -> None:
+        """Wake the waiting threads. The caller holds the condition."""
+        if sim.enabled():
+            for thread, held in self._waiting.items():
+                if not held:
+                    # Session time stands still until that thread has reacted
+                    self._waiting[thread] = True
+                    sim.clock.hold()
+        self._arrived.notify_all()
+
+    def wait(self, seen: int, limit: float) -> int:
+        """Wait for a frame the caller has not seen yet.
+
+        Returns at once when one has been published since `seen`. The wait also ends on
+        wake(), and at the limit, which is there so that a stream that stops cannot hold
+        the caller: it then gets `seen` back and can do its other checks.
+
+        Args:
+            seen: The count this method returned to the caller last time, 0 at first.
+            limit: The longest wait, in seconds of the computer's own clock.
+
+        Returns:
+            The number of frames published so far. It equals `seen` when no frame came.
+        """
+        me = threading.get_ident()
+        with self._arrived:
+            if self._count == seen:
+                if sim.enabled():
+                    sim.clock.idle()  # waiting for a frame, not reacting to the clock
+                wakes = self._wakes
+                self._waiting[me] = False
+                self._arrived.wait_for(lambda: self._count != seen or self._wakes != wakes, limit)
+                if self._waiting.pop(me):
+                    sim.clock.working()
+                    sim.clock.release()
+            return self._count
 
 
 def counters(frame: np.ndarray) -> tuple[int, int]:

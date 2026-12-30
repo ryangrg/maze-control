@@ -224,6 +224,8 @@ class WorkerSessionControlThread(QObject):
     trigger_pause = pyqtSignal()
     trigger_IR_light = pyqtSignal(bool)
     thread_open_session = False
+    FRAME_WAIT_LIMIT = 0.1  # seconds a zone loop waits for a frame before it looks anyway
+    frames_seen = 0  # the frame count at this worker's last look (see zone_wait)
     pause_session = False
 
     # sgi: session general info
@@ -616,9 +618,13 @@ class WorkerSessionControlThread(QObject):
 
             # If not testing save data
             if self.thread_testing == False:
+                # The frame the worker has just acted on, from the video worker itself. The
+                # window's copy (event_stream) is updated later, on the window's thread, and
+                # could still hold the frame before (T27).
+                frame = WorkerVideoThread.frame_signal.latest
                 event_list.append([self.action_idx, self.action_vector_read[self.action_idx][1],
-                                   self.event_stream[0], self.event_stream[1], self.event_stream[4],
-                                   self.event_stream[2], self.event_stream[3], time_dur,
+                                   frame.step, frame.time_stamp, frame.zone,
+                                   frame.x, frame.y, time_dur,
                                    self.action_vector_read[self.action_idx][4],
                                    self.action_vector_read[self.action_idx][5],
                                    self.action_vector_read[self.action_idx][6],
@@ -783,7 +789,10 @@ class WorkerSessionControlThread(QObject):
             error_count = 0
             error_zones = [1, 5, 17, 21]
             error_zones.remove(action_vector[1])
-            pass_time_in_error_zone = 0.010
+            # One frame with the rat in a wrong well counts as an error (Ryan, 2026-12-29).
+            # The loop looks once for each frame, so a time above 0 here would ask for two
+            # frames in a row. Repeats are kept out by pass_time_out_of_error_zone below.
+            pass_time_in_error_zone = 0
             pass_time_out_of_error_zone = 2
             time_out_of_error_zone_check = 0
             time_out_of_error_zone = time.time()
@@ -879,7 +888,7 @@ class WorkerSessionControlThread(QObject):
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    self.zone_wait(0.010)
+                    self.zone_wait()
 
                 in_trigger_zone = False
                 tz0 = time.time()
@@ -894,10 +903,10 @@ class WorkerSessionControlThread(QObject):
                         log_session.debug('Trial: Exiting Zone Check Loop')
                         break
                     in_trigger_zone = True
-                    self.zone_wait(0.010)
+                    self.zone_wait()
 
                 if in_trigger_zone == False:
-                    self.zone_wait(0.010)
+                    self.zone_wait()
 
         elif self.session_type == 'Exposure' and action_vector[0] == 5:
             log_session.debug('Waiting to enter zone')
@@ -915,7 +924,7 @@ class WorkerSessionControlThread(QObject):
                 in_trigger_zone = False
                 tz0 = time.time()
                 while WorkerVideoThread.zone in temp_trigger_zone:
-                    self.reward_zone = WorkerVideoThread.zone.copy()
+                    self.reward_zone = int(WorkerVideoThread.zone)
                     time_in_trigger_zone = time.time() - tz0
                     self.pause_run()
                     if self.thread_open_session == False:
@@ -925,10 +934,10 @@ class WorkerSessionControlThread(QObject):
                         zone_check = False
                         break
                     in_trigger_zone = True
-                    self.zone_wait(0.010)
+                    self.zone_wait()
 
                 if in_trigger_zone == False:
-                    self.zone_wait(0.010)
+                    self.zone_wait()
 
         else:
             # If Trial Start display cue for Diff LGT Cue ITI and wait 10 seconds before running zone check for
@@ -961,9 +970,9 @@ class WorkerSessionControlThread(QObject):
                         zone_check = False
                         break
                     in_trigger_zone = True
-                    self.zone_wait(0.025)
+                    self.zone_wait()
                 if in_trigger_zone == False:
-                    self.zone_wait(0.025)
+                    self.zone_wait()
 
         # Condition 1:
         # ITI Barrier recongifuration to prevent rat from wandering around maze
@@ -1042,7 +1051,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([2, 9])
                             break
-                        self.zone_wait(0.05)
+                        self.zone_wait()
                 elif next_start_arm == 15:
                     trigger_sub_zone = [14, 16]
                     while True:
@@ -1057,7 +1066,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([5, 0])
                             break
-                        self.zone_wait(0.05)
+                        self.zone_wait()
 
             elif last_reward_zone == 21 and (next_start_arm == 7 or next_start_arm == 10):
                 self.trigger_action_vector.emit(temp_action_vec)
@@ -1076,7 +1085,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([3, 8])
                             break
-                        self.zone_wait(0.05)
+                        self.zone_wait()
                 elif next_start_arm == 10:
                     trigger_sub_zone = [2, 18]
                     while True:
@@ -1092,7 +1101,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([2, 9])
                             break
-                        self.zone_wait(0.05)
+                        self.zone_wait()
 
             elif last_reward_zone == 17 and (next_start_arm == 7 or next_start_arm == 12):
                 self.trigger_action_vector.emit(temp_action_vec)
@@ -1111,7 +1120,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([3, 8])
                             break
-                        self.zone_wait(0.05)
+                        self.zone_wait()
                 elif next_start_arm == 12:
                     trigger_sub_zone = [4, 20]
                     while True:
@@ -1127,7 +1136,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([0, 5])
                             break
-                        self.zone_wait(0.05)
+                        self.zone_wait()
 
             elif last_reward_zone == 1 and (next_start_arm == 12 or next_start_arm == 15):
                 self.trigger_action_vector.emit(temp_action_vec)
@@ -1146,7 +1155,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([0, 5])
                             break
-                        self.zone_wait(0.05)
+                        self.zone_wait()
                 if next_start_arm == 15:
                     trigger_sub_zone = [14, 16]
                     while True:
@@ -1162,7 +1171,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([5, 0])
                             break
-                        self.zone_wait(0.05)
+                        self.zone_wait()
         # Case: Pretrial for dark test
         elif action_vector[0] == 2 and self.session_type in ['Fixed No Cue', 'Dark Train', 'Dark Detour No Cue',
                                                              'Fixed No Cue Detour Imaging', 'Fixed No Cue Detour',
@@ -1179,25 +1188,25 @@ class WorkerSessionControlThread(QObject):
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    self.zone_wait(0.100)
+                    self.zone_wait()
             elif temp_action_vec[1] == 9:
                 while WorkerVideoThread.zone != 10:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    self.zone_wait(0.100)
+                    self.zone_wait()
             elif temp_action_vec[1] == 3:
                 while WorkerVideoThread.zone != 7:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    self.zone_wait(0.100)
+                    self.zone_wait()
             elif temp_action_vec[1] == 13:
                 while WorkerVideoThread.zone != 12:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    self.zone_wait(0.100)
+                    self.zone_wait()
             time.sleep(int(self.start_delay))
             # turn cue off in trialstart if cue off trial or if it is testing rats in dark with monitor
             # backlight on to match cue off conditions.
@@ -1268,11 +1277,16 @@ class WorkerSessionControlThread(QObject):
         else:
             return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
 
-    def zone_wait(self, seconds):
+    def zone_wait(self):
         # The wait between two looks at the rat's zone, in every loop of run_action_vector
-        # that waits for the rat. One place, so that how those loops wait can be changed
-        # here (T27: on the next frame from the tracker).
-        time.sleep(seconds)
+        # that waits for the rat: until the tracker's next frame has arrived (T27), so the
+        # loop looks once for each frame. FRAME_WAIT_LIMIT ends the wait when no frame
+        # comes, so a stream that has stopped cannot keep the loop from seeing a pause or
+        # the end of the session.
+        # In a simulation the frames keep session time, not the computer's, and can be
+        # slower than the limit on a busy machine, so the limit there is long.
+        limit = self.FRAME_WAIT_LIMIT * (50 if sim.enabled() else 1)
+        self.frames_seen = WorkerVideoThread.frame_signal.wait(self.frames_seen, limit)
 
     def pause_run(self):
         if self.pause_session:
@@ -1310,6 +1324,8 @@ class WorkerVideoThread(QObject):
     session_video_offset_time = 0
     thread_running = False
     zone = 0
+    # Wakes the threads that wait for a frame, and holds the newest frame's values
+    frame_signal = frames.FrameSignal()
     TRACKER_POLL_MS = 1000  # how often the wait for the tracker looks for a stop
     TRACKER_WARN_EVERY = 10  # seconds between warnings while the tracker has not answered
 
@@ -1330,6 +1346,9 @@ class WorkerVideoThread(QObject):
         self.recording = sgi is not None
         self.path_to_dir = path_to_dir
         if self.recording:
+            # A session starts without a zone: until the tracker's first frame arrives, the
+            # zone left by the session before must not count (T25)
+            WorkerVideoThread.zone = 0
             if not thread_testing:
                 name = sgi['subject_name']
                 stamp = (str(sgi['session_number']) + '_' + sgi['date'].replace('/', '') + '_' +
@@ -1390,6 +1409,9 @@ class WorkerVideoThread(QObject):
             pixel_coordinate_x = image_frame[8, 0, 0]
             pixel_coordinate_y = image_frame[9, 0, 0]
             WorkerVideoThread.zone = image_frame[10, 0, 0]
+            WorkerVideoThread.frame_signal.publish(frames.FrameValues(
+                step, time_stamp, int(pixel_coordinate_x), int(pixel_coordinate_y),
+                int(WorkerVideoThread.zone)))
 
             if self.recording:
                 data_list.append([step, time_stamp, pixel_coordinate_x, pixel_coordinate_y,
@@ -1409,6 +1431,8 @@ class WorkerVideoThread(QObject):
                 image_frame = cv2.rotate(image_frame, cv2.ROTATE_90_COUNTERCLOCKWISE)
                 out_file.write(image_frame)
 
+        # no more frames will come: a thread that waits for one must not wait on
+        WorkerVideoThread.frame_signal.wake()
         if self.recording:
             out_file.release()
         frame_watch.summary()
@@ -8475,6 +8499,8 @@ class MainWindow(QMainWindow):
         time.sleep(1)
         self.worker_trsc.thread_open_session = False
         self.worker_trsv.thread_running = False
+        # the session worker may be waiting for a frame: it must see the end at once
+        WorkerVideoThread.frame_signal.wake()
         self.state_session[0] = 0
         self.state_session_video[0] = 0
         self.state_session_control[0] = 0
