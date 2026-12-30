@@ -10,7 +10,7 @@ import zmq
 from mazecontrol import devices as mzc
 import local_config
 import sim
-from mazecontrol import frames, log, modbus, storage, values
+from mazecontrol import frames, log, modbus, posting, storage, values
 
 # One logger for each part of the program (see mazecontrol/log.py).
 log_gui = log.get('gui')
@@ -1958,6 +1958,8 @@ class MainWindow(QMainWindow):
             self.monitor_cue = make_stimulus_display(mzc.StimulusDisplay)
         else:
             self.monitor_cue = mzc.StimulusDisplay()
+        # The displays' commands are posted too (send_to_displays), to a thread of their own.
+        self.display_queue = posting.Poster('cue-displays')
 
         # Add saved variables from json file
         with open('actuator_parameters.json', ) as f:
@@ -8368,8 +8370,7 @@ class MainWindow(QMainWindow):
             else:
                 cue_index = 4
         if self.state_cue_list[cue_index] == 0:
-            time.sleep(0.250)
-            self.control_cue(cue_index)
+            self.control_cue(cue_index, wait=0.250)
 
     # Added change here to account for cue on during ITI and off during pretrial
     def connect_run_action_vector(self, action_vector):
@@ -8437,8 +8438,7 @@ class MainWindow(QMainWindow):
                 else:
                     cue_index = 4
             if self.state_cue_list[cue_index] == 0:
-                time.sleep(0.250)
-                self.control_cue(cue_index)
+                self.control_cue(cue_index, wait=0.250)
         # Case 2: Turn cue off for pretrial
         elif action_vector[0] == 2 and self.session_general_info['session_type'] == 'Diff LGT Cue ITI 1':
             for i, av in enumerate([0, 0, 0, 0]):
@@ -8457,8 +8457,7 @@ class MainWindow(QMainWindow):
                 else:
                     cue_index = 4
             if self.state_cue_list[cue_index] == 0:
-                time.sleep(0.250)
-                self.control_cue(cue_index)
+                self.control_cue(cue_index, wait=0.250)
         elif action_vector[0] == 0 or action_vector[0] == 1 or action_vector[0] == 2:
             for i, av in enumerate(action_vector[19:23]):
                 if i == 0 and av == 1:
@@ -8476,8 +8475,7 @@ class MainWindow(QMainWindow):
                 else:
                     cue_index = 4
             if self.state_cue_list[cue_index] == 0:
-                time.sleep(0.250)
-                self.control_cue(cue_index)
+                self.control_cue(cue_index, wait=0.250)
 
     def connect_control_actuators(self, actuator_list):
         for i in actuator_list:
@@ -8524,9 +8522,21 @@ class MainWindow(QMainWindow):
                              self.syringe_pump_parameters[index][3],
                              self.syringe_pump_parameters[index][4])
 
-    def control_cue(self, index):
+    def send_to_displays(self, command, wait=0.0):
+        # The cue displays have their own thread: it waits `wait` seconds, then sends the
+        # command, so the window never waits for the wait or for the displays' answers.
+        self.display_queue.post(self._wait_then, wait, command)
+
+    @staticmethod
+    def _wait_then(wait, command):
+        if wait:
+            time.sleep(wait)
+        command()
+
+    def control_cue(self, index, wait=0.0):
+        # wait: seconds before the displays are told (the session's 0.25 s before a cue change)
         if index == 0 and self.state_cue_list[index] == 0:
-            self.monitor_cue.virtualNorthAtTrueNorth()
+            self.send_to_displays(self.monitor_cue.virtualNorthAtTrueNorth, wait)
             self.button_cue_list[0].setText('N CUE\nON')
             self.button_cue_list[0].setStyleSheet('background-color: Lightskyblue')
             self.button_cue_list[1].setText('E CUE\nOFF')
@@ -8541,13 +8551,13 @@ class MainWindow(QMainWindow):
             self.state_cue_list[3] = 0
             self.state_cue_list[4] = 0
         elif index == 0 and self.state_cue_list[index] == 1:
-            self.monitor_cue.blankDisplays()
+            self.send_to_displays(self.monitor_cue.blankDisplays, wait)
             self.button_cue_list[index].setText('N CUE\nOFF')
             self.button_cue_list[index].setStyleSheet('background-color: Azure')
             self.state_cue_list[index] = 0
             self.state_cue_list[4] = 1
         elif index == 1 and self.state_cue_list[index] == 0:
-            self.monitor_cue.virtualNorthAtTrueEast()
+            self.send_to_displays(self.monitor_cue.virtualNorthAtTrueEast, wait)
             self.button_cue_list[0].setText('N CUE\nOFF')
             self.button_cue_list[0].setStyleSheet('background-color: Azure')
             self.button_cue_list[1].setText('E CUE\nON')
@@ -8566,9 +8576,9 @@ class MainWindow(QMainWindow):
             self.button_cue_list[index].setStyleSheet('background-color: Azure')
             self.state_cue_list[index] = 0
             self.state_cue_list[4] = 1
-            self.monitor_cue.blankDisplays()
+            self.send_to_displays(self.monitor_cue.blankDisplays, wait)
         elif index == 2 and self.state_cue_list[index] == 0:
-            self.monitor_cue.virtualNorthAtTrueSouth()
+            self.send_to_displays(self.monitor_cue.virtualNorthAtTrueSouth, wait)
             self.button_cue_list[0].setText('N CUE\nOFF')
             self.button_cue_list[0].setStyleSheet('background-color: Azure')
             self.button_cue_list[1].setText('E CUE\nOFF')
@@ -8583,13 +8593,13 @@ class MainWindow(QMainWindow):
             self.state_cue_list[3] = 0
             self.state_cue_list[4] = 0
         elif index == 2 and self.state_cue_list[index] == 1:
-            self.monitor_cue.blankDisplays()
+            self.send_to_displays(self.monitor_cue.blankDisplays, wait)
             self.button_cue_list[index].setText('S CUE\nOFF')
             self.button_cue_list[index].setStyleSheet('background-color: Azure')
             self.state_cue_list[index] = 0
             self.state_cue_list[4] = 1
         elif index == 3 and self.state_cue_list[index] == 0:
-            self.monitor_cue.virtualNorthAtTrueWest()
+            self.send_to_displays(self.monitor_cue.virtualNorthAtTrueWest, wait)
             self.button_cue_list[0].setText('N CUE\nOFF')
             self.button_cue_list[0].setStyleSheet('background-color: Azure')
             self.button_cue_list[1].setText('E CUE\nOFF')
@@ -8604,13 +8614,13 @@ class MainWindow(QMainWindow):
             self.state_cue_list[3] = 1
             self.state_cue_list[4] = 0
         elif index == 3 and self.state_cue_list[index] == 1:
-            self.monitor_cue.blankDisplays()
+            self.send_to_displays(self.monitor_cue.blankDisplays, wait)
             self.button_cue_list[index].setText('W CUE\nOFF')
             self.button_cue_list[index].setStyleSheet('background-color: Azure')
             self.state_cue_list[index] = 0
             self.state_cue_list[4] = 1
         elif index == 4 and self.state_cue_list[index] in [0, 2]:
-            self.monitor_cue.blankDisplays()
+            self.send_to_displays(self.monitor_cue.blankDisplays, wait)
             self.button_cue_list[0].setText('N CUE\nOFF')
             self.button_cue_list[0].setStyleSheet('background-color: Azure')
             self.button_cue_list[1].setText('E CUE\nOFF')
@@ -8625,7 +8635,7 @@ class MainWindow(QMainWindow):
             self.state_cue_list[3] = 0
             self.state_cue_list[4] = 1
         elif index == 5 and self.state_cue_list[index] in [0, 1]:
-            self.monitor_cue.blankDisplays()
+            self.send_to_displays(self.monitor_cue.blankDisplays, wait)
             self.button_cue_list[0].setText('N CUE\nOFF')
             self.button_cue_list[0].setStyleSheet('background-color: Azure')
             self.button_cue_list[1].setText('E CUE\nOFF')
@@ -8641,14 +8651,14 @@ class MainWindow(QMainWindow):
             self.state_cue_list[4] = 2
 
     def control_connect_display(self):
-        self.monitor_cue.launchStimulusDisplay()
+        self.send_to_displays(self.monitor_cue.launchStimulusDisplay)
         self.button_connect_display.setEnabled(False)
         self.button_disconnect_display.setEnabled(True)
         self.state_cue_display[0] = 1
         self.state_cue_list[4] = 0
 
     def control_disconnect_display(self):
-        self.monitor_cue.exitScript()
+        self.send_to_displays(self.monitor_cue.exitScript)
         self.button_disconnect_display.setEnabled(False)
         self.button_connect_display.setEnabled(True)
         self.state_cue_display[0] = 0
@@ -8663,18 +8673,17 @@ class MainWindow(QMainWindow):
         self.button_cue_list[3].setStyleSheet('background-color: Azure')
 
     def control_display_power_on(self):
-        self.monitor_cue.turn_on_signal_power()
+        self.send_to_displays(self.monitor_cue.turn_on_signal_power)
 
     def control_display_power_off(self):
-        self.monitor_cue.turn_off_signal_power()
+        self.send_to_displays(self.monitor_cue.turn_off_signal_power)
 
     def control_room_lights_bright_on(self):
         brightness = self.read_value(self.line_edit_lights, values.ROOM_BRIGHTNESS)
         if brightness is None:
             return
         self.modbus_bus.post(self.modbus_room_lights.turn_on, brightness)
-        time.sleep(0.25)
-        self.monitor_cue.whiteDisplays()
+        self.send_to_displays(self.monitor_cue.whiteDisplays, 0.25)
         self.button_room_lights_ON.setEnabled(False)
         self.button_dim_lights_ON.setEnabled(False)
         self.button_room_lights_OFF.setEnabled(True)
@@ -8692,8 +8701,7 @@ class MainWindow(QMainWindow):
 
     def control_room_lights_bright_off(self):
         self.modbus_bus.post(self.modbus_room_lights.turn_off)
-        time.sleep(0.25)
-        self.monitor_cue.blankDisplays()
+        self.send_to_displays(self.monitor_cue.blankDisplays, 0.25)
         self.button_room_lights_OFF.setEnabled(False)
         self.button_room_lights_ON.setEnabled(True)
         self.button_dim_lights_ON.setEnabled(True)
@@ -8711,8 +8719,7 @@ class MainWindow(QMainWindow):
 
     def control_room_lights_dim_on(self):
         self.modbus_bus.post(self.modbus_room_lights.turn_off)
-        time.sleep(0.25)
-        self.monitor_cue.grey_displays()
+        self.send_to_displays(self.monitor_cue.grey_displays, 0.25)
         self.button_dim_lights_ON.setEnabled(False)
         self.button_room_lights_ON.setEnabled(False)
         self.button_dim_lights_OFF.setEnabled(True)
@@ -8730,8 +8737,7 @@ class MainWindow(QMainWindow):
 
     def control_room_lights_dim_off(self):
         self.modbus_bus.post(self.modbus_room_lights.turn_off)
-        time.sleep(0.25)
-        self.monitor_cue.blankDisplays()
+        self.send_to_displays(self.monitor_cue.blankDisplays, 0.25)
         self.button_dim_lights_OFF.setEnabled(False)
         self.button_room_lights_ON.setEnabled(True)
         self.button_dim_lights_ON.setEnabled(True)
@@ -8772,7 +8778,8 @@ class MainWindow(QMainWindow):
             self.thread_close_video()
         if self.state_cue_display[0] == 1:
             self.control_disconnect_display()
-            time.sleep(0.250)
+        if not self.display_queue.finish(10):
+            log_devices.error('closing with cue display commands still unsent')
         if self.state_IR_lights[0] == 1:
             self.control_IR_lights_off()
         if not self.modbus_bus.finish():

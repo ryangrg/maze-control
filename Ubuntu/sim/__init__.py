@@ -187,15 +187,16 @@ _window: Any = None  # the main window given to attach()
 
 
 def settle() -> None:
-    """Wait until the window's bus has sent every command posted to it.
+    """Wait until the window's bus and cue displays have sent every command posted to them.
 
-    The new program hands its device commands to the bus's own thread, so a check that reads
+    The new program hands its device commands to threads of their own, so a check that reads
     the device record right after a click calls this first. Does nothing for a program
-    without such a bus.
+    without them.
     """
-    bus = getattr(_window, 'modbus_bus', None)
-    if bus is not None:
-        bus.finish()
+    for name in ('modbus_bus', 'display_queue'):
+        poster = getattr(_window, name, None)
+        if poster is not None:
+            poster.finish()
 
 
 def attach(window: Any) -> None:
