@@ -1293,8 +1293,14 @@ class WorkerVideoThread(QObject):
     coordinates of every frame, the frame's values to the window, and the files' paths to
     the database.
 
-    The two uses differ in their timing and in the order of their last steps, as the two
-    separate workers did before they were made one (2026-12-29). Each such place is marked.
+    The worker does not wait a fixed time for the tracker to start. It waits until its
+    connection to the tracker's frame port is made, which happens when the tracker has its
+    camera running and opens its ports, and then sends 'Start'. The tracker's answer is the
+    sign that frames follow. While it waits it can be stopped, and it logs a warning every
+    TRACKER_WARN_EVERY seconds.
+
+    The two uses differ in the order of their last steps, as the two separate workers did
+    before they were made one (2026-12-29). That place is marked.
     """
     finished = pyqtSignal()
     update_image = pyqtSignal(np.ndarray, int, int, int)
@@ -1304,9 +1310,8 @@ class WorkerVideoThread(QObject):
     session_video_offset_time = 0
     thread_running = False
     zone = 0
-    # Seconds given to the tracker to start before frames are asked for
-    START_WAIT_SESSION = 7
-    START_WAIT_BUTTON = 3
+    TRACKER_POLL_MS = 1000  # how often the wait for the tracker looks for a stop
+    TRACKER_WARN_EVERY = 10  # seconds between warnings while the tracker has not answered
 
     # sgi: general_session_info; None for the video button
     def __init__(self, fps=10, shutter_speed=4000, iso=4000, varThreshold=10,
@@ -1348,6 +1353,8 @@ class WorkerVideoThread(QObject):
         client_req = zmq_context.socket(zmq.REQ)
         client_req.connect(f'tcp://{self.HOST}:{self.PORT_REQ}')
         client_sub = zmq_context.socket(zmq.SUB)
+        # tells when the connection to the tracker's frame port is made
+        sub_connected = client_sub.get_monitor_socket(zmq.EVENT_CONNECTED)
         client_sub.connect(f'tcp://{self.HOST}:{self.PORT_SUB}')
         client_sub.setsockopt_string(zmq.SUBSCRIBE, '')
         data_list = []
@@ -1357,17 +1364,15 @@ class WorkerVideoThread(QObject):
               f" {self.shutter_speed} > ~/Code/Logs/ryan_camera_output_{self.date_time}.txt 2>&1 & exit\'\""
         if not sim.enabled():  # SIL mode: sim/pi.py is already serving frames on this machine
             subprocess.call(cmd, shell=True)
-        # Let server get going before trying to connect to it
-        time.sleep(self.START_WAIT_SESSION if self.recording else self.START_WAIT_BUTTON)
 
         if self.recording:
             fourcc = cv2.VideoWriter_fourcc(*'FFV1')
             out_file = cv2.VideoWriter(self.path_to_video, fourcc, self.fps, self.resolution)
 
-        # Start sending frames
-        client_req.send_string('Start')
-        msg = client_req.recv_string()
-        log_video.info('Video PID:  %s', msg)
+        # Start sending frames, once the tracker is up
+        tracker_answered = self._start_tracker(sub_connected, client_req)
+        client_sub.disable_monitor()
+        sub_connected.close()
         frame_watch = frames.FrameWatch(self.fps, log_video)
 
         while self.thread_running:
@@ -1409,9 +1414,15 @@ class WorkerVideoThread(QObject):
         frame_watch.summary()
         if self.recording:
             self._save_coordinates(data_list)
-        client_req.send_string('Stop')
-        msg = client_req.recv_string()
-        log_video.info('%s', msg)
+        if tracker_answered:
+            client_req.send_string('Stop')
+            msg = client_req.recv_string()
+            log_video.info('%s', msg)
+        else:
+            # stopped before the tracker answered: there is nobody to tell, and a request
+            # that is still waiting must not hold the socket open
+            log_video.error('stopped before the tracker answered; it was not told to stop')
+            client_req.setsockopt(zmq.LINGER, 0)
         client_sub.close()
         client_req.close()
         # The order of the last steps differs between the two uses
@@ -1425,6 +1436,32 @@ class WorkerVideoThread(QObject):
             log_video.info('Socket Client Disconnected')
             self._fetch_start_time('~/Downloads/')
             log_video.info('ntp_start_time.csv downloaded to ~/Downloads/')
+
+    def _start_tracker(self, sub_connected, client_req):
+        # Waits for the tracker and tells it to send frames. Returns True when the tracker
+        # has answered 'Start', False when the worker was stopped before that.
+        if not self._wait_for(sub_connected, 'the tracker has not opened its frame port'):
+            return False
+        sub_connected.recv_multipart()
+        client_req.send_string('Start')
+        if not self._wait_for(client_req, "the tracker has not answered 'Start'"):
+            return False
+        msg = client_req.recv_string()
+        log_video.info('Video PID:  %s', msg)
+        return True
+
+    def _wait_for(self, socket, complaint):
+        # Waits until the socket has something to read. Returns False if the worker is
+        # stopped first. Counts its own polls, so the warnings do not depend on the clock.
+        polls = 0
+        while self.thread_running:
+            if socket.poll(self.TRACKER_POLL_MS):
+                return True
+            polls += 1
+            waited = polls * self.TRACKER_POLL_MS // 1000
+            if waited % self.TRACKER_WARN_EVERY == 0:
+                log_video.warning('%s after %d s', complaint, waited)
+        return False
 
     def _save_coordinates(self, data_list):
         # Save coordinate data to csv file
