@@ -382,3 +382,62 @@ and one pump. The light board was not photographed.
 - The motor supply is 12 V (Ryan, 2026-12-27).
 - **Unknown**: whether every barrier uses a PA-15, and whether a
   barrier's stroke ends at the actuator's limit switch or before it.
+
+## 4. Cue displays
+
+### 4.1 How fast the display Pis take a command
+
+Measured 2026-12-29 from the control computer with the control program closed: the display
+script started on both Pis as the program starts it, then 20 commands at each spacing (the
+cue at north and blank, in turn), each timed from sending to the answer of both Pis.
+
+| Pause after the answer, before the next command | Answer from both Pis, median | Range |
+|---|---|---|
+| 1000 ms | 4.6 ms | 3.5 to 4.9 ms |
+| 250 ms | 4.7 ms | 3.6 to 5.0 ms |
+| 100 ms | 100 ms | up to 101 ms |
+| 50 ms | 150 ms | up to 151 ms |
+| 0 ms | 200 ms | up to 205 ms |
+
+- A display Pi takes one command every 200 ms and no faster. Its loop answers a command,
+  draws, and then idles until 200 ms have passed since the loop before (`clock.tick(5)` in
+  the display script). In the three lower rows the pause and the answer time add up to
+  200 ms each time.
+- A command that arrives after 200 ms or more of quiet is answered in about 5 ms. The
+  answer is sent before the screen is drawn, so the image follows it by the drawing time
+  and one refresh of the monitor. When the image appears has not been measured.
+- Rule: two display commands closer than 200 ms are not lost, but the second is held until
+  the Pi's loop comes round. The program's 0.25 s wait before a cue command is longer than
+  that loop, which may be why it was chosen. No note says so.
+- The two Pis behave the same (A about 1 ms faster).
+- These numbers are for the display scripts that ran until 2026-12-29
+  (`StimulusDisplayRaspiZeroMQ_A.py` and `_B.py`). Section 4.2 has the script that replaced
+  them.
+
+### 4.2 The display script without a loop timer
+
+`cue_display.py` replaced both scripts on the Pis on 2026-12-29. It waits for a command,
+draws, and answers when the picture is on the screen. The same test as in 4.1, the same
+evening:
+
+| Pause after the answer, before the next command | Answer from both Pis, median | Range |
+|---|---|---|
+| 1000 ms | 13.9 ms | 11.1 to 28.8 ms |
+| 250 ms | 11.6 ms | 8.1 to 25.2 ms |
+| 100 ms | 11.7 ms | 10.0 to 13.7 ms |
+| 50 ms | 10.3 ms | 8.0 to 17.7 ms |
+| 0 ms | 10.6 ms | 7.6 to 15.0 ms |
+
+- A display Pi now takes a command at any time. The answer no longer depends on when the
+  command before it was sent.
+- The answer includes the drawing. By the Pis' own logs, from the command's arrival to the
+  picture handed to the screen took 10.3 ms on average on Pi A and 9.3 ms on Pi B, 28 ms at
+  most, over 103 commands each. The monitor shows the picture at its next refresh after
+  that, which has not been measured.
+- The display Pis are Raspberry Pi 4 Model B boards with Python 3.7 and pygame 1.9. Their
+  pygame has no video driver that works without a monitor, so a check that draws has to
+  use the monitors there.
+- The two display Pis' clocks were about two minutes apart on this date. A time stamp in
+  one Pi's log cannot be compared with the other's, or with the control computer's,
+  without allowing for that.
+

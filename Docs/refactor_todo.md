@@ -100,8 +100,8 @@ in the sections below.
 | T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`); a backup drive takes the session after a warning (2026-12-22) |
 | T75 | Heartbeat from the host to the three Pis | Not started | When the host goes silent, the tracker stops its stream and the displays keep the cue |
 | T76 | Video workers act on the newest frame, record all | Not started | Goes with T28's queue; `main_2s2c_v2.py` only |
-| T77 | Save the tracker's log with each session | Not started | The log says how many frames the tracker dropped and how far it fell behind |
-| T78 | The 0.25 s wait before a cue display command | Not started | Later, after Ryan's last set of behavior sessions; a change to the task's timing, so his decision |
+| T77 | Save the tracker's and the cue displays' logs with each session | Not started | The tracker's log says how many frames it dropped and how far it fell behind; the displays' log (asked 2026-12-29) has each command and its drawing time |
+| T78 | The 0.25 s wait before a cue display command | Wait set to 0 and display script replaced on both Pis (2026-12-29, Ryan's decision); a session on the maze is left | The reference set predates the change and needs remaking |
 | T79 | Run Virtual: a session on the simulated maze from the program's own window | Set aside (Ryan, 2026-12-29) | A first build that restarted the program was taken out again; wanted inside the running program |
 
 ## Order of work
@@ -1310,8 +1310,9 @@ serial timing).
   size of recorded sessions by type (the videos are nearly all of it) and take the largest
   with a margin. Also show the free space at start-up, and log it. Test with a simulated
   full drive.
-- **T54 Logging on the Pi (after T49).** Tracker and both cue display scripts: replace prints
-  with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
+- **T54 Logging on the Pi (after T49).** (The cue display script logs through `logging` to
+  its output file since 2026-12-29, T78. The rest below is still to do.) Tracker and both cue
+  display scripts: replace prints with logging to a daily file on the Pi, add the uncaught-error hooks, and forward each line
   over one more ZeroMQ port, so the control program writes it into the session and uptime
   logs (`maze.pi.*`). Each line carries the Pi's own time stamp. The frame loop must not wait
   on logging. Test the forwarding with the mock Pi.
@@ -1598,6 +1599,16 @@ serial timing).
   be checked against what happened on the Pi, and all sessions can be scanned for dropped
   frames. Also empty `~/Code/Logs` on the Pi from time to time
   (135 KB of directory entries by 2026-12). `main_2s2c_v2.py` only. (rig)
+  **The cue displays' logs too (asked by Ryan 2026-12-29).** `cue_display.py` logs one line
+  for each command: the command, its answer and the milliseconds from arrival to the
+  picture on the screen. The launcher on each display Pi writes that to
+  `~/Python/ZMQ_output.txt`, which starts empty each time the script is launched. The
+  script runs across sessions (the control program starts it once and leaves it running),
+  so the copy at the end of a session takes the lines since the session began, from both
+  Pis, into the session's folder. The three Pis' clocks are not set from one source: on
+  2026-12-29 the two display Pis' clocks were about two minutes apart, so a display log
+  line is matched to the session by the control program's own log of the same command, not
+  by the Pi's time stamp alone.
 - **T78 The 0.25 s wait before a cue display command.** Raised 2026-12-29 after the cue
    displays got their own thread (T42). **Left for later on purpose (Ryan, 2026-12-29):
    he will run one last set of behavior sessions on the code as built so far, because it
@@ -1614,6 +1625,42 @@ serial timing).
    the screen needs a camera or a light sensor. The manuscript's rats were run with the
    cue about 0.25 s after the barrier commands start, so a shorter wait is a deliberate
    change to the task's timing: Ryan's decision, to be dated here. (rig)
+   **Steps 1 and 2 done 2026-12-29** (Ryan's go-ahead the same evening, from outside the
+   lab). Step 1: the wait is `CUE_WAIT` in `main_2s2c_v2.py`, still 0.25 s, and the wait
+   after a room-light or dim-light button is `LIGHTS_DISPLAY_WAIT`. Step 2, measured
+   (`Docs/rig_facts.md` 4.1): a display Pi takes one command every 200 ms. After 200 ms or
+   more of quiet a command is answered in about 5 ms. Sent sooner, it is held until the
+   loop comes round (answers at 100, 150 and 200 ms for pauses of 100, 50 and 0 ms). So a
+   wait of 0 costs nothing when the displays have been quiet for 200 ms, and gains nothing
+   when another display command went out just before. A shorter loop on the Pis
+   (`clock.tick(5)` in the display script) would remove that limit and is a change to the
+   Pi's script. Step 3, the sessions Ryan watches, is left.
+   **The display script replaced 2026-12-29** (asked by Ryan the same evening, after he
+   said that a shift of a fraction of a second in when a cue appears does not matter for
+   the behavior). `Raspberry-Pi/cue_display.py` is one script for both Pis, written to the
+   coding standard, with the port and the two cue commands in `display.json`
+   (`display_A.json`, `display_B.json`). It has no loop timer, so a command is taken when
+   it arrives. It answers after the picture is on the screen, and it answers every command,
+   also one it does not know. It logs each command with the time it took.
+   `Raspberry-Pi/cue_display_check.py` checks it: the picture after each command equal,
+   pixel for pixel, to the old scripts' for both Pis; the settings file; every command
+   answered; the program started, driven over its socket and ended. The check passed on the
+   Mac and on both Pis (Python 3.7, pygame 1.9). Installed on both Pis as
+   `~/Python/StimulusDisplayRaspiZeroMQ.py` with `display.json` beside it. The file it
+   replaced is `StimulusDisplayRaspiZeroMQ.py.20261229` in the same folder, and to go back
+   is to copy that file over the new one. Measured after the change (`Docs/rig_facts.md`
+   4.2): both Pis answer in about 11 ms at every spacing, the picture already drawn. Not
+   done: a session on the maze with the new script (the control program has only been
+   through the timing test's start, commands and exit).
+   **`CUE_WAIT` set to 0, Ryan's decision of 2026-12-29** ("there's no reason there should
+   be a delay on the send. It should just send"). A session now sends the cue command at
+   the phase change, with the first barrier command, and the picture is on the screen about
+   10 ms later. In `main_2s2c_v2.py` only. `main_ryan.py` keeps its 0.25 s. The room-light
+   and dim-light buttons keep `LIGHTS_DISPLAY_WAIT` (0.25 s), which is not part of a
+   session. This is a change to the task's timing on purpose: the stored reference set
+   (64 sessions) was made with 0.25 s, so a comparison with it will differ in the time of
+   every cue command until the set is remade. Still to do: one short session on the maze,
+   Ryan watching the cue against the barriers, before his behavior sessions.
 
 - **T79 Run Virtual button.** Asked by Ryan 2026-12-29, so that the person who designs a
    session type can watch it run. The headless checks test the data, and this is for the
@@ -1647,8 +1694,8 @@ serial timing).
      real one, and a session raises its subject's session number. Either the rows of a
      virtual session are deleted when it ends, or virtual sessions are allowed only for
      subjects marked as test subjects.
-   - Left on the rig by the failed try: the folder `virtual_run` in the clone's `Ubuntu`
-     folder, with a copy of the database in it. Git ignores it. (rig)
+   - The folder `virtual_run` that the failed try left in the rig's clone, with a copy of
+     the database in it, was deleted the same day at Ryan's word. (rig)
 
 ## Done
 
