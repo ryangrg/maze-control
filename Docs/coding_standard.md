@@ -11,6 +11,7 @@ The board firmware has its own standard, `firmware_standard.md`.
 | `Ubuntu/sim/` (the simulation harness) | Covered. Passes since 2026-12-11. |
 | `Ubuntu/mazecontrol/` (code taken out of the program during the refactor) | Covered from its first line. |
 | `Raspberry-Pi/motion_tracker.py`, `Raspberry-Pi/tracker_check.py` | Covered from their first line, as Python 3.9 (the Pi's version). |
+| `Raspberry-Pi/cue_display.py`, `Raspberry-Pi/cue_display_check.py` | Covered from their first line, as Python 3.7 (the display Pis' version). |
 | `Ubuntu/mazecontrol/devices.py` | Excluded for now: a straight copy of `MazeControl_ZMQ.py` with its prints as log calls. Covered once it is reworked. |
 | `Ubuntu/main_2s2c_v2.py` | Excluded for now. Each part is covered once the refactor moves it into `mazecontrol/`. |
 | `Ubuntu/main_ryan.py`, `Ubuntu/main_2c2s.py` | Never covered. They are frozen records and must not be edited. |

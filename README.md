@@ -75,8 +75,11 @@ maze-control/
 │   ├── MotionTrack_ZeroMQ_picam2_mwb.py   # The tracker until 2026-12-28 (manual white balance)
 │   ├── motion_tracker.py                  # Tracker on the Pi since 2026-12-28, installed there as *_picam2_mwb.py
 │   ├── tracker_check.py                   # Checks motion_tracker.py against the old script
-│   ├── StimulusDisplayRaspiZeroMQ_A.py    # Visual stimulus display (screen pair A)
-│   └── StimulusDisplayRaspiZeroMQ_B.py    # Visual stimulus display (screen pair B)
+│   ├── cue_display.py                     # Cue display on both Pis since 2026-12-29, installed there as StimulusDisplayRaspiZeroMQ.py
+│   ├── display_A.json, display_B.json     # Each display Pi's settings, installed there as display.json
+│   ├── cue_display_check.py               # Checks cue_display.py against the old scripts
+│   ├── StimulusDisplayRaspiZeroMQ_A.py    # The display script until 2026-12-29 (screen pair A)
+│   └── StimulusDisplayRaspiZeroMQ_B.py    # The display script until 2026-12-29 (screen pair B)
 │
 ├── Arduino/                         # Firmware: one PlatformIO project (Arduino/README.md)
 │   ├── platformio.ini               # Board, pinned core and libraries, one environment per build
@@ -138,7 +141,7 @@ A multiprocessing pipeline running on a Raspberry Pi with a Pi Camera:
 2. **Image Processing** — Applies polygon masks to exclude maze walls and internal structures, then uses OpenCV's MOG2 background subtractor to detect the rodent's position. The maze is divided into **21 zones** for real-time zone tracking.
 3. **ZMQ Publisher** — Streams annotated frames (with embedded position, zone, timestamp, and step count metadata in the first 11 pixels) to the host over TCP.
 
-### Raspberry Pi — Stimulus Displays (`StimulusDisplayRaspiZeroMQ_A/B.py`)
+### Raspberry Pi — Stimulus Displays (`cue_display.py`)
 
 Pygame-based fullscreen visual stimulus applications controlled remotely via ZeroMQ. Each display unit drives a pair of monitors positioned at adjacent corners of the square track, presenting configurable visual landmark cues (static images such as triangles, bars, or eye patterns) at different orientations (N/E/S/W). During the goal-seeking phase of a trial, one monitor displays the landmark cue while the others remain blank; during the start-seeking phase all monitors can be blanked or hold a uniform background. Commands control which stimulus appears on which screen, supporting cue rotation and cue-on/cue-off experimental manipulations.
 
