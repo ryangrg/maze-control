@@ -73,6 +73,8 @@ GOAL_SWITCH_AFTER_TRIAL = 16
 OPPOSITE = 2  # steps round the four wells to the opposite corner
 TRIAL_FILE_ERRORS = 5  # column of the error count in the program's trial file
 
+START_UP_TIMEOUT = 30  # real seconds to wait for the program's start-up commands
+
 
 def _parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
@@ -307,6 +309,14 @@ def main() -> None:
     window.run_session_dialog = place_rat_and_confirm
     # An Imaging session pauses at its end until someone presses Ok. Answer at once.
     window.pause_session_dialog = lambda: None
+    # The program sends commands of its own when it starts (lights off and, a moment later,
+    # the displays). The session is started only once they are out. Otherwise chance decides
+    # whether it starts before or after them, and with it every time in the device log.
+    queues: list[Any] = [
+        getattr(window, name) for name in ('display_queue', 'modbus_bus') if hasattr(window, name)
+    ]
+    queues = [q for q in queues if hasattr(q, 'finish')]
+    run_until(lambda: all(q.finish(0) for q in queues), timeout=START_UP_TIMEOUT)
     window.thread_run_session(False)
     worker = window.worker_trsc
     closer = SessionEnder(window)  # clicks the close button once the control worker has finished

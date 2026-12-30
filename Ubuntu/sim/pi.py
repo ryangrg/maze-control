@@ -67,6 +67,9 @@ def make_frame(
     return frame
 
 
+SETTLE = 1e-5  # session seconds the tracker parks after a frame (see _send_frames)
+
+
 class SubjectSource:
     """Frames at a fixed rate reporting where the virtual subject is now."""
 
@@ -246,6 +249,14 @@ class MockPi:
                 )
                 self.frames += 1
                 self._wait_until_consumed(time, time_stamp, written)
+                if clock.frame_locked():
+                    # The session worker reacts to a frame at the instant it arrives (it
+                    # waits for frames, not for the clock). This thread parks for a moment
+                    # of session time, and the clock wakes it only once every thread that
+                    # reacts to the frame has finished. Otherwise source.next() below, which
+                    # moves the rat by the doors and the session's step, would run while the
+                    # session worker is still changing them, and chance would decide the run.
+                    time.sleep(SETTLE)
 
     def _picture(self, x: int, y: int, zone: int) -> np.ndarray | None:
         """Draw the camera picture for a frame, or give None (blank) in a headless run."""

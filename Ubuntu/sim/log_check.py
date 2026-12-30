@@ -84,6 +84,12 @@ def _run_case(case: str, folder: Path) -> None:
 
     app = QApplication(sys.argv)
     window = program.MainWindow()  # starts the uptime log and the capture of errors
+    # The window sends commands of its own when it is made (lights off, the displays), and
+    # their threads log the answers. They are let finish first, so that none of their lines
+    # falls after the error's traceback, which each log is checked to end with.
+    for name in ('modbus_bus', 'display_queue'):
+        if hasattr(getattr(window, name, None), 'finish'):
+            getattr(window, name).finish()
     log.start_session_file(folder, SESSION_STEM)
 
     if case == 'main':

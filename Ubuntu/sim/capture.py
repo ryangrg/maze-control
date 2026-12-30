@@ -45,6 +45,8 @@ RUNTIME_FILES = [
     'syringe_pump_parameters_list_30ml.json',
 ]
 SHOWN = 3  # differing lines shown per file
+LOG_OPENED = 'session log opened'  # in the line mazecontrol/log.py starts a session log with
+BUS_DEVICES = ('actuator', 'lights', 'pump')  # device kinds that share the bus thread
 ARGUMENT_COUNT = 4  # entries of sys.argv: the script, the command and its two folders
 
 
@@ -52,14 +54,32 @@ def _clean(text: str, run_dir: str) -> str:
     return STAMP.sub('<STAMP>', text.replace(run_dir, '<RUN>'))
 
 
+def _sender(device: str) -> str:
+    """Name the thread a device's commands come from, as far as their order goes.
+
+    Barriers, lights and pumps share the bus and its one thread. Every other kind of device
+    is taken as a sender of its own.
+    """
+    kind = device.split('[')[0]
+    return 'bus' if kind in BUS_DEVICES else kind
+
+
 def _device_log_lines(run_dir: str) -> list[str]:
-    lines = []
+    """Return the device log's lines, with those of one instant in a fixed order.
+
+    Commands that different threads send at the same session time reach the log in an
+    order that chance decides (a cue command and a barrier command, since the cue wait is
+    0). So the lines of one instant are put in the order of their senders' names. The order
+    within one sender is kept: the sort is stable.
+    """
+    events = []
     with open(os.path.join(run_dir, 'device_log.jsonl')) as f:
         for line in f:
             event = json.loads(line)
             event.pop('wall_time', None)
-            lines.append(_clean(json.dumps(event), run_dir))
-    return lines
+            events.append(event)
+    events.sort(key=lambda event: (event['t'], _sender(event['device'])))
+    return [_clean(json.dumps(event), run_dir) for event in events]
 
 
 def _printed_lines(run_dir: str) -> list[str]:
@@ -130,6 +150,14 @@ def _times_from_first_line(lines: list[str]) -> list[str]:
             entries[-1][2].append(line)
         else:
             entries.append((0.0, '', [line]))
+    # A command sent just before the session log is opened is answered on another thread,
+    # and whether that thread's line falls inside the log is chance. Lines of other threads
+    # at the instant of the log's first line are therefore left out.
+    opener = next(
+        (entry[1] for entry in entries if LOG_OPENED in entry[2][0]),
+        entries[0][1] if entries else '',
+    )
+    entries = [entry for entry in entries if entry[0] > 0 or entry[1] in (opener, '')]
     entries.sort(key=lambda entry: entry[:2])  # stable: a thread's lines keep their order
     return [line for entry in entries for line in entry[2]]
 
