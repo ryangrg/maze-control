@@ -102,6 +102,7 @@ in the sections below.
 | T76 | Video workers act on the newest frame, record all | Not started | Goes with T28's queue; `main_2s2c_v2.py` only |
 | T77 | Save the tracker's log with each session | Not started | The log says how many frames the tracker dropped and how far it fell behind |
 | T78 | The 0.25 s wait before a cue display command | Not started | Later, after Ryan's last set of behavior sessions; a change to the task's timing, so his decision |
+| T79 | Run Virtual: a session on the simulated maze from the program's own window | Built (2026-12-29) | Not yet tried from the desktop icon; the speed it reaches is not measured |
 
 ## Order of work
 
@@ -1613,6 +1614,25 @@ serial timing).
    the screen needs a camera or a light sensor. The manuscript's rats were run with the
    cue about 0.25 s after the barrier commands start, so a shorter wait is a deliberate
    change to the task's timing: Ryan's decision, to be dated here. (rig)
+
+- **T79 Run Virtual button.** Asked by Ryan 2026-12-29, so that the person who designs a
+   session type can watch it run. The headless checks test the data, and this is for the
+   eye. Built the same day in `main_2s2c_v2.py` and `mazecontrol/virtual.py`: a button on the
+   Session Control tab asks for a speed, closes the window and starts the program again in
+   simulation, with the walking rat (a mistake on a quarter of the trials) and the window
+   that draws the maze. In that mode the button reads Back To Real Maze. The switch is
+   refused while a session or the video is running. Everything a virtual session writes
+   goes to the folder `virtual_run` next to the program, which is made new at each switch
+   with a copy of the database and of the parameter files, so the subjects are there and
+   the real database and data folder are not written to. The program is restarted and not
+   switched in place, so the code a real session runs is unchanged apart from the button.
+   Checked: a part of `sim/button_check.py` (refused with the video on, cancelled,
+   accepted, the folder, the environment, a program started again), and a virtual session
+   started with clicks offscreen (7 trials, 6 rewards, no frame missing, End Session, Back
+   To Real Maze). Open: (1) the switch has not been tried from the desktop icon on the
+   rig. (2) Asked for 10 times real time, a session ran at about 1.5 times while six cores
+   were busy with other runs. Measure the speed on a free machine and offer only speeds it
+   reaches. (rig)
 
 ## Done
 
