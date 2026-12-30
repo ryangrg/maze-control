@@ -472,7 +472,7 @@ class WorkerSessionControlThread(QObject):
             self.db_subject_update.emit([self.general_info_dump['session_number'],
                                          self.general_info_dump['subject_id']])
 
-        time.sleep(5)
+        # the barriers go down as soon as the data is saved (Ryan, 2026-12-30: no 5 s wait first)
         temp_action_vec = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                            0]
         self.trigger_action_vector.emit(temp_action_vec)
