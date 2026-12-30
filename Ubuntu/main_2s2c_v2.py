@@ -10,7 +10,7 @@ import zmq
 from mazecontrol import devices as mzc
 import local_config
 import sim
-from mazecontrol import frames, log, modbus, posting, storage, values, virtual
+from mazecontrol import frames, log, modbus, posting, storage, values
 
 # One logger for each part of the program (see mazecontrol/log.py).
 log_gui = log.get('gui')
@@ -55,7 +55,7 @@ from PyQt5.QtGui import QPixmap, QImage, QFont
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel,
                              QPushButton, QLineEdit, QFrame, QHBoxLayout, QVBoxLayout, QTabWidget, QGridLayout,
                              QTableView, QComboBox, QDateTimeEdit, QMessageBox, QDialog, QStyledItemDelegate,
-                             QFormLayout, QDialogButtonBox, QInputDialog)
+                             QFormLayout, QDialogButtonBox)
 
 
 # Uncaught errors, which would otherwise end the program from inside a Qt call, are logged
@@ -1931,10 +1931,6 @@ class MainWindow(QMainWindow):
         if not os.path.exists(db_path):
             # sqlite would otherwise create an empty database here and the session would log into it
             raise FileNotFoundError(f'{db_path} not found; copy or build it as described in the README')
-        self.db_path = db_path
-        # Set by the Run Virtual button: the program is started again once this window has closed
-        self.restart_wanted = False
-        self.restart_speed = None  # times real time for virtual sessions; None is the real maze
         self.db_connection = QSqlDatabase.addDatabase('QSQLITE')
         self.db_connection.setDatabaseName(db_path)
         self.db_conn_dir = sqlite3.connect(db_path)
@@ -2387,8 +2383,6 @@ class MainWindow(QMainWindow):
         self.setWindowTitle('Maze Control: Main Window')
         if sim.enabled():
             self.setWindowTitle('Maze Control: SIMULATION (no rig hardware)')
-        if virtual.active():
-            self.setWindowTitle('Maze Control: VIRTUAL SESSIONS (simulated maze, the rig is not used)')
 
         # QLabel to display video
         self.label_video_display = QLabel()
@@ -2916,11 +2910,6 @@ class MainWindow(QMainWindow):
         self.button_open_stream_session = QPushButton('Start Session')
         self.button_open_stream_session.clicked.connect(lambda: self.thread_run_session(False))
         self.button_open_stream_session.setEnabled(False)
-        # Virtual sessions (mazecontrol/virtual.py): the same program on a simulated maze
-        self.button_virtual = QPushButton('Back To Real Maze' if virtual.active() else 'Run Virtual')
-        self.button_virtual.clicked.connect(self.control_switch_virtual)
-        if virtual.active():
-            self.button_virtual.setStyleSheet('background-color: #f2c94c; color: black')
         self.button_close_stream_session = QPushButton('End Session')
         self.button_close_stream_session.setEnabled(False)
         self.button_close_stream_session.clicked.connect(self.thread_close_session)
@@ -3002,7 +2991,6 @@ class MainWindow(QMainWindow):
         # Row 15
         data_session_grid.addWidget(self.button_pause_session, 15, 0, 1, 15)
         # data_session_grid.addWidget
-        data_session_grid.addWidget(self.button_virtual, 15, 50, 1, 15)
         data_session_grid.addWidget(self.button_open_stream_session, 15, 70, 1, 15)
         data_session_grid.addWidget(self.button_close_stream_session, 15, 85, 1, 15)
         # Row 16
@@ -8780,36 +8768,6 @@ class MainWindow(QMainWindow):
         self.button_IR_lights_OFF.setEnabled(False)
         self.state_IR_lights[0] = 0
 
-    def control_switch_virtual(self):
-        # Run Virtual / Back To Real Maze: close this window and start the program again in the
-        # other mode (mazecontrol/virtual.py). Nothing is switched while the maze is in use.
-        if self.state_session[0] == 1 or self.state_video[0] == 1:
-            QMessageBox.warning(self, 'Virtual Session',
-                                'End the session and close the video before switching.')
-            return
-        if virtual.active():
-            speed = None
-        else:
-            choice, ok = QInputDialog.getItem(
-                self, 'Virtual Session',
-                'The program will close and open again on a simulated maze.\n'
-                'No barrier, pump, light, display or camera is used, and a simulated rat\n'
-                'runs each session you start. Sessions are saved in the virtual_run folder,\n'
-                'not with your data.\n\nSpeed of a virtual session:',
-                list(virtual.SPEEDS), list(virtual.SPEEDS).index(virtual.DEFAULT_SPEED), False)
-            if not ok:
-                return
-            speed = virtual.SPEEDS[choice]
-        self.restart(speed)
-
-    def restart(self, speed):
-        log_devices.info('restarting: %s', 'the real maze' if speed is None
-                         else f'virtual sessions at {speed} times real time')
-        self.restart_wanted = True
-        self.restart_speed = speed
-        self.close()
-        QTimer.singleShot(0, QApplication.instance().quit)
-
     def closeEvent(self, event):
         self.db_connection.close()
         if self.sound_timer.isActive():
@@ -8847,7 +8805,4 @@ if __name__ == '__main__':
             from sim.room import RoomWindow
             room_window = RoomWindow(window)
             room_window.show()
-    exit_code = app.exec_()
-    if window.restart_wanted:
-        virtual.switch(window.restart_speed, window.db_path, os.path.abspath(__file__))
-    sys.exit(exit_code)
+    sys.exit(app.exec_())
