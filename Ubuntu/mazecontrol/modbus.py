@@ -38,6 +38,10 @@ TIMEOUT = 0.05  # seconds to wait for a device's answer
 # Seconds of silence on the port after every exchange, answered or not. Measured: reads
 # were answered in full down to 5 ms (Docs/rig_facts.md, section 1).
 SILENCE = 0.010
+# Seconds of silence after an exchange that failed, before anything else is sent. Measured:
+# a frame the boards could not read leaves them deaf for up to 2 s, and every board
+# answered again after 2.5 s of quiet (Docs/rig_facts.md, sections 1.4 and 1.7).
+QUIET = 2.5
 
 # Device IDs, in the order of the program's lists (barriers A1 to A16, pumps R1 to R4).
 ACTUATOR_IDS = (1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 18, 19, 20, 17)
@@ -142,13 +146,14 @@ class Bus:
         register: int,
         values: object,
         call: Callable[[], Any],
-        pause: float,
     ) -> Any:
         """Send one command to a device, up to `tries` times, and log every attempt.
 
         DEBUG for an attempt that was answered, WARNING for one that failed (the error's
         class says how: NoResponseError is a time-out), ERROR when the last attempt failed.
         The first answer ends the sending. No other command uses the port meanwhile.
+        After a failed attempt the port is left quiet for `QUIET` seconds before the next
+        attempt, or before the next command if this was the last attempt.
 
         Args:
             device: The device's Modbus ID.
@@ -156,7 +161,6 @@ class Bus:
             register: The first register.
             values: The values written, for the log.
             call: Sends the command once and returns the device's answer.
-            pause: Seconds to wait after a failed attempt.
 
         Returns:
             True for an answered write, the device's answer for a read, and None when no
@@ -169,7 +173,7 @@ class Bus:
                 try:
                     answer = call()
                 except OSError as error:
-                    self._free_at = time.time() + SILENCE
+                    self._free_at = time.time() + QUIET  # the next attempt waits it out
                     _log.warning(
                         'device %s %s register %s %s: failed, attempt %s of %s, %d ms: %s: %s',
                         device, what, register, values, attempt, self.tries,
@@ -180,8 +184,6 @@ class Bus:
                             'device %s %s register %s %s: gave up after %s attempts',
                             device, what, register, values, self.tries,
                         )  # fmt: skip
-                    if pause:
-                        time.sleep(pause)
                     continue
                 _log.debug(
                     'device %s %s register %s %s: answer %s, attempt %s, %d ms',
@@ -193,10 +195,10 @@ class Bus:
         return None
 
     def _keep_silence(self) -> None:
-        """Wait until the silence after the last exchange is over."""
+        """Wait until the silence after the last exchange is over (longer after a failure)."""
         wait = self._free_at - time.time()
         if wait > 0:
-            time.sleep(min(wait, SILENCE))  # never longer, even if the clock was set back
+            time.sleep(min(wait, QUIET))  # never longer, even if the clock was set back
 
     def write_register(self, device: int, register: int, value: int) -> bool | None:
         """Write one register.
@@ -208,7 +210,6 @@ class Bus:
         return self._send(
             device, 'write_register', register, value,
             lambda: connection.write_register(register, value),
-            pause=0.50,
         )  # fmt: skip
 
     def write_registers(self, device: int, register: int, values: Sequence[int]) -> bool | None:
@@ -222,7 +223,6 @@ class Bus:
         return self._send(
             device, 'write_registers', register, data,
             lambda: connection.write_registers(register, data),
-            pause=0.50,
         )  # fmt: skip
 
     def read_register(self, device: int, register: int) -> int | None:
@@ -235,7 +235,6 @@ class Bus:
         return self._send(
             device, 'read_register', register, '',
             lambda: connection.read_register(register),
-            pause=0,
         )  # fmt: skip
 
 

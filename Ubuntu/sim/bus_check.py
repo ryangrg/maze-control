@@ -6,8 +6,9 @@ Three parts. Default mode: every command is answered at once, as before. Firmwar
 actuator is deaf while it moves, devices refuse registers they do not have, a transaction
 takes its time on the wire, and each kind of injected fault does what it says. Program part
 (needs the control program's packages, so it is skipped on a machine without them): the
-program's own device classes on top of the bus, where the retry after a failed write rescues
-a command sent to a moving actuator if the stroke ends in time, and loses it if not.
+program's own device classes on top of the bus, where the retry after a failed write (2.5 s
+of quiet later) rescues a command sent to a moving actuator if the stroke ends in time, and
+loses it if not.
 Needs no GUI. The clock is moved by the check itself, so nothing waits.
 """
 
@@ -339,9 +340,10 @@ def _program_problems(clock: Clock) -> list[str] | None:
     problems = []
     # (stroke's middle time in ms, levels logged, door up afterwards)
     cases = [
-        (50, ['DEBUG', 'WARNING', 'DEBUG'], 0),  # the stroke ends before the second attempt
-        (300, ['DEBUG', 'WARNING', 'WARNING', 'DEBUG'], 0),  # before the third
-        (1450, ['DEBUG', 'WARNING', 'WARNING', 'WARNING', 'ERROR'], 1),  # it outlasts all three
+        # The second attempt comes 2.5 s after the first failed, the third 2.5 s later.
+        (1450, ['DEBUG', 'WARNING', 'DEBUG'], 0),  # a usual stroke ends before the second
+        (3000, ['DEBUG', 'WARNING', 'WARNING', 'DEBUG'], 0),  # a slow one before the third
+        (5000, ['DEBUG', 'WARNING', 'WARNING', 'WARNING', 'ERROR'], 1),  # it outlasts all three
     ]
     for middle, levels, door_up in cases:
         door = modbus.Actuator(modbus.Bus(1, TIMEOUT), B3)
@@ -349,7 +351,7 @@ def _program_problems(clock: Clock) -> list[str] | None:
         door.move_up(255, middle, 1, 300)
         door.move_down(255, middle, 1, 300)  # sent while the door is still rising
         logging.getLogger('maze.devices').removeHandler(kept)
-        clock.sleep(5)
+        clock.sleep(8)
         if kept.levels() != levels:
             problems.append(f'program: middle time {middle}: logged {kept.levels()}, not {levels}')
         if maze.rig.doors_up[2] != door_up:

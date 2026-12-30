@@ -89,7 +89,7 @@ def _device_problems() -> list[str]:
     """Send commands to failing devices and return what is wrong with the lines, if anything."""
     from mazecontrol import modbus
 
-    modbus.time.sleep = lambda seconds: None  # the half-second wait after a failed write
+    modbus.time.sleep = lambda seconds: None  # the quiet after a failed exchange
     problems = []
     cases: list[tuple[str, int, int, list[str]]] = [
         # command, failures, commands sent, levels logged
