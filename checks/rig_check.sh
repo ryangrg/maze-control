@@ -71,6 +71,7 @@ run bus main_2s2c_v2 bus_check
 run post main_2s2c_v2 post_check  # posted commands under the frame-locked clock
 run storage main_2s2c_v2 storage_check  # only the program that reads mazecontrol/storage.py
 run upload main_2s2c_v2 upload_check  # the nightly upload, with a local folder standing in for Box
+run pi_cards main_2s2c_v2 pi_cards_check  # the Pi backups and the card writer's window, with no Pi and no card
 run rig_tests main_2s2c_v2 rig_tests_check  # the rig checker's tests, against the device models
 run rig_checker main_2s2c_v2 rig_checker_check  # the rig checker's window, clicked
 if [ -n "$SET" ]; then

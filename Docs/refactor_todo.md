@@ -105,6 +105,7 @@ in the sections below.
 | T79 | Run Virtual: a session on the simulated maze from the program's own window | Set aside (Ryan, 2026-12-29) | A first build that restarted the program was taken out again; wanted inside the running program |
 | T80 | Save the session's data during the session | Not started | Today the event and trial rows are written only when the session ends, so a crash loses them |
 | T81 | The session-type checks of the main loop as named functions | Done in v2 2026-12-30 | `session_type_rules` and one function for each rule; 64 of 64 reference sessions equal before and after. The detour check after a step is left |
+| T82 | Backups of the Pis' SD cards, and a window that writes one onto a card | Built and tested without a card (2026-12-30) | First backups, installation on the rig, a second copy, and one spare card for each Pi started in its own Pi |
 
 ## Order of work
 
@@ -1757,6 +1758,24 @@ serial timing).
   CSVs. A check stops a simulated session in the middle and reads the rows written so
   far. `main_2s2c_v2.py` only. Goes with the cleanup of `run` and `run_action_vector`.
 
+- **T82 Backups of the Pis' SD cards, and a window that writes one onto a card (asked by Ryan
+  2026-12-30).** The cards of the tracker and the two cue displays had no current backup.
+  Built in `Ubuntu/pi_cards/`: `backup.py` copies each Pi's files and partition numbers over
+  the network, `write_card.py` erases a card, writes a backup and compares the two, and
+  `app.py` is the window for both, so no command has to be remembered. How to use it is in
+  the README.
+  *Choices.* Files and not a block image: a block image of a card in use can be inconsistent,
+  and Display A's card is slightly smaller than Display B's, so an image of B would not fit
+  A's. The new card keeps the old disk identifier, which the start-up files refer to. The
+  Pi's swap file and `/tmp` are left out. The backup and the window refuse to work while a
+  control program is open.
+  *Checked 2026-12-30.* `sim.pi_cards_check` (backup and window, with stand-ins for the Pis
+  and the card) and `checks/card_writer_check.sh` (a disk image written and compared in a
+  container with the rig's Ubuntu version, and one changed byte found).
+  *Left.* The first real backups; `pi_backup_dir` in the rig's config, on the data drive; the
+  desktop icon; a second copy on another drive or Box; and the proof: a spare card for each
+  Pi, started in that Pi, with the tracker or display check run on it. No card has been
+  written with the real reader yet.
 - **T81 The session-type checks of the main loop as named functions (done in v2
   2026-12-30).** The seven checks at the top of the session worker's main loop, about 260
   lines, are `session_type_rules` and one function for each rule: `rule_random_goal_once`

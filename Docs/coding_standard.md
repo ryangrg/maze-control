@@ -10,6 +10,7 @@ The board firmware has its own standard, `firmware_standard.md`.
 |---|---|
 | `Ubuntu/sim/` (the simulation harness) | Covered. Passes since 2026-12-11. |
 | `Ubuntu/mazecontrol/` (code taken out of the program during the refactor) | Covered from its first line. |
+| `Ubuntu/pi_cards/` (backups of the Pis' SD cards) | Covered from its first line. |
 | `Raspberry-Pi/motion_tracker.py`, `Raspberry-Pi/tracker_check.py` | Covered from their first line, as Python 3.9 (the Pi's version). |
 | `Raspberry-Pi/cue_display.py`, `Raspberry-Pi/cue_display_check.py` | Covered from their first line, as Python 3.7 (the display Pis' version). |
 | `Ubuntu/mazecontrol/devices.py` | Excluded for now: a straight copy of `MazeControl_ZMQ.py` with its prints as log calls. Covered once it is reworked. |
@@ -139,6 +140,7 @@ Everything runs locally. There is no hosted CI.
 |---|---|---|
 | `checks/check.sh` | Format, lint, type check, compile every Python file, the scan of section 8 | Before every commit. The commit hook runs it. |
 | `checks/check.sh --fix` | The same, and applies the formatter and the safe lint fixes | While working |
+| `checks/card_writer_check.sh` | Writes a Pi backup onto a disk image in a container and compares the two. Needs Docker | Before a commit that touches `Ubuntu/pi_cards/` |
 | `checks/rig_check.sh` | Copies the working tree to a scratch folder on the Linux machine and runs the maze, smoke and session checks with both programs | Before a commit that touches `Ubuntu/` |
 | `checks/rig_check.sh --set "<session type>"` | The same, then runs that session type's 20 conditions through `main_ryan` and `main_2s2c_v2` and compares the captures | Before a commit that changes the program |
 

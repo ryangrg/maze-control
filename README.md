@@ -318,6 +318,22 @@ python -m mazecontrol.upload
 
 `python -m sim.upload_check` tests the upload with a local folder in place of Box.
 
+## Backups of the Raspberry Pis' SD cards
+
+`Ubuntu/pi_cards/` backs up the three Pis (the tracker and the two cue displays) and writes a backup onto a new SD card.
+
+Both are done in one window, `Pi Card Backup`. To put its icon on the desktop, once, from `Ubuntu/`:
+
+```bash
+python -m pi_cards.app --install-launcher
+```
+
+**Save.** Press `Back up now` after any change to a Pi, with the control program closed. The Pis are copied over the network while they run, so no card leaves its Pi. `python -m pi_cards.backup` does the same without the window. A backup holds the card's files and partition numbers, and it is read back in full before it counts as finished. The last three of each Pi are kept in `pi_backup_dir`. They hold keys and password hashes: keep them, and any second copy, private.
+
+**Write.** Choose the Pi, the backup and the card in a USB reader. The card is erased, written, and then compared with the backup file by file. The window lists only removable USB drives below 300 GB, never the computer's own drives or an external hard disk, but it does list a USB memory stick, so read the question before you agree. Any card that is large enough for the files will do. Put a card only in the Pi whose name you chose.
+
+`python -m sim.pi_cards_check` (with `MAZE_CONTROL_SIM=1`) tests the backup and the window with no Pi and no card. `checks/card_writer_check.sh` writes a whole card image in a container, and needs Docker.
+
 ## Local configuration
 
 Machine-specific settings live in `Ubuntu/local_config.json`, which is not tracked by git so the real network addresses stay out of this public repository. Copy the example and fill in the addresses of the tracking Pi and the two display Pis:
@@ -340,6 +356,7 @@ cp Ubuntu/local_config.example.json Ubuntu/local_config.json
 | `min_free_gb` | 50 | A session needs this much free space. With less on the data drive, the session goes to the backup drive after a warning the user must accept. If no backup drive can take it, the session is not started, and a message names the space left and the space needed. |
 | `backup_data_dir` | none | A folder on a second drive that takes a session when the data drive is missing or too full. Use a folder of its own, with nothing else in it: the nightly upload removes from it every file that Box confirms. Only session folders are written there, in the same `Session Data` layout. |
 | `backup_data_mount` | none | The folder at which the backup drive is mounted. With it set, the backup folder is used only while a drive is mounted there. |
+| `pi_backup_dir` | `~/Pi Card Backups` | The folder that holds the backups of the Pis' SD cards. Keep it outside the folders in `upload_remotes`, which the nightly upload empties. |
 | `upload_remotes` | none | For the nightly upload: each folder inside `data_dir` that is uploaded, with the `rclone` remote folder its contents go to. A folder with no entry is not uploaded. |
 | `upload_min_age_minutes` | 60 | The upload leaves a session folder alone if any of its files changed more recently than this. |
 | `rclone` | `rclone` | The `rclone` program to run. |

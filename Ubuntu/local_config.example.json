@@ -7,6 +7,7 @@
     "min_free_gb": 50,
     "backup_data_dir": "",
     "backup_data_mount": "",
+    "pi_backup_dir": "~/Pi Card Backups",
     "upload_remotes": {
         "Session Data/LGT Data": "REMOTE:folder for these sessions",
         "Session Data/PGT Data": "REMOTE:folder for these sessions",
