@@ -102,7 +102,7 @@ in the sections below.
 | T76 | Video workers act on the newest frame, record all | Not started | Goes with T28's queue; `main_2s2c_v2.py` only |
 | T77 | Save the tracker's log with each session | Not started | The log says how many frames the tracker dropped and how far it fell behind |
 | T78 | The 0.25 s wait before a cue display command | Not started | Later, after Ryan's last set of behavior sessions; a change to the task's timing, so his decision |
-| T79 | Run Virtual: a session on the simulated maze from the program's own window | Built (2026-12-29) | Not yet tried from the desktop icon; the speed it reaches is not measured |
+| T79 | Run Virtual: a session on the simulated maze from the program's own window | Set aside (Ryan, 2026-12-29) | A first build that restarted the program was taken out again; wanted inside the running program |
 
 ## Order of work
 
@@ -1617,22 +1617,38 @@ serial timing).
 
 - **T79 Run Virtual button.** Asked by Ryan 2026-12-29, so that the person who designs a
    session type can watch it run. The headless checks test the data, and this is for the
-   eye. Built the same day in `main_2s2c_v2.py` and `mazecontrol/virtual.py`: a button on the
-   Session Control tab asks for a speed, closes the window and starts the program again in
-   simulation, with the walking rat (a mistake on a quarter of the trials) and the window
-   that draws the maze. In that mode the button reads Back To Real Maze. The switch is
-   refused while a session or the video is running. Everything a virtual session writes
-   goes to the folder `virtual_run` next to the program, which is made new at each switch
-   with a copy of the database and of the parameter files, so the subjects are there and
-   the real database and data folder are not written to. The program is restarted and not
-   switched in place, so the code a real session runs is unchanged apart from the button.
-   Checked: a part of `sim/button_check.py` (refused with the video on, cancelled,
-   accepted, the folder, the environment, a program started again), and a virtual session
-   started with clicks offscreen (7 trials, 6 rewards, no frame missing, End Session, Back
-   To Real Maze). Open: (1) the switch has not been tried from the desktop icon on the
-   rig. (2) Asked for 10 times real time, a session ran at about 1.5 times while six cores
-   were busy with other runs. Measure the speed on a free machine and offer only speeds it
-   reaches. (rig)
+   eye. **Set aside the same day (Ryan). What happened is kept here for the next attempt.**
+   - First build (commits `bdb90df` and `da74d30`, reverted): a button on the Session
+     Control tab asked for a speed, closed the window and started the program again in
+     simulation (`mazecontrol/virtual.py`), with the walking rat and the window that draws
+     the maze. Everything was written to a folder `virtual_run` next to the program, made
+     new at each switch with a copy of the database and of the parameter files.
+   - In simulation it worked: the button check passed, and a virtual session started with
+     clicks offscreen ran 7 trials and 6 rewards with no frame missing.
+   - From the desktop icon on the rig it failed. The program closed, `virtual_run` was made,
+     and the restarted program ended within a second with status 1 and no message. The
+     cause was not found. The same start works on the check copy without a screen, so it
+     belongs to the launch from the desktop. One lead: once the simulation's print
+     recorder (`sim/printed.py`) is installed, an error raised before the first whole
+     line is printed can leave no text at all.
+   - Ryan does not want the program to close and reopen. He wants virtual sessions inside
+     the running program. That needs a switch at each hardware end while the program
+     runs: the bus sending to a recorder in place of the serial port, the cue displays and
+     the sound swapped for their stand-ins, the video taken from the simulated tracker
+     without starting the tracker Pi, the simulated rat and the maze drawing started and
+     closed with the mode, and the session files written to a `virtual_run` folder. It
+     changes the device code that real sessions run through, so it needs a new comparison
+     with the reference set, and it should not go onto the rig before his last behavior
+     sessions are done unless he decides otherwise. Estimate: most of a day.
+   - To decide before building: (1) Speed. Faster than real time works by replacing the
+     program's clock when it starts, which cannot be done in a running program, so a
+     virtual session there runs at real time. Asked for 10 times, the first build reached
+     about 1.5 times on a busy machine. (2) The database. The open program writes to the
+     real one, and a session raises its subject's session number. Either the rows of a
+     virtual session are deleted when it ends, or virtual sessions are allowed only for
+     subjects marked as test subjects.
+   - Left on the rig by the failed try: the folder `virtual_run` in the clone's `Ubuntu`
+     folder, with a copy of the database in it. Git ignores it. (rig)
 
 ## Done
 
