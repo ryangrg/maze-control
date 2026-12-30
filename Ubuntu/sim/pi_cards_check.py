@@ -11,6 +11,9 @@ on a disk image by checks/card_writer_check.sh.
   backups stay. A cut-off copy, a running tracker and an unreadable file leave nothing behind.
 - save: 'Back up now' makes a backup of the chosen Pi, reports a failure, and does nothing
   while a control program is open.
+- location: the chosen folder is stored with the other settings unchanged, and used. A folder
+  for session data, or one that cannot be written, is refused. The write part offers the
+  earlier folder and any folder with backups the user browses to, and drops one that is gone.
 - window: the button needs a backup and a card, No erases nothing, and each way the writer can
   end gives its own message.
 """
@@ -18,6 +21,7 @@ on a disk image by checks/card_writer_check.sh.
 import io
 import json
 import os
+import shutil
 import stat
 import sys
 import tarfile
@@ -207,6 +211,60 @@ def check_save(folder: str, data: str) -> None:
     assert window.close()
 
 
+def check_location(folder: str, work: str) -> None:
+    """Change the backup folder in the window, to good and bad places."""
+    config, sessions = os.path.join(work, 'settings.json'), os.path.join(work, 'sessions')
+    inside, other = os.path.join(sessions, 'Uptime Logs'), os.path.join(work, 'other')
+    settings = {**CONFIG, 'data_dir': sessions, store.FOLDER_KEY: folder}
+    with open(config, 'w') as file:
+        json.dump(settings, file)
+    os.makedirs(inside)
+    os.mkdir(other)
+    window = app.Window(folder, config)
+    assert window.location.text() == folder and window.found
+    chosen = ['']
+    app.ask_folder = lambda *_: chosen[-1]
+    for place, words in {'': '', inside: 'session data', '/proc': 'cannot be written'}.items():
+        chosen.append(place)
+        window.change.click()
+        assert words in window.message.text(), (place, window.message.text())
+        assert window.folder == folder and store.load_config(config) == settings, place
+    chosen.append(other)
+    window.change.click()
+    assert window.location.text() == other and not window.found  # no backups there yet
+    places = {store.FOLDER_KEY: other, store.EARLIER_KEY: [folder]}
+    assert store.load_config(config) == {**settings, **places}
+    assert [window.origin.itemText(index) for index in range(window.origin.count())] == [
+        other,
+        folder,
+    ]
+    window.origin.setCurrentIndex(1)  # write from the earlier location, save to the new one
+    assert window.found and window.found[0].path.startswith(folder) and window.folder == other
+    os.environ['CASE'] = 'good'
+    window.source.setCurrentIndex(1)
+    window.save.click()
+    assert not window.change.isEnabled()
+    wait(lambda: window.process is None)
+    assert len(store.backups(other, store.PIS[0])) == 1, window.message.text()
+    assert window.origin.currentText() == other and window.found
+    third = os.path.join(work, 'third')
+    chosen.append(work)
+    window.browse.click()
+    assert 'holds no backups' in window.message.text() and window.origin.count() == 2
+    shutil.copytree(other, third)
+    chosen.append(third)
+    window.browse.click()
+    assert window.origin.currentText() == third and window.found[0].path.startswith(third)
+    assert window.folder == other  # browsing does not move new backups
+    shutil.rmtree(third)
+    window.show_cards()  # what the timer calls: the drive is gone
+    assert window.origin.currentText() == other and window.found[0].path.startswith(other)
+    chosen.append(folder)
+    window.change.click()
+    assert store.load_config(config)[store.EARLIER_KEY] == [other]
+    assert window.found and window.close()
+
+
 def check_window(folder: str, data: str) -> None:
     """Press the window's button in every situation."""
     plugged: list[write_card.Card] = []
@@ -280,6 +338,7 @@ def main() -> None:
         application = QApplication(sys.argv[:1])
         check_window(folder, data)
         check_save(folder, data)
+        check_location(folder, work)
         application.quit()
     print(json.dumps({'pi_cards_check': 'passed'}))
 

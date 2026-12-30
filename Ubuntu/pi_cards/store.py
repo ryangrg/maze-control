@@ -15,9 +15,12 @@ import re
 import shutil
 from typing import Any, NamedTuple
 
+from mazecontrol import storage
+
 CODE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_FILE = os.path.join(CODE_DIR, 'local_config.json')
 FOLDER_KEY = 'pi_backup_dir'
+EARLIER_KEY = 'pi_backup_earlier'  # the folders used before, which may still hold backups
 DEFAULT_FOLDER = '~/Pi Card Backups'
 MANIFEST = 'manifest.json'
 PRIVATE = 0o700
@@ -89,6 +92,60 @@ def backup_folder(config: dict[str, Any], override: str | None = None) -> str:
     """
     folder = override or config.get(FOLDER_KEY) or DEFAULT_FOLDER
     return os.path.abspath(os.path.expanduser(folder))
+
+
+def folder_problem(config: dict[str, Any], folder: str) -> str | None:
+    """Tell why a folder cannot hold the backups.
+
+    Args:
+        config: The settings from load_config().
+        folder: The absolute path of the folder.
+
+    Returns:
+        A message for the user, or None when the folder can be used.
+    """
+    if not os.path.isdir(folder) or not os.access(folder, os.W_OK | os.X_OK):
+        return 'That folder cannot be written to.'
+    for session_folder in (storage.data_root(config), storage.backup_root(config)):
+        if session_folder is None:
+            continue
+        inside = os.path.realpath(session_folder)
+        if os.path.commonpath([inside, os.path.realpath(folder)]) == inside:
+            return (
+                'That folder is for session data, which the nightly upload sends away and deletes.'
+            )
+    return None
+
+
+def earlier_folders(config: dict[str, Any]) -> list[str]:
+    """Return the folders that held the backups before the present one.
+
+    Args:
+        config: The settings from load_config().
+
+    Returns:
+        The absolute paths, the latest first. A drive among them may not be connected.
+    """
+    return [os.path.abspath(os.path.expanduser(item)) for item in config.get(EARLIER_KEY) or []]
+
+
+def save_folder(path: str, folder: str, old: str) -> None:
+    """Store the backup folder in the rig's settings. The other settings stay as they are.
+
+    Args:
+        path: The path of local_config.json.
+        folder: The absolute path of the folder.
+        old: The folder used until now, which is remembered.
+    """
+    config = load_config(path)
+    earlier = [old, *(item for item in earlier_folders(config) if item not in (old, folder))]
+    settings = {**config, FOLDER_KEY: folder, EARLIER_KEY: earlier}
+    temporary = f'{path}.tmp'
+    with open(temporary, 'w') as file:
+        json.dump(settings, file, indent=4)
+        file.write('\n')
+    shutil.copymode(path, temporary)
+    os.replace(temporary, path)  # in one step, so the settings are never half written
 
 
 def backups(folder: str, pi: Pi) -> list[Backup]:
