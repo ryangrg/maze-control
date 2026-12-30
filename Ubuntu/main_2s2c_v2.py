@@ -879,7 +879,7 @@ class WorkerSessionControlThread(QObject):
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    time.sleep(0.010)
+                    self.zone_wait(0.010)
 
                 in_trigger_zone = False
                 tz0 = time.time()
@@ -894,10 +894,10 @@ class WorkerSessionControlThread(QObject):
                         log_session.debug('Trial: Exiting Zone Check Loop')
                         break
                     in_trigger_zone = True
-                    time.sleep(0.010)
+                    self.zone_wait(0.010)
 
                 if in_trigger_zone == False:
-                    time.sleep(0.010)
+                    self.zone_wait(0.010)
 
         elif self.session_type == 'Exposure' and action_vector[0] == 5:
             log_session.debug('Waiting to enter zone')
@@ -925,10 +925,10 @@ class WorkerSessionControlThread(QObject):
                         zone_check = False
                         break
                     in_trigger_zone = True
-                    time.sleep(0.010)
+                    self.zone_wait(0.010)
 
                 if in_trigger_zone == False:
-                    time.sleep(0.010)
+                    self.zone_wait(0.010)
 
         else:
             # If Trial Start display cue for Diff LGT Cue ITI and wait 10 seconds before running zone check for
@@ -961,9 +961,9 @@ class WorkerSessionControlThread(QObject):
                         zone_check = False
                         break
                     in_trigger_zone = True
-                    time.sleep(0.025)
+                    self.zone_wait(0.025)
                 if in_trigger_zone == False:
-                    time.sleep(0.025)
+                    self.zone_wait(0.025)
 
         # Condition 1:
         # ITI Barrier recongifuration to prevent rat from wandering around maze
@@ -1042,7 +1042,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([2, 9])
                             break
-                        time.sleep(0.05)
+                        self.zone_wait(0.05)
                 elif next_start_arm == 15:
                     trigger_sub_zone = [14, 16]
                     while True:
@@ -1057,7 +1057,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([5, 0])
                             break
-                        time.sleep(0.05)
+                        self.zone_wait(0.05)
 
             elif last_reward_zone == 21 and (next_start_arm == 7 or next_start_arm == 10):
                 self.trigger_action_vector.emit(temp_action_vec)
@@ -1076,7 +1076,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([3, 8])
                             break
-                        time.sleep(0.05)
+                        self.zone_wait(0.05)
                 elif next_start_arm == 10:
                     trigger_sub_zone = [2, 18]
                     while True:
@@ -1092,7 +1092,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([2, 9])
                             break
-                        time.sleep(0.05)
+                        self.zone_wait(0.05)
 
             elif last_reward_zone == 17 and (next_start_arm == 7 or next_start_arm == 12):
                 self.trigger_action_vector.emit(temp_action_vec)
@@ -1111,7 +1111,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([3, 8])
                             break
-                        time.sleep(0.05)
+                        self.zone_wait(0.05)
                 elif next_start_arm == 12:
                     trigger_sub_zone = [4, 20]
                     while True:
@@ -1127,7 +1127,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([0, 5])
                             break
-                        time.sleep(0.05)
+                        self.zone_wait(0.05)
 
             elif last_reward_zone == 1 and (next_start_arm == 12 or next_start_arm == 15):
                 self.trigger_action_vector.emit(temp_action_vec)
@@ -1146,7 +1146,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([0, 5])
                             break
-                        time.sleep(0.05)
+                        self.zone_wait(0.05)
                 if next_start_arm == 15:
                     trigger_sub_zone = [14, 16]
                     while True:
@@ -1162,7 +1162,7 @@ class WorkerSessionControlThread(QObject):
                         elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([5, 0])
                             break
-                        time.sleep(0.05)
+                        self.zone_wait(0.05)
         # Case: Pretrial for dark test
         elif action_vector[0] == 2 and self.session_type in ['Fixed No Cue', 'Dark Train', 'Dark Detour No Cue',
                                                              'Fixed No Cue Detour Imaging', 'Fixed No Cue Detour',
@@ -1179,25 +1179,25 @@ class WorkerSessionControlThread(QObject):
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    time.sleep(0.100)
+                    self.zone_wait(0.100)
             elif temp_action_vec[1] == 9:
                 while WorkerVideoThread.zone != 10:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    time.sleep(0.100)
+                    self.zone_wait(0.100)
             elif temp_action_vec[1] == 3:
                 while WorkerVideoThread.zone != 7:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    time.sleep(0.100)
+                    self.zone_wait(0.100)
             elif temp_action_vec[1] == 13:
                 while WorkerVideoThread.zone != 12:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
-                    time.sleep(0.100)
+                    self.zone_wait(0.100)
             time.sleep(int(self.start_delay))
             # turn cue off in trialstart if cue off trial or if it is testing rats in dark with monitor
             # backlight on to match cue off conditions.
@@ -1267,6 +1267,12 @@ class WorkerSessionControlThread(QObject):
             return (time.time() - t0_trial_start) - td_pause, error_count, [turn_1, turn_2], cue_on
         else:
             return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
+
+    def zone_wait(self, seconds):
+        # The wait between two looks at the rat's zone, in every loop of run_action_vector
+        # that waits for the rat. One place, so that how those loops wait can be changed
+        # here (T27: on the next frame from the tracker).
+        time.sleep(seconds)
 
     def pause_run(self):
         if self.pause_session:
