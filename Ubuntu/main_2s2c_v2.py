@@ -29,6 +29,7 @@ import subprocess
 import sys
 import sqlite3
 import time
+from types import SimpleNamespace
 import numpy as np
 import datetime
 import traceback
@@ -298,7 +299,6 @@ class WorkerSessionControlThread(QObject):
         trial_number = 0
         trials_perfect = 0
         total_errors = 0
-        total_switches = 0
         # past_goals = []
         if self.session_type == 'Exposure':
             goal_location = 'none'
@@ -312,303 +312,48 @@ class WorkerSessionControlThread(QObject):
             goal_location = 'NW'
 
         # past_goals.append(goal_location)
-        goal_list = ['NE', 'SE', 'SW', 'NW']
         self.score_string += goal_location
+        # What the session-type rules keep between steps (see session_type_rules)
+        rule = SimpleNamespace(goal_location=goal_location, new_goal=None,
+                               goal_list=['NE', 'SE', 'SW', 'NW'], switch_1=False,
+                               switch_2=False, total_switches=0)
         if self.action_vector_read[self.action_idx - 1][9] == 'Fixed Switch 1':
-            trial_switch_check = 23  # random.randint(21,28)
-            log_session.debug('switch check:  %s', trial_switch_check)
+            rule.check = 23  # random.randint(21,28)
+            log_session.debug('switch check:  %s', rule.check)
         elif self.action_vector_read[self.action_idx - 1][9] == 'Fixed Switch N':
-            trial_switch_check = 8  # random.randint(9,12)
-            log_session.debug('switch check:  %s', trial_switch_check)
+            rule.check = 8  # random.randint(9,12)
+            log_session.debug('switch check:  %s', rule.check)
         elif self.action_vector_read[self.action_idx - 1][9] == 'Diff LGT Switch':
-            trial_switch_check = 16
-            log_session.debug('switch check:  %s', trial_switch_check)
+            rule.check = 16
+            log_session.debug('switch check:  %s', rule.check)
         elif self.action_vector_read[self.action_idx - 1][9] in ['Fixed Cue Switch', 'Dark Reverse', 'Rotate Reverse',
                                                                  'Rotate Reverse Imaging', 'Fixed Cue Switch Twist',
                                                                  'Fixed No Cue Switch Imaging',
                                                                  'Fixed Cue Switch Imaging',
                                                                  'Fixed Cue On Switch Imaging'
                                                                  ]:
-            trial_switch_check = 16
-            log_session.debug('switch check:  %s', trial_switch_check)
+            rule.check = 16
+            log_session.debug('switch check:  %s', rule.check)
         elif self.action_vector_read[self.action_idx - 1][9] in ['Fixed No Cue Detour Imaging','Fixed Cue 2a Imaging','Fixed Cue On 2a Imaging']:
             trial_detour_check = 16
             log_session.debug('detour check:  %s', trial_detour_check)
         elif self.action_vector_read[self.action_idx - 1][9] in ['Fixed Cue On-Off Imaging']:
-            trial_cue_off_check = 16
-            log_session.debug('cue off check:  %s', trial_cue_off_check)
+            rule.cue_off_check = 16
+            log_session.debug('cue off check:  %s', rule.cue_off_check)
         else:
-            trial_switch_check = 0
+            rule.check = 0
 
         if 'Imaging' in self.session_type:
             log_session.debug('imaging session')
         else:
             log_session.debug('This is not an imaging session')
-        trial_switch_1 = False
-        trial_switch_2 = False
         trial_detour = False
         self.time_start = time.time()
 
         # MAIN CONTROL LOOP FOR SESSION RUN
         while self.thread_open_session:
             self.pause_run()
-            # Code to check if reward switching session and if so then check if criteria to switch
-            if (trial_switch_1 == False and
-                    self.action_vector_list[self.action_idx][0] == 1 and
-                    self.action_vector_read[self.action_idx - 1][9] == 'Fixed Switch 1' and
-                    trial_number >= trial_switch_check and
-                    trials_perfect / trial_number >= 0.58):
-                goal_list.remove(goal_location)
-                new_goal = random.choice(goal_list)
-                # past_goals.append(new_goal)
-                log_session.debug('%s', new_goal)
-                if new_goal == 'NE':
-                    trig_zone = 21
-                    goal_vector_list = [1, 0, 0, 0]
-                    goal_read = 'Northeast'
-                elif new_goal == 'SE':
-                    trig_zone = 17
-                    goal_vector_list = [0, 1, 0, 0]
-                    goal_read = 'Southeast'
-                elif new_goal == 'SW':
-                    trig_zone = 1
-                    goal_vector_list = [0, 0, 1, 0]
-                    goal_read = 'Southwest'
-                elif new_goal == 'NW':
-                    trig_zone = 5
-                    goal_read = 'Northwest'
-                    goal_vector_list = [0, 0, 0, 1]
-                # Update action vectors with new reward location
-                for i, act_vec in enumerate(self.action_vector_list[self.action_idx:]):
-                    self.action_vector_read[self.action_idx + i][5] = goal_read
-                    if act_vec[0] == 4:
-                        act_vec[1] = trig_zone
-                        act_vec[23:27] = goal_vector_list
-                self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
-                total_switches += 1
-                trial_switch_1 = True
-            elif (self.action_vector_list[self.action_idx][0] == 1 and
-                  self.action_vector_read[self.action_idx - 1][9] == 'Fixed Switch N' and
-                  trial_number >= trial_switch_check and
-                  sum(self.score_last_eight) >= 7):
-                log_session.debug('switch code start')
-                temp_goal = goal_location
-                while goal_location == temp_goal:
-                    temp_goal = random.choice(goal_list)
-                log_session.debug('%s', temp_goal)
-                goal_location = temp_goal
-                if goal_location == 'NE':
-                    trig_zone = 21
-                    goal_vector_list = [1, 0, 0, 0]
-                    goal_read = 'Northeast'
-                elif goal_location == 'SE':
-                    trig_zone = 17
-                    goal_vector_list = [0, 1, 0, 0]
-                    goal_read = 'Southeast'
-                elif goal_location == 'SW':
-                    trig_zone = 1
-                    goal_vector_list = [0, 0, 1, 0]
-                    goal_read = 'Southwest'
-                elif goal_location == 'NW':
-                    trig_zone = 5
-                    goal_read = 'Northwest'
-                    goal_vector_list = [0, 0, 0, 1]
-                for i, act_vec in enumerate(self.action_vector_list[self.action_idx:]):
-                    self.action_vector_read[self.action_idx + i][5] = goal_read
-                    if act_vec[0] == 4:
-                        act_vec[1] = trig_zone
-                        act_vec[23:27] = goal_vector_list
-                self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
-                trial_switch_check = trial_number + 8
-                total_switches += 1
-            elif (trial_switch_1 == False and
-                  self.action_vector_list[self.action_idx][0] == 1 and
-                  self.action_vector_read[self.action_idx - 1][9] in ['Fixed Cue Switch', 'Dark Reverse',
-                                                                      'Fixed Cue Switch Twist'] and
-                  trial_number >= trial_switch_check):
-                if goal_location == 'NE':
-                    new_goal = 'SW'
-                elif goal_location == 'SE':
-                    new_goal = 'NW'
-                elif goal_location == 'SW':
-                    new_goal = 'NE'
-                elif goal_location == 'NW':
-                    new_goal = 'SE'
-                # past_goals.append(new_goal)
-                log_session.info('Switch 1')
-                log_session.info('Old goal switched to: %s', new_goal)
-                if new_goal == 'NE':
-                    trig_zone = 21
-                    goal_vector_list = [1, 0, 0, 0]
-                    goal_read = 'Northeast'
-                elif new_goal == 'SE':
-                    trig_zone = 17
-                    goal_vector_list = [0, 1, 0, 0]
-                    goal_read = 'Southeast'
-                elif new_goal == 'SW':
-                    trig_zone = 1
-                    goal_vector_list = [0, 0, 1, 0]
-                    goal_read = 'Southwest'
-                elif new_goal == 'NW':
-                    trig_zone = 5
-                    goal_read = 'Northwest'
-                    goal_vector_list = [0, 0, 0, 1]
-                # Update action vectors with new reward location
-                for i, act_vec in enumerate(self.action_vector_list[self.action_idx:]):
-                    self.action_vector_read[self.action_idx + i][5] = goal_read
-                    if act_vec[0] == 4:
-                        act_vec[1] = trig_zone
-                        act_vec[23:27] = goal_vector_list
-
-                self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
-                total_switches += 1
-                trial_switch_1 = True
-            elif (trial_switch_1 == False and
-                  self.action_vector_list[self.action_idx][0] == 1 and
-                  self.action_vector_read[self.action_idx - 1][9] in ['Fixed Cue On-Off Imaging'] and
-                  trial_number >= trial_cue_off_check and
-                  sum(self.score_last_eight) >= 7):
-                self.cue_flag = False
-                log_session.info('Cue turned off, trial %s', trial_number)
-                trial_switch_1 = True
-            elif (trial_switch_1 == False and
-                  self.action_vector_list[self.action_idx][0] == 1 and
-                  self.action_vector_read[self.action_idx - 1][9] in ['Fixed No Cue Switch',
-                                                                      'Fixed No Cue Switch Imaging',
-                                                                      'Fixed Cue Switch Imaging',
-                                                                      'Fixed Cue On Switch Imaging'] and
-                  trial_number >= trial_switch_check and
-                  sum(self.score_last_eight) >= 7):
-                if goal_location == 'NE':
-                    new_goal = 'SW'
-                elif goal_location == 'SE':
-                    new_goal = 'NW'
-                elif goal_location == 'SW':
-                    new_goal = 'NE'
-                elif goal_location == 'NW':
-                    new_goal = 'SE'
-                # past_goals.append(new_goal)
-                log_session.info('Switch 1')
-                log_session.info('Old goal switched to: %s', new_goal)
-                if new_goal == 'NE':
-                    trig_zone = 21
-                    goal_vector_list = [1, 0, 0, 0]
-                    goal_read = 'Northeast'
-                elif new_goal == 'SE':
-                    trig_zone = 17
-                    goal_vector_list = [0, 1, 0, 0]
-                    goal_read = 'Southeast'
-                elif new_goal == 'SW':
-                    trig_zone = 1
-                    goal_vector_list = [0, 0, 1, 0]
-                    goal_read = 'Southwest'
-                elif new_goal == 'NW':
-                    trig_zone = 5
-                    goal_read = 'Northwest'
-                    goal_vector_list = [0, 0, 0, 1]
-                # Update action vectors with new reward location
-                for i, act_vec in enumerate(self.action_vector_list[self.action_idx:]):
-                    self.action_vector_read[self.action_idx + i][5] = goal_read
-                    if act_vec[0] == 4:
-                        act_vec[1] = trig_zone
-                        act_vec[23:27] = goal_vector_list
-                self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
-                total_switches += 1
-                trial_switch_check = trial_number + 16
-                trial_switch_1 = True
-
-            elif (trial_switch_1 == True and trial_switch_2 == False and
-                  self.action_vector_list[self.action_idx][0] == 1 and
-                  self.action_vector_read[self.action_idx - 1][9] in ['Fixed No Cue Switch',
-                                                                      'Fixed No Cue Switch Imaging',
-                                                                      'Fixed Cue Switch Imaging',
-                                                                      'Fixed Cue On Switch Imaging'] and
-                  trial_number >= trial_switch_check and
-                  sum(self.score_last_sixteen) >= 14):
-                log_session.info('Switch 2, goal at:  %s', new_goal)
-                if new_goal == 'NE':
-                    new_goal = 'SW'
-                elif new_goal == 'SE':
-                    new_goal = 'NW'
-                elif new_goal == 'SW':
-                    new_goal = 'NE'
-                elif new_goal == 'NW':
-                    new_goal = 'SE'
-                # past_goals.append(new_goal)
-                log_session.info('Old goal switched to: %s', new_goal)
-                if new_goal == 'NE':
-                    trig_zone = 21
-                    goal_vector_list = [1, 0, 0, 0]
-                    goal_read = 'Northeast'
-                elif new_goal == 'SE':
-                    trig_zone = 17
-                    goal_vector_list = [0, 1, 0, 0]
-                    goal_read = 'Southeast'
-                elif new_goal == 'SW':
-                    trig_zone = 1
-                    goal_vector_list = [0, 0, 1, 0]
-                    goal_read = 'Southwest'
-                elif new_goal == 'NW':
-                    trig_zone = 5
-                    goal_read = 'Northwest'
-                    goal_vector_list = [0, 0, 0, 1]
-                # Update action vectors with new reward location
-                for i, act_vec in enumerate(self.action_vector_list[self.action_idx:]):
-                    self.action_vector_read[self.action_idx + i][5] = goal_read
-                    if act_vec[0] == 4:
-                        act_vec[1] = trig_zone
-                        act_vec[23:27] = goal_vector_list
-                self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
-                total_switches += 1
-                trial_switch_2 = True
-            elif (trial_switch_1 == False and
-                  self.action_vector_list[self.action_idx][0] == 1 and
-                  self.action_vector_read[self.action_idx - 1][9] in ['Diff LGT Switch', 'Rotate Reverse',
-                                                                      'Rotate Reverse Imaging'] and
-                  trial_number >= trial_switch_check):
-                # Insert code to change rotation
-                trig_zone_ne = 21
-                goal_vector_list_ne = [1, 0, 0, 0]
-                goal_read_ne = 'Northeast'
-
-                trig_zone_se = 17
-                goal_vector_list_se = [0, 1, 0, 0]
-                goal_read_se = 'Southeast'
-
-                trig_zone_sw = 1
-                goal_vector_list_sw = [0, 0, 1, 0]
-                goal_read_sw = 'Southwest'
-
-                trig_zone_nw = 5
-                goal_read_nw = 'Northwest'
-                goal_vector_list_nw = [0, 0, 0, 1]
-                log_session.info('Rotate Reverse')
-                for i, act_vec in enumerate(self.action_vector_list[self.action_idx:]):
-                    if self.action_vector_read[self.action_idx + i][5] == 'Northeast':
-                        self.action_vector_read[self.action_idx + i][5] = goal_read_sw
-                        if act_vec[0] == 4:
-                            act_vec[1] = trig_zone_sw
-                            act_vec[23:27] = goal_vector_list_sw
-                    elif self.action_vector_read[self.action_idx + i][5] == 'Southeast':
-                        self.action_vector_read[self.action_idx + i][5] = goal_read_nw
-                        if act_vec[0] == 4:
-                            act_vec[1] = trig_zone_nw
-                            act_vec[23:27] = goal_vector_list_nw
-                    elif self.action_vector_read[self.action_idx + i][5] == 'Southwest':
-                        self.action_vector_read[self.action_idx + i][5] = goal_read_ne
-                        if act_vec[0] == 4:
-                            act_vec[1] = trig_zone_ne
-                            act_vec[23:27] = goal_vector_list_ne
-                    elif self.action_vector_read[self.action_idx + i][5] == 'Northwest':
-                        self.action_vector_read[self.action_idx + i][5] = goal_read_se
-                        if act_vec[0] == 4:
-                            act_vec[1] = trig_zone_se
-                            act_vec[23:27] = goal_vector_list_se
-
-                self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
-
-                total_switches += 1
-                trial_switch_1 = True
+            self.session_type_rules(rule, trial_number, trials_perfect)
 
             log_session.debug('%s', self.action_vector_list[self.action_idx])
             self.update_label_action.emit(self.action_vector_list[self.action_idx])
@@ -722,7 +467,7 @@ class WorkerSessionControlThread(QObject):
                 score = 0
 
             self.db_session.emit([self.path_to_data_session, trial_number, trials_perfect, score, total_errors,
-                                  total_switches, average_errors, total_time, self.session_id])
+                                  rule.total_switches, average_errors, total_time, self.session_id])
             time.sleep(0.250)
             self.db_subject_update.emit([self.general_info_dump['session_number'],
                                          self.general_info_dump['subject_id']])
@@ -733,6 +478,137 @@ class WorkerSessionControlThread(QObject):
         self.trigger_action_vector.emit(temp_action_vec)
         self.finished.emit()
         log_session.info('Control Session Finished')
+
+    # Each goal's trigger zone, its four goal flags in an action vector, and its written name
+    GOALS = {'NE': (21, [1, 0, 0, 0], 'Northeast'), 'SE': (17, [0, 1, 0, 0], 'Southeast'),
+             'SW': (1, [0, 0, 1, 0], 'Southwest'), 'NW': (5, [0, 0, 0, 1], 'Northwest')}
+    OPPOSITE = {'NE': 'SW', 'SE': 'NW', 'SW': 'NE', 'NW': 'SE'}
+    REVERSAL_TYPES = ['Fixed No Cue Switch', 'Fixed No Cue Switch Imaging',
+                      'Fixed Cue Switch Imaging', 'Fixed Cue On Switch Imaging']
+
+    def session_type_rules(self, rule, trial_number, trials_perfect):
+        # Run before every step of the session. At the start of a trial, the rule of the
+        # session's type looks at the trial count and the score, and may rewrite the rest of
+        # the plan (a new goal, the cue off). A type without a rule changes nothing.
+        #   rule: what the rules keep between steps: the goal, the trial count at which a
+        #         rule is next looked at (check), which switches have been made, their total
+        if self.action_vector_list[self.action_idx][0] != 1:
+            return
+        session_type = self.action_vector_read[self.action_idx - 1][9]
+        if session_type == 'Fixed Switch 1':
+            self.rule_random_goal_once(rule, trial_number, trials_perfect)
+        elif session_type == 'Fixed Switch N':
+            self.rule_random_goal_repeated(rule, trial_number)
+        elif session_type in ['Fixed Cue Switch', 'Dark Reverse', 'Fixed Cue Switch Twist']:
+            self.rule_opposite_goal_at_trial(rule, trial_number)
+        elif session_type == 'Fixed Cue On-Off Imaging':
+            self.rule_cue_off(rule, trial_number)
+        elif session_type in self.REVERSAL_TYPES:
+            if not rule.switch_1:
+                self.rule_reversal_first(rule, trial_number)
+            elif not rule.switch_2:
+                self.rule_reversal_second(rule, trial_number)
+        elif session_type in ['Diff LGT Switch', 'Rotate Reverse', 'Rotate Reverse Imaging']:
+            self.rule_rotate_goals(rule, trial_number)
+
+    def set_goal(self, goal):
+        # Give every step from here on the goal `goal` ('NE', 'SE', 'SW' or 'NW')
+        trig_zone, goal_vector_list, goal_read = self.GOALS[goal]
+        for i, act_vec in enumerate(self.action_vector_list[self.action_idx:]):
+            self.action_vector_read[self.action_idx + i][5] = goal_read
+            if act_vec[0] == 4:
+                act_vec[1] = trig_zone
+                act_vec[23:27] = goal_vector_list
+        self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
+
+    def rule_random_goal_once(self, rule, trial_number, trials_perfect):
+        # Fixed Switch 1: once, from trial `check` on with 58 % of trials perfect, the goal
+        # moves to one of the other three corners, chosen at random
+        if (not rule.switch_1 and trial_number >= rule.check
+                and trials_perfect / trial_number >= 0.58):
+            rule.goal_list.remove(rule.goal_location)
+            rule.new_goal = random.choice(rule.goal_list)
+            log_session.debug('%s', rule.new_goal)
+            self.set_goal(rule.new_goal)
+            rule.total_switches += 1
+            rule.switch_1 = True
+
+    def rule_random_goal_repeated(self, rule, trial_number):
+        # Fixed Switch N: every time 7 of the last 8 trials were perfect, and at least 8
+        # trials after the switch before, the goal moves to another corner chosen at random
+        if trial_number >= rule.check and sum(self.score_last_eight) >= 7:
+            log_session.debug('switch code start')
+            temp_goal = rule.goal_location
+            while rule.goal_location == temp_goal:
+                temp_goal = random.choice(rule.goal_list)
+            log_session.debug('%s', temp_goal)
+            rule.goal_location = temp_goal
+            self.set_goal(rule.goal_location)
+            rule.check = trial_number + 8
+            rule.total_switches += 1
+
+    def rule_opposite_goal_at_trial(self, rule, trial_number):
+        # Fixed Cue Switch, Dark Reverse, Fixed Cue Switch Twist: once, at trial `check`
+        # whatever the score, the goal moves to the opposite corner
+        if not rule.switch_1 and trial_number >= rule.check:
+            rule.new_goal = self.OPPOSITE[rule.goal_location]
+            log_session.info('Switch 1')
+            log_session.info('Old goal switched to: %s', rule.new_goal)
+            self.set_goal(rule.new_goal)
+            rule.total_switches += 1
+            rule.switch_1 = True
+
+    def rule_cue_off(self, rule, trial_number):
+        # Fixed Cue On-Off Imaging: once, from trial `cue_off_check` on with 7 of the last 8
+        # trials perfect, the cue stays off
+        if (not rule.switch_1 and trial_number >= rule.cue_off_check
+                and sum(self.score_last_eight) >= 7):
+            self.cue_flag = False
+            log_session.info('Cue turned off, trial %s', trial_number)
+            rule.switch_1 = True
+
+    def rule_reversal_first(self, rule, trial_number):
+        # The reversal types (REVERSAL_TYPES), first switch: from trial `check` on with 7 of
+        # the last 8 trials perfect, the goal moves to the opposite corner. The second
+        # switch is looked at from 16 trials later.
+        if trial_number >= rule.check and sum(self.score_last_eight) >= 7:
+            rule.new_goal = self.OPPOSITE[rule.goal_location]
+            log_session.info('Switch 1')
+            log_session.info('Old goal switched to: %s', rule.new_goal)
+            self.set_goal(rule.new_goal)
+            rule.total_switches += 1
+            rule.check = trial_number + 16
+            rule.switch_1 = True
+
+    def rule_reversal_second(self, rule, trial_number):
+        # The reversal types, second switch: with 14 of the last 16 trials perfect, the goal
+        # moves back to the corner it started at
+        if trial_number >= rule.check and sum(self.score_last_sixteen) >= 14:
+            log_session.info('Switch 2, goal at:  %s', rule.new_goal)
+            rule.new_goal = self.OPPOSITE[rule.new_goal]
+            log_session.info('Old goal switched to: %s', rule.new_goal)
+            self.set_goal(rule.new_goal)
+            rule.total_switches += 1
+            rule.switch_2 = True
+
+    def rule_rotate_goals(self, rule, trial_number):
+        # Diff LGT Switch, Rotate Reverse, Rotate Reverse Imaging: once, at trial `check`
+        # whatever the score, every remaining step's goal moves to the opposite corner
+        if not rule.switch_1 and trial_number >= rule.check:
+            opposite_of = {self.GOALS[goal][2]: self.GOALS[opposite]
+                           for goal, opposite in self.OPPOSITE.items()}
+            log_session.info('Rotate Reverse')
+            for i, act_vec in enumerate(self.action_vector_list[self.action_idx:]):
+                goal_read = self.action_vector_read[self.action_idx + i][5]
+                if goal_read in opposite_of:
+                    trig_zone, goal_vector_list, new_read = opposite_of[goal_read]
+                    self.action_vector_read[self.action_idx + i][5] = new_read
+                    if act_vec[0] == 4:
+                        act_vec[1] = trig_zone
+                        act_vec[23:27] = goal_vector_list
+            self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
+            rule.total_switches += 1
+            rule.switch_1 = True
 
     def run_action_vector(self, action_vector):
         # 0 wait for action before proceeding
