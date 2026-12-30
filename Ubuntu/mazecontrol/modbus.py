@@ -8,7 +8,6 @@ turn an action into register writes. The register layouts are those of the sketc
 `Arduino/legacy/`. Measured facts about the bus are in `Docs/rig_facts.md`.
 """
 
-import queue
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -16,7 +15,7 @@ from typing import Any
 
 import sim
 
-from mazecontrol import log
+from mazecontrol import log, posting
 
 _log = log.get('devices')
 
@@ -97,13 +96,7 @@ class Bus:
         self._connections: dict[int, Any] = {}
         self._lock = threading.RLock()
         self._free_at = 0.0  # the time from which the next exchange may start
-        self._posted: queue.Queue[tuple[Callable[..., Any], tuple[Any, ...]]] = queue.Queue()
-        self._worker: threading.Thread | None = None
-        # For the simulation's frame-locked clock: whether the bus thread is waiting for a
-        # command, and whether session time is held until it has taken the one just posted.
-        self._state = threading.Lock()
-        self._waiting = True
-        self._held = False
+        self._poster = posting.Poster('modbus-bus')
 
     def post(self, call: Callable[..., Any], *args: Any) -> None:
         """Hand a device command to the bus's own thread and return at once.
@@ -115,38 +108,7 @@ class Bus:
             call: A device method, for example an actuator's `move_up`.
             *args: Its arguments.
         """
-        if self._worker is None:
-            self._worker = threading.Thread(target=self._work, daemon=True, name='modbus-bus')
-            self._worker.start()
-        with self._state:
-            self._posted.put((call, args))
-            if sim.enabled() and self._waiting:
-                # Session time stands still until the bus thread has taken the command. A
-                # bus thread that is already sending needs no hold: it is counted as working,
-                # or it is keeping a silence on the clock.
-                self._waiting = False
-                self._held = True
-                sim.clock.hold()
-
-    def _work(self) -> None:
-        """Send the posted commands, forever. Runs in the bus's own thread."""
-        while True:
-            call, args = self._posted.get()
-            with self._state:
-                if self._held:
-                    self._held = False
-                    sim.clock.working()
-                    sim.clock.release()
-            try:
-                call(*args)
-            except Exception:  # the thread must outlive any one command
-                _log.exception('posted command %s%s failed', getattr(call, '__name__', call), args)
-            finally:
-                with self._state:
-                    self._posted.task_done()
-                    if sim.enabled() and self._posted.empty():
-                        self._waiting = True
-                        sim.clock.idle()
+        self._poster.post(call, *args)
 
     def finish(self, timeout: float = 5.0) -> bool:
         """Wait until every posted command has been sent.
@@ -157,12 +119,7 @@ class Bus:
         Returns:
             True when nothing is left to send, False when the wait ran out.
         """
-        step = 0.01
-        for _ in range(int(timeout / step)):
-            if not self._posted.unfinished_tasks:
-                return True
-            time.sleep(step)
-        return not self._posted.unfinished_tasks
+        return self._poster.finish(timeout)
 
     def add(self, device: int) -> None:
         """Open the connection to one device.
