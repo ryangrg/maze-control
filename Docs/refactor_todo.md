@@ -99,10 +99,11 @@ in the sections below.
 | T71 | Typed values are checked and flagged | Done 2026-12-23 | `mazecontrol/values.py`; fields and parameter tables of `main_2s2c_v2`; Ryan confirmed the limits 2026-12-23 |
 | T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`); a backup drive takes the session after a warning (2026-12-22) |
 | T75 | Heartbeat from the host to the three Pis | Not started | When the host goes silent, the tracker stops its stream and the displays keep the cue |
-| T76 | Video workers act on the newest frame, record all | Not started | Goes with T28's queue; `main_2s2c_v2.py` only |
+| T76 | The video worker acts on the newest frame, records all | Not started; the two workers made one (2026-12-29) | Goes with T28's queue; `main_2s2c_v2.py` only |
 | T77 | Save the tracker's and the cue displays' logs with each session | Not started | The tracker's log says how many frames it dropped and how far it fell behind; the displays' log (asked 2026-12-29) has each command and its drawing time |
 | T78 | The 0.25 s wait before a cue display command | Wait set to 0 and display script replaced on both Pis (2026-12-29, Ryan's decision); a session on the maze is left | The reference set predates the change and needs remaking |
 | T79 | Run Virtual: a session on the simulated maze from the program's own window | Set aside (Ryan, 2026-12-29) | A first build that restarted the program was taken out again; wanted inside the running program |
+| T80 | Save the session's data during the session | Not started | Today the event and trial rows are written only when the session ends, so a crash loses them |
 
 ## Order of work
 
@@ -1590,6 +1591,19 @@ serial timing).
   all of them to the video and the coordinate list in order, and take the zone and the picture
   shown from the newest. Not in `main_ryan.py` or `main_2c2s.py` (frozen); there a backlog only
   makes the zone late by the frames waiting. Goes with T27. (rig)
+  **The two video workers made one, 2026-12-29** (Ryan asked whether two were needed). In
+  `main_2s2c_v2.py`, `WorkerSessionVideoThread` and `WorkerVideoThread` are now the single
+  class `WorkerVideoThread`: one receive loop, and recording (the video file, the
+  coordinates, the signals to the window and the database) only when it is given a
+  session. There is one zone, `WorkerVideoThread.zone`, read by the session worker and by
+  the Test Action Vector worker. Behaviour kept, with the differences between the two uses
+  marked in the code: 7 s start wait for a session and 3 s for the video button, the
+  thread names `session-video` and `video`, and the order of the last steps. The window
+  keeps its two names, `worker_trsv` and `worker_trv`. The 15 simulation checks pass. The
+  64-session comparison with the reference set is still to run. So this item, T25, T27,
+  T75, T77 and T80 are each built once, in this worker. Where older notes in this file
+  name `WorkerSessionVideoThread`, read `WorkerVideoThread` with a session for
+  `main_2s2c_v2.py`. `main_ryan.py` keeps the two classes.
 - **T77 Save the tracker's log with each session.** Asked by Ryan 2026-12-28. The tracker's
   output already goes to a file on the Pi (`~/Code/Logs/ryan_camera_output_<date_time>.txt`,
   named by the video worker that launches it). `motion_tracker.py` writes there a warning with
@@ -1696,6 +1710,23 @@ serial timing).
      subjects marked as test subjects.
    - The folder `virtual_run` that the failed try left in the rig's clone, with a copy of
      the database in it, was deleted the same day at Ryan's word. (rig)
+- **T80 Save the session's data during the session.** Asked by Ryan 2026-12-29, on reading
+  the session worker's `run` (`WorkerSessionControlThread`, `main_2s2c_v2.py`). The event
+  rows and the trial rows are kept in two lists while the session runs. The two CSV files
+  are written, and the scores sent to the database, only after the main control loop ends.
+  If the program stops in the middle of a session (a crash, a power cut, the window
+  killed), that session's events and trials are lost. The video worker has the same
+  pattern for the coordinates file (step, time stamp, x, y, zone of every frame): it is
+  written when the video worker ends. The video file itself is written frame by frame, and
+  each frame carries those five values in its first pixels, so the coordinates can be
+  read back from the video. The coordinates file is part of this item. To build: open
+  both CSV files at the start of the session with their header, write each row when it is
+  recorded, and flush the file after each row. The files at a clean end must be equal,
+  byte for byte, to the files written today (the capture comparison checks that). To
+  decide: what the database gets for a session that did not end (a row marked unfinished,
+  or none), and whether the scores are also kept up to date in a small file beside the
+  CSVs. A check stops a simulated session in the middle and reads the rows written so
+  far. `main_2s2c_v2.py` only. Goes with the cleanup of `run` and `run_action_vector`.
 
 ## Done
 
