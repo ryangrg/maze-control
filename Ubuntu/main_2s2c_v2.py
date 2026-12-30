@@ -799,61 +799,61 @@ class WorkerSessionControlThread(QObject):
                 # Check for first and second turn
                 if turn_1_complete == False:
                     if trial_start_arm == 15:
-                        if WorkerSessionVideoThread.zone == 12:
+                        if WorkerVideoThread.zone == 12:
                             turn_1 = 'R'
                             turn_1_complete = True
-                        elif WorkerSessionVideoThread.zone == 10:
+                        elif WorkerVideoThread.zone == 10:
                             turn_1 = 'L'
                             turn_1_complete = True
                     elif trial_start_arm == 12:
-                        if WorkerSessionVideoThread.zone == 7:
+                        if WorkerVideoThread.zone == 7:
                             turn_1 = 'R'
                             turn_1_complete = True
-                        elif WorkerSessionVideoThread.zone == 15:
+                        elif WorkerVideoThread.zone == 15:
                             turn_1 = 'L'
                             turn_1_complete = True
                     elif trial_start_arm == 7:
-                        if WorkerSessionVideoThread.zone == 10:
+                        if WorkerVideoThread.zone == 10:
                             turn_1 = 'R'
                             turn_1_complete = True
-                        elif WorkerSessionVideoThread.zone == 12:
+                        elif WorkerVideoThread.zone == 12:
                             turn_1 = 'L'
                             turn_1_complete = True
                     elif trial_start_arm == 10:
-                        if WorkerSessionVideoThread.zone == 15:
+                        if WorkerVideoThread.zone == 15:
                             turn_1 = 'R'
                             turn_1_complete = True
-                        elif WorkerSessionVideoThread.zone == 7:
+                        elif WorkerVideoThread.zone == 7:
                             turn_1 = 'L'
                             turn_1_complete = True
 
                 elif turn_2_complete == False and turn_1_complete == True:
                     if trial_start_arm == 15:
-                        if WorkerSessionVideoThread.zone == 16 or WorkerSessionVideoThread.zone == 6:
+                        if WorkerVideoThread.zone == 16 or WorkerVideoThread.zone == 6:
                             turn_2 = 'R'
                             turn_2_complete = True
-                        elif WorkerSessionVideoThread.zone == 14 or WorkerSessionVideoThread.zone == 8:
+                        elif WorkerVideoThread.zone == 14 or WorkerVideoThread.zone == 8:
                             turn_2 = 'L'
                             turn_2_complete = True
                     if trial_start_arm == 12:
-                        if WorkerSessionVideoThread.zone == 18 or WorkerSessionVideoThread.zone == 4:
+                        if WorkerVideoThread.zone == 18 or WorkerVideoThread.zone == 4:
                             turn_2 = 'R'
                             turn_2_complete = True
-                        elif WorkerSessionVideoThread.zone == 20 or WorkerSessionVideoThread.zone == 2:
+                        elif WorkerVideoThread.zone == 20 or WorkerVideoThread.zone == 2:
                             turn_2 = 'L'
                             turn_2_complete = True
                     if trial_start_arm == 7:
-                        if WorkerSessionVideoThread.zone == 16 or WorkerSessionVideoThread.zone == 6:
+                        if WorkerVideoThread.zone == 16 or WorkerVideoThread.zone == 6:
                             turn_2 = 'R'
                             turn_2_complete = True
-                        elif WorkerSessionVideoThread.zone == 14 or WorkerSessionVideoThread.zone == 8:
+                        elif WorkerVideoThread.zone == 14 or WorkerVideoThread.zone == 8:
                             turn_2 = 'L'
                             turn_2_complete = True
                     if trial_start_arm == 10:
-                        if WorkerSessionVideoThread.zone == 18 or WorkerSessionVideoThread.zone == 4:
+                        if WorkerVideoThread.zone == 18 or WorkerVideoThread.zone == 4:
                             turn_2 = 'R'
                             turn_2_complete = True
-                        elif WorkerSessionVideoThread.zone == 20 or WorkerSessionVideoThread.zone == 2:
+                        elif WorkerVideoThread.zone == 20 or WorkerVideoThread.zone == 2:
                             turn_2 = 'L'
                             turn_2_complete = True
 
@@ -861,9 +861,9 @@ class WorkerSessionControlThread(QObject):
                 # So error_count doesn't count multiple times
                 in_error_zone = False
                 tez0 = time.time()
-                while (WorkerSessionVideoThread.zone == error_zones[0] or
-                       WorkerSessionVideoThread.zone == error_zones[1] or
-                       WorkerSessionVideoThread.zone == error_zones[2]):
+                while (WorkerVideoThread.zone == error_zones[0] or
+                       WorkerVideoThread.zone == error_zones[1] or
+                       WorkerVideoThread.zone == error_zones[2]):
                     if in_error_zone:
                         time_out_of_error_zone = time.time()
                     else:
@@ -873,7 +873,7 @@ class WorkerSessionControlThread(QObject):
                             (in_error_zone == False) and
                             (time_out_of_error_zone_check >= pass_time_out_of_error_zone)):
                         error_count += 1
-                        self.goal_zones_visited.append(WorkerSessionVideoThread.zone)
+                        self.goal_zones_visited.append(WorkerVideoThread.zone)
                         time_out_of_error_zone = time.time()
                         in_error_zone = True
                     self.pause_run()
@@ -883,14 +883,14 @@ class WorkerSessionControlThread(QObject):
 
                 in_trigger_zone = False
                 tz0 = time.time()
-                while trigger_zone == WorkerSessionVideoThread.zone:
+                while trigger_zone == WorkerVideoThread.zone:
                     time_in_trigger_zone = time.time() - tz0
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
                     if time_in_trigger_zone >= pass_time_reward_zone:
                         zone_check = False
-                        self.goal_zones_visited.append(WorkerSessionVideoThread.zone)
+                        self.goal_zones_visited.append(WorkerVideoThread.zone)
                         log_session.debug('Trial: Exiting Zone Check Loop')
                         break
                     in_trigger_zone = True
@@ -914,8 +914,8 @@ class WorkerSessionControlThread(QObject):
 
                 in_trigger_zone = False
                 tz0 = time.time()
-                while WorkerSessionVideoThread.zone in temp_trigger_zone:
-                    self.reward_zone = WorkerSessionVideoThread.zone.copy()
+                while WorkerVideoThread.zone in temp_trigger_zone:
+                    self.reward_zone = WorkerVideoThread.zone.copy()
                     time_in_trigger_zone = time.time() - tz0
                     self.pause_run()
                     if self.thread_open_session == False:
@@ -947,7 +947,7 @@ class WorkerSessionControlThread(QObject):
                     self.thread_open_session = False
                 in_trigger_zone = False
                 tz0 = time.time()
-                while trigger_zone == WorkerSessionVideoThread.zone:
+                while trigger_zone == WorkerVideoThread.zone:
                     time_in_trigger_zone = time.time() - tz0
                     self.pause_run()
                     if self.thread_open_session == False:
@@ -1036,10 +1036,10 @@ class WorkerSessionControlThread(QObject):
                             return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
                         elif (time.time() - self.time_start) > self.time_limit:
                             self.thread_open_session = False
-                        if trigger_sub_zone[0] == WorkerSessionVideoThread.zone:
+                        if trigger_sub_zone[0] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([6, 11])
                             break
-                        elif trigger_sub_zone[1] == WorkerSessionVideoThread.zone:
+                        elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([2, 9])
                             break
                         time.sleep(0.05)
@@ -1051,10 +1051,10 @@ class WorkerSessionControlThread(QObject):
                             return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
                         elif (time.time() - self.time_start) > self.time_limit:
                             self.thread_open_session = False
-                        if trigger_sub_zone[0] == WorkerSessionVideoThread.zone:
+                        if trigger_sub_zone[0] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([9, 2])
                             break
-                        elif trigger_sub_zone[1] == WorkerSessionVideoThread.zone:
+                        elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([5, 0])
                             break
                         time.sleep(0.05)
@@ -1070,10 +1070,10 @@ class WorkerSessionControlThread(QObject):
                         elif (time.time() - self.time_start) > self.time_limit:
                             self.thread_open_session = False
 
-                        if trigger_sub_zone[0] == WorkerSessionVideoThread.zone:
+                        if trigger_sub_zone[0] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([11, 6])
                             break
-                        elif trigger_sub_zone[1] == WorkerSessionVideoThread.zone:
+                        elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([3, 8])
                             break
                         time.sleep(0.05)
@@ -1086,10 +1086,10 @@ class WorkerSessionControlThread(QObject):
                         elif (time.time() - self.time_start) > self.time_limit:
                             self.thread_open_session = False
 
-                        if trigger_sub_zone[0] == WorkerSessionVideoThread.zone:
+                        if trigger_sub_zone[0] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([6, 11])
                             break
-                        elif trigger_sub_zone[1] == WorkerSessionVideoThread.zone:
+                        elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([2, 9])
                             break
                         time.sleep(0.05)
@@ -1105,10 +1105,10 @@ class WorkerSessionControlThread(QObject):
                         elif (time.time() - self.time_start) > self.time_limit:
                             self.thread_open_session = False
 
-                        if trigger_sub_zone[0] == WorkerSessionVideoThread.zone:
+                        if trigger_sub_zone[0] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([11, 6])
                             break
-                        elif trigger_sub_zone[1] == WorkerSessionVideoThread.zone:
+                        elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([3, 8])
                             break
                         time.sleep(0.05)
@@ -1121,10 +1121,10 @@ class WorkerSessionControlThread(QObject):
                         elif (time.time() - self.time_start) > self.time_limit:
                             self.thread_open_session = False
 
-                        if trigger_sub_zone[0] == WorkerSessionVideoThread.zone:
+                        if trigger_sub_zone[0] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([8, 3])
                             break
-                        elif trigger_sub_zone[1] == WorkerSessionVideoThread.zone:
+                        elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([0, 5])
                             break
                         time.sleep(0.05)
@@ -1140,10 +1140,10 @@ class WorkerSessionControlThread(QObject):
                         elif (time.time() - self.time_start) > self.time_limit:
                             self.thread_open_session = False
 
-                        if trigger_sub_zone[0] == WorkerSessionVideoThread.zone:
+                        if trigger_sub_zone[0] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([8, 3])
                             break
-                        elif trigger_sub_zone[1] == WorkerSessionVideoThread.zone:
+                        elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([0, 5])
                             break
                         time.sleep(0.05)
@@ -1156,10 +1156,10 @@ class WorkerSessionControlThread(QObject):
                         elif (time.time() - self.time_start) > self.time_limit:
                             self.thread_open_session = False
 
-                        if trigger_sub_zone[0] == WorkerSessionVideoThread.zone:
+                        if trigger_sub_zone[0] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([9, 2])
                             break
-                        elif trigger_sub_zone[1] == WorkerSessionVideoThread.zone:
+                        elif trigger_sub_zone[1] == WorkerVideoThread.zone:
                             self.trigger_actuators.emit([5, 0])
                             break
                         time.sleep(0.05)
@@ -1175,25 +1175,25 @@ class WorkerSessionControlThread(QObject):
         elif action_vector[0] == 3:
             temp_action_vec = action_vector.copy()
             if temp_action_vec[1] == 19:
-                while WorkerSessionVideoThread.zone != 15:
+                while WorkerVideoThread.zone != 15:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
                     time.sleep(0.100)
             elif temp_action_vec[1] == 9:
-                while WorkerSessionVideoThread.zone != 10:
+                while WorkerVideoThread.zone != 10:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
                     time.sleep(0.100)
             elif temp_action_vec[1] == 3:
-                while WorkerSessionVideoThread.zone != 7:
+                while WorkerVideoThread.zone != 7:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
                     time.sleep(0.100)
             elif temp_action_vec[1] == 13:
-                while WorkerSessionVideoThread.zone != 12:
+                while WorkerVideoThread.zone != 12:
                     self.pause_run()
                     if self.thread_open_session == False:
                         return time.time() - t0_trial_start, error_count, [turn_1, turn_2], cue_on
@@ -1278,150 +1278,33 @@ class WorkerSessionControlThread(QObject):
 
 
 # noinspection PyTypeChecker
-class WorkerSessionVideoThread(QObject):
+class WorkerVideoThread(QObject):
+    """Receives the tracker's frames, for the video button and for a session.
+
+    One worker does both jobs. It starts the tracker on the Pi, takes each frame, keeps the
+    rat's zone where the control workers read it (the class attribute `zone`) and sends the
+    picture to the window. For a session (`sgi` given) it also records: the video file, the
+    coordinates of every frame, the frame's values to the window, and the files' paths to
+    the database.
+
+    The two uses differ in their timing and in the order of their last steps, as the two
+    separate workers did before they were made one (2026-12-29). Each such place is marked.
+    """
     finished = pyqtSignal()
-    update_coordinates = pyqtSignal(str, int, int, int, int, int)
     update_image = pyqtSignal(np.ndarray, int, int, int)
-    db_session_video = pyqtSignal(list)
+    update_coordinates = pyqtSignal(str, int, int, int, int, int)  # a session only
+    db_session_video = pyqtSignal(list)  # a session only
+    update_button = pyqtSignal()  # the video button only
     session_video_offset_time = 0
     thread_running = False
     zone = 0
+    # Seconds given to the tracker to start before frames are asked for
+    START_WAIT_SESSION = 7
+    START_WAIT_BUTTON = 3
 
-    # gsi: general_session_info
-    def __init__(self, sgi, fps=10, shutter_speed=4000, iso=4000, varThreshold=10,
-                 path_to_dir=None, thread_testing=False):
-        super(WorkerSessionVideoThread, self).__init__()
-        self.HOST = local_config.load()['video_pi_host']
-        self.PORT_REQ = 5101
-        self.PORT_SUB = 5102
-        self.fps = fps
-        self.shutter_speed = shutter_speed
-        self.iso = iso
-        self.varThreshold = varThreshold
-        self.resolution = (480, 480)
-        self.date_time = str(datetime.datetime.now()).replace(' ', '_').replace(':', '_'). \
-            replace('.', '_').replace('-', '_')
-        self.time_stamp_backup = 0
-        self.step_backup = 0
-        self.path_to_dir = path_to_dir
-
-        if not thread_testing:
-            self.path_to_video = (
-                    path_to_dir + '/' + sgi['subject_name'] + '_' + 'vid' + '_' + str(sgi['session_number']) + '_' +
-                    sgi['date'].replace('/', '') + '_' + sgi['time'].replace(':', '') + '.avi')
-            self.path_to_data = (path_to_dir + '/' + sgi['subject_name'] + '_' + 'cord_data' + '_' + str(
-                sgi['session_number']) + '_' +
-                                 sgi['date'].replace('/', '') + '_' + sgi['time'].replace(':', '') + '.csv')
-        self.session_id = sgi['session_id']
-
-    def run(self):
-        log.name_thread('session-video')
-        self.thread_running = True
-        zone = 0
-        image_frame = np.ndarray((480, 480, 3), dtype=np.uint8)
-        prv_image_frame = np.ndarray((480, 480, 3), dtype=np.uint8)
-        zmq_context = zmq.Context.instance()  # Using the context available from the MazeControl class
-        client_req = zmq_context.socket(zmq.REQ)
-        client_req.connect(f'tcp://{self.HOST}:{self.PORT_REQ}')
-        client_sub = zmq_context.socket(zmq.SUB)
-        client_sub.connect(f'tcp://{self.HOST}:{self.PORT_SUB}')
-        client_sub.setsockopt_string(zmq.SUBSCRIBE, '')
-        data_list = []
-        step_correct = 0
-        timestamp_correct = 0
-        resolution = (480, 480)
-        # Launch image server on raspi
-        cmd = f"ssh -f raspberrypi-d@{self.HOST} \"sh -c \'nohup python3 ~/Code/MotionTrack_ZeroMQ_picam2_mwb.py" \
-              f" {self.fps} {self.varThreshold} {self.resolution[0]} {self.resolution[0]} {self.iso}" \
-              f" {self.shutter_speed} > ~/Code/Logs/ryan_camera_output_{self.date_time}.txt 2>&1 & exit\'\""
-        if not sim.enabled():  # SIL mode: sim/pi.py is already serving frames on this machine
-            subprocess.call(cmd, shell=True)
-        # Let server get going before trying to connect to it
-        time.sleep(7)
-
-        fourcc = cv2.VideoWriter_fourcc(*'FFV1')
-        out_file = cv2.VideoWriter(self.path_to_video, fourcc, self.fps, resolution)
-
-        # Start sending frames
-        client_req.send_string('Start')
-        msg = client_req.recv_string()
-        log_video.info('Video PID:  %s', msg)
-        frame_watch = frames.FrameWatch(self.fps, log_video)
-
-        # Connect to server
-        while self.thread_running:
-            try:
-                encoded_data = client_sub.recv()
-                image_frame = msgpack.unpackb(encoded_data, object_hook=m.decode)
-                np.copyto(prv_image_frame, image_frame)
-            except Exception as exp:
-                log_video.error('Exception occurred:  %s', exp)
-                traceback.print_exception(type(exp), exp, exp.__traceback__)
-                image_frame = copy.deepcopy(prv_image_frame)
-
-            s1 = image_frame[0, 0, 0]
-            s2 = image_frame[1, 0, 0]
-            s3 = image_frame[2, 0, 0]
-            s4 = image_frame[3, 0, 0]
-            step = int(s4 * 1e6 + s3 * 1e4 + s2 * 1e2 + s1) + step_correct
-            ts1 = image_frame[4, 0, 0]
-            ts2 = image_frame[5, 0, 0]
-            ts3 = image_frame[6, 0, 0]
-            ts4 = image_frame[7, 0, 0]
-            time_stamp = int(ts4 * 1e6 + ts3 * 1e4 + ts2 * 1e2 + ts1) + timestamp_correct
-            frame_watch.frame(step, time_stamp)
-            pixel_coordinate_x = image_frame[8, 0, 0]
-            pixel_coordinate_y = image_frame[9, 0, 0]
-            WorkerSessionVideoThread.zone = image_frame[10, 0, 0]
-
-            data_list.append([step, time_stamp, pixel_coordinate_x, pixel_coordinate_y,
-                              WorkerSessionVideoThread.zone])
-            self.update_coordinates.emit('Running',
-                                         step,
-                                         time_stamp,
-                                         pixel_coordinate_x,
-                                         pixel_coordinate_y,
-                                         WorkerSessionVideoThread.zone)
-            self.session_video_offset_time = time_stamp
-            self.update_image.emit(image_frame,
-                                   pixel_coordinate_x,
-                                   pixel_coordinate_y,
-                                   WorkerSessionVideoThread.zone)
-            image_frame = cv2.rotate(image_frame, cv2.ROTATE_90_COUNTERCLOCKWISE)
-            out_file.write(image_frame)
-
-        out_file.release()
-        frame_watch.summary()
-        # Save coordinate data to csv file
-        header = ['step', 'time_stamp', 'cord_x', 'cord_y', 'zone']
-        with open(self.path_to_data, 'w', encoding='UTF8', newline='') as f:
-            writer = csv.writer(f)
-            writer.writerow(header)
-            writer.writerows(data_list)
-        # Save paths to files in db
-        self.db_session_video.emit([self.path_to_data, self.path_to_video, self.session_id])
-
-        client_req.send_string('Stop')
-        msg = client_req.recv_string()
-        log_video.info('%s', msg)
-        client_sub.close()
-        client_req.close()
-        # download the Unix timestamp (in seconds) of the video start time
-        cmd = f"scp raspberrypi-d@{self.HOST}:/home/raspberrypi-d/ntp_start_time.csv '{self.path_to_dir}'/"
-        if not sim.enabled():
-            subprocess.call(cmd, shell=True)
-        log_video.info('%s', 'ntp_start_time.csv downloaded to ' + self.path_to_dir + '/')
-        self.finished.emit()
-
-
-class WorkerVideoThread(QObject):
-    finished = pyqtSignal()
-    updated_image = pyqtSignal(np.ndarray, int, int, int)
-    update_button = pyqtSignal()
-    thread_open_video = False
-    zone = 0
-
-    def __init__(self, fps=10, shutter_speed=4000, iso=4000, varThreshold=10):
+    # sgi: general_session_info; None for the video button
+    def __init__(self, fps=10, shutter_speed=4000, iso=4000, varThreshold=10,
+                 sgi=None, path_to_dir=None, thread_testing=False):
         super(WorkerVideoThread, self).__init__()
         self.HOST = local_config.load()['video_pi_host']
         self.PORT_REQ = 5101
@@ -1433,12 +1316,26 @@ class WorkerVideoThread(QObject):
         self.resolution = (480, 480)
         self.date_time = str(datetime.datetime.now()).replace(' ', '_').replace(':', '_'). \
             replace('.', '_').replace('-', '_')
-        self.thread_open_video = True
+        self.recording = sgi is not None
+        self.path_to_dir = path_to_dir
+        if self.recording:
+            if not thread_testing:
+                name = sgi['subject_name']
+                stamp = (str(sgi['session_number']) + '_' + sgi['date'].replace('/', '') + '_' +
+                         sgi['time'].replace(':', ''))
+                self.path_to_video = path_to_dir + '/' + name + '_vid_' + stamp + '.avi'
+                self.path_to_data = path_to_dir + '/' + name + '_cord_data_' + stamp + '.csv'
+            self.session_id = sgi['session_id']
+        else:
+            # The video button's worker counts as running from the moment it is made, so a
+            # stop that comes before run() has started still ends it. A session's worker
+            # counts as running only once run() has started.
+            self.thread_running = True
 
-    # Streams video only without running a behavior session
     def run(self):
-        log.name_thread('video')
-        zone = 0
+        log.name_thread('session-video' if self.recording else 'video')
+        if self.recording:
+            self.thread_running = True
         image_frame = np.ndarray((480, 480, 3), dtype=np.uint8)
         prv_image_frame = np.ndarray((480, 480, 3), dtype=np.uint8)
         zmq_context = zmq.Context.instance()  # Using the context available from the MazeControl class
@@ -1447,7 +1344,7 @@ class WorkerVideoThread(QObject):
         client_sub = zmq_context.socket(zmq.SUB)
         client_sub.connect(f'tcp://{self.HOST}:{self.PORT_SUB}')
         client_sub.setsockopt_string(zmq.SUBSCRIBE, '')
-
+        data_list = []
         # Launch image server on raspi
         cmd = f"ssh -f raspberrypi-d@{self.HOST} \"sh -c \'nohup python3 ~/Code/MotionTrack_ZeroMQ_picam2_mwb.py" \
               f" {self.fps} {self.varThreshold} {self.resolution[0]} {self.resolution[0]} {self.iso}" \
@@ -1455,7 +1352,11 @@ class WorkerVideoThread(QObject):
         if not sim.enabled():  # SIL mode: sim/pi.py is already serving frames on this machine
             subprocess.call(cmd, shell=True)
         # Let server get going before trying to connect to it
-        time.sleep(3)
+        time.sleep(self.START_WAIT_SESSION if self.recording else self.START_WAIT_BUTTON)
+
+        if self.recording:
+            fourcc = cv2.VideoWriter_fourcc(*'FFV1')
+            out_file = cv2.VideoWriter(self.path_to_video, fourcc, self.fps, self.resolution)
 
         # Start sending frames
         client_req.send_string('Start')
@@ -1463,7 +1364,7 @@ class WorkerVideoThread(QObject):
         log_video.info('Video PID:  %s', msg)
         frame_watch = frames.FrameWatch(self.fps, log_video)
 
-        while self.thread_open_video:
+        while self.thread_running:
             try:
                 encoded_data = client_sub.recv()
                 image_frame = msgpack.unpackb(encoded_data, object_hook=m.decode)
@@ -1473,30 +1374,67 @@ class WorkerVideoThread(QObject):
                 traceback.print_exception(type(exp), exp, exp.__traceback__)
                 image_frame = copy.deepcopy(prv_image_frame)
 
-            frame_watch.frame(*frames.counters(image_frame))
+            step, time_stamp = frames.counters(image_frame)
+            frame_watch.frame(step, time_stamp)
             pixel_coordinate_x = image_frame[8, 0, 0]
             pixel_coordinate_y = image_frame[9, 0, 0]
             WorkerVideoThread.zone = image_frame[10, 0, 0]
 
-            self.updated_image.emit(image_frame,
-                                    pixel_coordinate_x,
-                                    pixel_coordinate_y,
-                                    WorkerVideoThread.zone)
+            if self.recording:
+                data_list.append([step, time_stamp, pixel_coordinate_x, pixel_coordinate_y,
+                                  WorkerVideoThread.zone])
+                self.update_coordinates.emit('Running',
+                                             step,
+                                             time_stamp,
+                                             pixel_coordinate_x,
+                                             pixel_coordinate_y,
+                                             WorkerVideoThread.zone)
+                self.session_video_offset_time = time_stamp
+            self.update_image.emit(image_frame,
+                                   pixel_coordinate_x,
+                                   pixel_coordinate_y,
+                                   WorkerVideoThread.zone)
+            if self.recording:
+                image_frame = cv2.rotate(image_frame, cv2.ROTATE_90_COUNTERCLOCKWISE)
+                out_file.write(image_frame)
 
+        if self.recording:
+            out_file.release()
         frame_watch.summary()
+        if self.recording:
+            self._save_coordinates(data_list)
         client_req.send_string('Stop')
         msg = client_req.recv_string()
         log_video.info('%s', msg)
         client_sub.close()
         client_req.close()
-        self.update_button.emit()
-        self.finished.emit()
-        log_video.info('Socket Client Disconnected')
+        # The order of the last steps differs between the two uses
+        if self.recording:
+            self._fetch_start_time(f"'{self.path_to_dir}'/")
+            log_video.info('%s', 'ntp_start_time.csv downloaded to ' + self.path_to_dir + '/')
+            self.finished.emit()
+        else:
+            self.update_button.emit()
+            self.finished.emit()
+            log_video.info('Socket Client Disconnected')
+            self._fetch_start_time('~/Downloads/')
+            log_video.info('ntp_start_time.csv downloaded to ~/Downloads/')
 
-        cmd = f"scp raspberrypi-d@{self.HOST}:/home/raspberrypi-d/ntp_start_time.csv ~/Downloads/"
+    def _save_coordinates(self, data_list):
+        # Save coordinate data to csv file
+        header = ['step', 'time_stamp', 'cord_x', 'cord_y', 'zone']
+        with open(self.path_to_data, 'w', encoding='UTF8', newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(header)
+            writer.writerows(data_list)
+        # Save paths to files in db
+        self.db_session_video.emit([self.path_to_data, self.path_to_video, self.session_id])
+
+    def _fetch_start_time(self, destination):
+        # download the Unix timestamp (in seconds) of the video start time
+        cmd = f"scp raspberrypi-d@{self.HOST}:/home/raspberrypi-d/ntp_start_time.csv {destination}"
         if not sim.enabled():
             subprocess.call(cmd, shell=True)
-        log_video.info('ntp_start_time.csv downloaded to ~/Downloads/')
 
 
 class TableStaticModel(QAbstractTableModel):
@@ -7920,7 +7858,7 @@ class MainWindow(QMainWindow):
         self.worker_trv.finished.connect(self.thread_trv.quit)
         self.worker_trv.finished.connect(self.worker_trv.deleteLater)
         self.thread_trv.finished.connect(self.thread_trv.deleteLater)
-        self.worker_trv.updated_image.connect(self.display_video)
+        self.worker_trv.update_image.connect(self.display_video)
         self.worker_trv.update_button.connect(self.update_state_close_video_button)
 
         self.thread_trv.start()
@@ -7940,7 +7878,7 @@ class MainWindow(QMainWindow):
 
     def thread_close_video(self):
         self.state_video[0] = 0
-        self.worker_trv.thread_open_video = False
+        self.worker_trv.thread_running = False
         # del self.worker_trv
 
     def update_state_close_video_button(self):
@@ -8276,12 +8214,11 @@ class MainWindow(QMainWindow):
 
         # trv: thread_run_video
         self.thread_trsv = QThread()
-        self.worker_trsv = WorkerSessionVideoThread(self.session_general_info,
-                                                    int(self.line_edit_fps.text()),
-                                                    int(self.line_edit_shutter_speed.text()),
-                                                    int(self.line_edit_iso.text()),
-                                                    int(self.line_edit_varThreshold.text()),
-                                                    path_to_dir, testing)
+        self.worker_trsv = WorkerVideoThread(int(self.line_edit_fps.text()),
+                                             int(self.line_edit_shutter_speed.text()),
+                                             int(self.line_edit_iso.text()),
+                                             int(self.line_edit_varThreshold.text()),
+                                             self.session_general_info, path_to_dir, testing)
         self.worker_trsv.moveToThread(self.thread_trsv)
 
         self.worker_trsv.update_image.connect(self.display_video)
