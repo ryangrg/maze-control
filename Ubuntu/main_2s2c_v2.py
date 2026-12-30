@@ -58,6 +58,14 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel,
                              QFormLayout, QDialogButtonBox)
 
 
+# Seconds a session waits before it tells the cue displays to change, counted from the phase
+# change. The manuscript's rats were run with 0.25 s. To change it is to change the task's
+# timing: Docs/refactor_todo.md, T78.
+CUE_WAIT = 0.250
+# Seconds between a room-light or dim-light button and the command to the displays that
+# goes with it. Not part of a session.
+LIGHTS_DISPLAY_WAIT = 0.25
+
 # Uncaught errors, which would otherwise end the program from inside a Qt call, are logged
 # with their traceback: log.start_uptime(), called when the main window is made, puts the
 # hooks in place (mazecontrol/log.py).
@@ -8370,7 +8378,7 @@ class MainWindow(QMainWindow):
             else:
                 cue_index = 4
         if self.state_cue_list[cue_index] == 0:
-            self.control_cue(cue_index, wait=0.250)
+            self.control_cue(cue_index, wait=CUE_WAIT)
 
     # Added change here to account for cue on during ITI and off during pretrial
     def connect_run_action_vector(self, action_vector):
@@ -8438,7 +8446,7 @@ class MainWindow(QMainWindow):
                 else:
                     cue_index = 4
             if self.state_cue_list[cue_index] == 0:
-                self.control_cue(cue_index, wait=0.250)
+                self.control_cue(cue_index, wait=CUE_WAIT)
         # Case 2: Turn cue off for pretrial
         elif action_vector[0] == 2 and self.session_general_info['session_type'] == 'Diff LGT Cue ITI 1':
             for i, av in enumerate([0, 0, 0, 0]):
@@ -8457,7 +8465,7 @@ class MainWindow(QMainWindow):
                 else:
                     cue_index = 4
             if self.state_cue_list[cue_index] == 0:
-                self.control_cue(cue_index, wait=0.250)
+                self.control_cue(cue_index, wait=CUE_WAIT)
         elif action_vector[0] == 0 or action_vector[0] == 1 or action_vector[0] == 2:
             for i, av in enumerate(action_vector[19:23]):
                 if i == 0 and av == 1:
@@ -8475,7 +8483,7 @@ class MainWindow(QMainWindow):
                 else:
                     cue_index = 4
             if self.state_cue_list[cue_index] == 0:
-                self.control_cue(cue_index, wait=0.250)
+                self.control_cue(cue_index, wait=CUE_WAIT)
 
     def connect_control_actuators(self, actuator_list):
         for i in actuator_list:
@@ -8534,7 +8542,7 @@ class MainWindow(QMainWindow):
         command()
 
     def control_cue(self, index, wait=0.0):
-        # wait: seconds before the displays are told (the session's 0.25 s before a cue change)
+        # wait: seconds before the displays are told (CUE_WAIT in a session)
         if index == 0 and self.state_cue_list[index] == 0:
             self.send_to_displays(self.monitor_cue.virtualNorthAtTrueNorth, wait)
             self.button_cue_list[0].setText('N CUE\nON')
@@ -8683,7 +8691,7 @@ class MainWindow(QMainWindow):
         if brightness is None:
             return
         self.modbus_bus.post(self.modbus_room_lights.turn_on, brightness)
-        self.send_to_displays(self.monitor_cue.whiteDisplays, 0.25)
+        self.send_to_displays(self.monitor_cue.whiteDisplays, LIGHTS_DISPLAY_WAIT)
         self.button_room_lights_ON.setEnabled(False)
         self.button_dim_lights_ON.setEnabled(False)
         self.button_room_lights_OFF.setEnabled(True)
@@ -8701,7 +8709,7 @@ class MainWindow(QMainWindow):
 
     def control_room_lights_bright_off(self):
         self.modbus_bus.post(self.modbus_room_lights.turn_off)
-        self.send_to_displays(self.monitor_cue.blankDisplays, 0.25)
+        self.send_to_displays(self.monitor_cue.blankDisplays, LIGHTS_DISPLAY_WAIT)
         self.button_room_lights_OFF.setEnabled(False)
         self.button_room_lights_ON.setEnabled(True)
         self.button_dim_lights_ON.setEnabled(True)
@@ -8719,7 +8727,7 @@ class MainWindow(QMainWindow):
 
     def control_room_lights_dim_on(self):
         self.modbus_bus.post(self.modbus_room_lights.turn_off)
-        self.send_to_displays(self.monitor_cue.grey_displays, 0.25)
+        self.send_to_displays(self.monitor_cue.grey_displays, LIGHTS_DISPLAY_WAIT)
         self.button_dim_lights_ON.setEnabled(False)
         self.button_room_lights_ON.setEnabled(False)
         self.button_dim_lights_OFF.setEnabled(True)
@@ -8737,7 +8745,7 @@ class MainWindow(QMainWindow):
 
     def control_room_lights_dim_off(self):
         self.modbus_bus.post(self.modbus_room_lights.turn_off)
-        self.send_to_displays(self.monitor_cue.blankDisplays, 0.25)
+        self.send_to_displays(self.monitor_cue.blankDisplays, LIGHTS_DISPLAY_WAIT)
         self.button_dim_lights_OFF.setEnabled(False)
         self.button_room_lights_ON.setEnabled(True)
         self.button_dim_lights_ON.setEnabled(True)
