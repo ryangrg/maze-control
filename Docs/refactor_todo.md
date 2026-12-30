@@ -65,7 +65,7 @@ in the sections below.
 | T39 | Fill unrecorded conditions by rotating sessions | Not started |  |
 | T40 | Simulation: replay one recorded session | **Done** |  |
 | T41 | Make the replay cheaper per frame | Partly | Trace the remaining 1.6 ms per frame |
-| T42 | Device commands off the GUI thread | Modbus and cue display commands moved (2026-12-29) | Reference comparison open; the display part has not run on the real maze |
+| T42 | Device commands off the GUI thread | Modbus and cue display commands moved (2026-12-29) | Run on the real maze; reference comparison open |
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
@@ -1445,6 +1445,11 @@ serial timing).
   waits up to 10 s for the displays' queue. The tracker needed no move: its start, stop
   and stream already run on the two video threads. Left on the window's thread: the 1 s
   wait after the sound stops when a session is closed.
+  **Run on the real maze 2026-12-29** (`7d94940`, a short session with the RC car): all 6
+  display commands were sent by the `cue-displays` thread, each answered by both Pis in 3
+  to 5 ms, the cue about 0.25 s after its phase change as before. All 27 bus commands were
+  answered on the first attempt. Ryan saw no pause at the phase changes. Nothing was left
+  unsent at exit.
 - **T18 `update_actuator_parameters` is broken and unused**: it indexes with `i` instead of
   `list_index` (pyflakes: undefined name), so it would raise if called; nothing calls it. Delete it
   or fix it with T2. **Deleted 2026-12-20** from `main_2s2c_v2.py`. `Actuator.update_parameters`
