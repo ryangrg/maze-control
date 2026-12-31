@@ -7,7 +7,10 @@ light board, all on one Modbus RTU bus. The rules for the code are in
 
 **Status, 2026-12-30:** the maze runs the sketches in `legacy/`. The new firmware is being
 built here, `lib/MazeBus` first. `MazeBus.h`, its test sketch and the lights sketch compile, and
-`MazeBus.h` passes its unit tests. Nothing new has run on a board.
+`MazeBus.h` passes its unit tests. The lights sketch has run on a bench Nano and passed the
+bench tests over RS-485 (`Docs/rig_facts.md`, section 3.1). Nothing new has run on the maze.
+The barrier and pump sketches come next, each built on `MazeBus.h` with `src/lights/main.cpp`
+as the example.
 
 | Path | Content |
 |---|---|
