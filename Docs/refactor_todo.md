@@ -50,7 +50,7 @@ in the sections below.
 | T24 | Delete the unused `mutex` | **Done** | Deleted from `main_2s2c_v2.py` |
 | T25 | Reset the tracked zone at session start | Done in v2 (2026-12-29) | With T27 |
 | T26 | Fix the fragile `zone.copy()` in Exposure | Done in v2 (2026-12-29) | With T27 |
-| T27 | Zone entry as an event instead of polling | Built in v2 (2026-12-29) | The zone loops look once for each frame. A session on the maze and the remade reference set are still owed |
+| T27 | Zone entry as an event instead of polling | Built in v2 (2026-12-29) | The zone loops look once for each frame. Reference set remade. Maze test 2026-12-30 (two trials of Fixed Cue 1): 5047 frames with none missing or late, every bus command answered on the first attempt, cue commands answered in 10 to 30 ms, the camera up 5.1 s after Start, the zone loops stopped 0.9 s after End Session |
 | T28 | Pi tracker: safe frame handoff | Installed 2026-12-28 | `Raspberry-Pi/motion_tracker.py`, on the Pi under the old name; first real session still to come |
 | T29 | Simulation: start the program with no hardware | **Done** |  |
 | T30 | Simulation: session video worker and hand-driven subject | **Done** |  |
