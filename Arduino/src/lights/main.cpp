@@ -2,7 +2,7 @@
 // light from two registers (Docs/firmware_common.md, section 7). A change is applied at
 // once. There is no timed action, so the state register stays at 0.
 //
-// Holding registers (20 to 35 are MazeBus's, listed in MazeBus.h):
+// Holding registers (20 to 37 are MazeBus's, listed in MazeBus.h):
 //
 //   Reg  Name            Written by  Unit  Range     Meaning
 //   0    room light      program           0 to 255  brightness of the room light, 0 is off
@@ -12,7 +12,7 @@
 // back. An accepted change counts as one completed action.
 //
 // State register (20): 0 idle. This board has no busy state and no fault.
-// EEPROM: the restart count and the saved settings only (MazeBus.h).
+// EEPROM: the restart count, the saved settings and the saved board ID only (MazeBus.h).
 // Timers: Timer1, PWM at about 490 Hz with the core's settings. Timer2 is free.
 // Pins: D10 room light, D9 infrared light, both off until a command. The built-in LED blinks
 // only if the bus did not start.
@@ -23,9 +23,10 @@
 #include <Arduino.h>
 #include <MazeBus.h>
 
-// The board's Modbus ID. The light board is 21 on the maze.
+// The Modbus ID of a board with no saved ID (MazeBus.h, register 37 sets and saves one).
+// The light board is 21 on the maze.
 #ifndef NODE_ID
-#define NODE_ID 21
+#define NODE_ID 1
 #endif
 
 constexpr uint16_t FIRMWARE_VERSION = 1;

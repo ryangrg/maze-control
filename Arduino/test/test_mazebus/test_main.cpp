@@ -42,7 +42,7 @@ void test_begin_releases_d2_before_the_bus_starts() {
   TEST_ASSERT_EQUAL(1, RS485.txPin);
   TEST_ASSERT_EQUAL(NODE, server().nodeId);
   TEST_ASSERT_EQUAL(9600, server().baud);
-  TEST_ASSERT_EQUAL(36, server().registerCount);
+  TEST_ASSERT_EQUAL(38, server().registerCount);
 }
 
 void test_begin_sets_the_short_timeouts() {
@@ -231,7 +231,7 @@ void test_the_sketch_cannot_write_a_status_register() {
   TEST_ASSERT_EQUAL(77, reg(19));
   TEST_ASSERT_EQUAL(VERSION, reg(REG_VERSION));
   TEST_ASSERT_EQUAL(50, reg(REG_RESPONSE_TIMEOUT_MS));
-  TEST_ASSERT_EQUAL(0, reg(36));  // a register that does not exist
+  TEST_ASSERT_EQUAL(0, reg(38));  // a register that does not exist
 }
 
 // The time-outs in force, in the library and in the registers.
@@ -299,6 +299,97 @@ void test_defaults_command_erases_the_saved_timeouts() {
   TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
 }
 
+void test_a_board_with_no_saved_id_answers_at_the_sketchs_id() {
+  restart();
+  TEST_ASSERT_EQUAL(NODE, server().nodeId);
+  TEST_ASSERT_EQUAL(NODE, reg(REG_BOARD_ID));
+  TEST_ASSERT_EQUAL(0, reg(REG_NEW_BOARD_ID));
+  programWrites(REG_BOARD_ID, 99);  // the board writes this register
+  busUpdate();
+  TEST_ASSERT_EQUAL(NODE, reg(REG_BOARD_ID));
+}
+
+void test_a_new_id_is_used_at_once_and_after_a_restart() {
+  restart();
+  programWrites(REG_NEW_BOARD_ID, 104);
+  busUpdate();
+  TEST_ASSERT_EQUAL(-1, server().stubConnection.slave);  // not without the command
+  TEST_ASSERT_EQUAL(NODE, reg(REG_BOARD_ID));
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE_ID);
+  busUpdate();
+  TEST_ASSERT_EQUAL(104, server().stubConnection.slave);
+  TEST_ASSERT_EQUAL(104, reg(REG_BOARD_ID));
+  TEST_ASSERT_EQUAL(0, reg(REG_NEW_BOARD_ID));
+  TEST_ASSERT_EQUAL(SETTINGS_NONE, reg(REG_SETTINGS_COMMAND));
+  TEST_ASSERT_EQUAL(0, reg(REG_REFUSED));
+  restart();
+  TEST_ASSERT_EQUAL(104, server().nodeId);
+  TEST_ASSERT_EQUAL(104, reg(REG_BOARD_ID));
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+}
+
+void test_save_and_defaults_leave_the_id_alone() {
+  restart();
+  programWrites(REG_NEW_BOARD_ID, 104);
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE_ID);
+  busUpdate();
+  programWrites(REG_NEW_BOARD_ID, 55);  // a stray write, cleared by the next command
+  programSends(300, 20, 600, SETTINGS_SAVE);
+  TEST_ASSERT_EQUAL(0, reg(REG_NEW_BOARD_ID));
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_DEFAULTS);
+  busUpdate();
+  TEST_ASSERT_EQUAL(104, reg(REG_BOARD_ID));
+  restart();
+  TEST_ASSERT_EQUAL(104, server().nodeId);
+  assertTimeouts(50, 10, 10);
+}
+
+void test_an_id_outside_1_to_247_is_refused() {
+  restart();
+  const uint16_t wrong[] = {0, 248, 1000};
+  uint16_t refused = 0;
+  for (const uint16_t id : wrong) {
+    programWrites(REG_NEW_BOARD_ID, id);
+    programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE_ID);
+    busUpdate();
+    refused++;
+    TEST_ASSERT_EQUAL(refused, reg(REG_REFUSED));
+    TEST_ASSERT_EQUAL(ERROR_RANGE, reg(REG_LAST_ERROR));
+    TEST_ASSERT_EQUAL(NODE, reg(REG_BOARD_ID));
+  }
+  TEST_ASSERT_EQUAL_UINT8(0xFF, EEPROM.cells[15]);
+  programWrites(REG_NEW_BOARD_ID, 247);
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE_ID);
+  busUpdate();
+  TEST_ASSERT_EQUAL(247, reg(REG_BOARD_ID));
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+}
+
+void test_an_id_is_not_saved_during_an_action() {
+  restart();
+  busSetState(1);
+  programWrites(REG_NEW_BOARD_ID, 104);
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE_ID);
+  busUpdate();
+  TEST_ASSERT_EQUAL(ERROR_BUSY, reg(REG_LAST_ERROR));
+  TEST_ASSERT_EQUAL(NODE, reg(REG_BOARD_ID));
+  TEST_ASSERT_EQUAL(0, reg(REG_NEW_BOARD_ID));
+}
+
+void test_a_damaged_saved_id_brings_the_sketchs_id_and_an_error() {
+  for (int cell = 15; cell < 17; cell++) {
+    EEPROM.erase();
+    restart();
+    programWrites(REG_NEW_BOARD_ID, 104);
+    programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE_ID);
+    busUpdate();
+    EEPROM.cells[cell] ^= 0x01;
+    restart();
+    TEST_ASSERT_EQUAL(NODE, server().nodeId);
+    TEST_ASSERT_EQUAL(ERROR_SETTINGS, reg(REG_LAST_ERROR));
+  }
+}
+
 void test_a_damaged_cell_brings_the_defaults_and_an_error() {
   for (int cell = 6; cell < 15; cell++) {
     EEPROM.erase();
@@ -335,7 +426,7 @@ void test_settings_command_is_refused_during_an_action() {
 void test_an_unknown_settings_command_is_refused() {
   restart();
   const int writes = EEPROM.writes;
-  programWrites(REG_SETTINGS_COMMAND, 3);
+  programWrites(REG_SETTINGS_COMMAND, 4);
   busUpdate();
   TEST_ASSERT_EQUAL(ERROR_UNKNOWN, reg(REG_LAST_ERROR));
   TEST_ASSERT_EQUAL(SETTINGS_NONE, reg(REG_SETTINGS_COMMAND));
@@ -515,6 +606,12 @@ int main() {
   RUN_TEST(test_a_timeout_that_was_not_saved_is_lost_at_a_restart);
   RUN_TEST(test_saved_timeouts_are_used_after_a_restart);
   RUN_TEST(test_defaults_command_erases_the_saved_timeouts);
+  RUN_TEST(test_a_board_with_no_saved_id_answers_at_the_sketchs_id);
+  RUN_TEST(test_a_new_id_is_used_at_once_and_after_a_restart);
+  RUN_TEST(test_save_and_defaults_leave_the_id_alone);
+  RUN_TEST(test_an_id_outside_1_to_247_is_refused);
+  RUN_TEST(test_an_id_is_not_saved_during_an_action);
+  RUN_TEST(test_a_damaged_saved_id_brings_the_sketchs_id_and_an_error);
   RUN_TEST(test_a_damaged_cell_brings_the_defaults_and_an_error);
   RUN_TEST(test_a_saved_value_outside_its_range_is_not_used);
   RUN_TEST(test_settings_command_is_refused_during_an_action);

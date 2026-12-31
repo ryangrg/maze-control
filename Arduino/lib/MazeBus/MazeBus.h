@@ -2,8 +2,8 @@
 //
 // It starts the bus with short receive time-outs, keeps the status registers that mean the
 // same on every board, lets the control program change and save the time-outs, try and save
-// another baud rate, and counts restarts in the EEPROM. Docs/firmware_common.md is the agreement
-// this file implements.
+// another baud rate, give the board another Modbus ID, and counts restarts in the EEPROM.
+// Docs/firmware_common.md is the agreement this file implements.
 //
 // Holding registers (0 to 19 belong to the board's own sketch):
 //
@@ -24,6 +24,9 @@
 //   33   baud trial        program           BAUD_ code to try, 0 to end the trial. 0 if none
 //   34   trial time        program     s     10 to 300, starts at 60. Not saved
 //   35   baud rate         board             BAUD_ code of the rate in force
+//   36   board ID          board             the Modbus ID in force
+//   37   new board ID      program           1 to 247, for SETTINGS_SAVE_ID. Back to 0 with
+//                                            every settings command
 //
 // A changed time-out is used at once but lost at a restart, until SETTINGS_SAVE stores all
 // three. SETTINGS_DEFAULTS erases the stored values and puts the defaults in force.
@@ -34,9 +37,16 @@
 // (9600 if none) when the time is up, with ERROR_TRIAL_ENDED, so a rate that does not work
 // cannot cut the board off. SETTINGS_DEFAULTS also returns the board to 9600.
 //
+// Board ID: a board with no saved ID answers at the ID its sketch gives busBegin(), which is 1
+// in every sketch, so only one such board may be on a bus. A new ID in register 37 followed by
+// SETTINGS_SAVE_ID in register 32 stores it. That request is answered at the old ID, and the
+// board answers at the new one from then on and after every restart. SETTINGS_SAVE and
+// SETTINGS_DEFAULTS leave the ID alone. Give every board its ID before it joins the others.
+//
 // EEPROM: addresses 4 and 5 hold the restart count (uint16_t). Addresses 6 to 14 hold the
 // saved settings: layout version, three time-outs as uint16_t (low byte first), BAUD_ code,
-// CRC-8. Addresses 0 to 3 are the barrier's cycle count and are not touched here.
+// CRC-8. Addresses 15 and 16 hold the saved board ID and its complement. Addresses 0 to 3 are the
+// barrier's cycle count and are not touched here.
 //
 // Pins: D0 and D1 (Serial). D2 is released. Timers: none. Time comes from millis() only.
 //
@@ -64,7 +74,9 @@
 constexpr uint32_t BUS_BAUD = 9600;  // the rate of a board with nothing saved
 constexpr int BUS_TX_PIN = 1;
 constexpr int BUS_NO_PIN = -1;  // the converter switches direction by itself
-constexpr uint8_t BUS_REGISTER_COUNT = 36;
+constexpr uint8_t BUS_REGISTER_COUNT = 38;
+constexpr uint8_t BUS_ID_MIN = 1;  // the range of a Modbus ID. 0 is the broadcast address
+constexpr uint8_t BUS_ID_MAX = 247;
 
 // Status and time-out registers.
 constexpr uint8_t REG_STATE = 20;
@@ -83,11 +95,14 @@ constexpr uint8_t REG_SETTINGS_COMMAND = 32;
 constexpr uint8_t REG_BAUD_TRIAL = 33;
 constexpr uint8_t REG_BAUD_TRIAL_S = 34;
 constexpr uint8_t REG_BAUD = 35;
+constexpr uint8_t REG_BOARD_ID = 36;
+constexpr uint8_t REG_NEW_BOARD_ID = 37;
 
 // Values of the settings command register.
 constexpr uint16_t SETTINGS_NONE = 0;
 constexpr uint16_t SETTINGS_SAVE = 1;      // store the time-outs and the baud rate in force
 constexpr uint16_t SETTINGS_DEFAULTS = 2;  // erase the stored ones, use the defaults
+constexpr uint16_t SETTINGS_SAVE_ID = 3;   // store the ID in register 37 and answer at it
 
 // Values of the baud registers. BAUD_NONE in the trial register means no trial.
 constexpr uint16_t BAUD_NONE = 0;
@@ -127,6 +142,7 @@ constexpr uint16_t BOARD_LIGHTS = 3;
 constexpr int EEPROM_RESTARTS_ADDRESS = 4;
 constexpr uint16_t EEPROM_UNWRITTEN = 0xFFFF;  // what a cell holds before its first write
 constexpr int EEPROM_SETTINGS_ADDRESS = 6;
+constexpr int EEPROM_ID_ADDRESS = 15;
 
 constexpr uint16_t COUNTER_MAX = 0xFFFF;
 constexpr uint32_t MS_PER_S = 1000;
@@ -177,6 +193,7 @@ struct State {
   uint16_t restarts = 0;
   uint16_t version = 0;
   uint16_t boardType = BOARD_TEST;
+  uint8_t nodeId = BUS_ID_MIN;  // the Modbus ID in force
   uint32_t uptimeS = 0;
   uint32_t lastSecondMs = 0;                      // millis() at the last whole second counted
   uint16_t timeoutMs[TIMEOUT_COUNT] = {0, 0, 0};  // the values in force
@@ -311,6 +328,29 @@ inline Saved loadSettings(uint16_t (&ms)[TIMEOUT_COUNT], uint16_t& baud) {
   return Saved::VALID;
 }
 
+inline bool idValid(long id) { return id >= BUS_ID_MIN && id <= BUS_ID_MAX; }
+
+// Store a board ID (1 to 247) as two cells: the ID and its complement. About 7 ms.
+inline void saveId(uint8_t id) {
+  const uint8_t bytes[2] = {id, static_cast<uint8_t>(~id)};
+  EEPROM.put(EEPROM_ID_ADDRESS, bytes);
+}
+
+// Read the saved board ID into id. It is filled only if the result is Saved::VALID: the
+// second cell must be the complement of the first, and the ID must be 1 to 247.
+inline Saved loadId(uint8_t& id) {
+  uint8_t bytes[2];
+  EEPROM.get(EEPROM_ID_ADDRESS, bytes);
+  if (bytes[0] == CELL_UNWRITTEN && bytes[1] == CELL_UNWRITTEN) {
+    return Saved::NONE;
+  }
+  if (bytes[1] != static_cast<uint8_t>(~bytes[0]) || !idValid(bytes[0])) {
+    return Saved::DAMAGED;
+  }
+  id = bytes[0];
+  return Saved::VALID;
+}
+
 // Put all three time-outs in force and show them in their registers.
 // Returns false if the library refuses one.
 inline bool useTimeouts(const uint16_t (&ms)[TIMEOUT_COUNT]) {
@@ -332,8 +372,9 @@ inline void settingAccepted() {
   }
 }
 
-// Copy the status values into registers 20 to 28.
+// Copy the status values into registers 20 to 28 and 36.
 inline void refreshStatus() {
+  writeRegister(REG_BOARD_ID, bus.nodeId);
   writeRegister(REG_STATE, bus.state);
   writeRegister(REG_COMPLETED, bus.completed);
   writeRegister(REG_REFUSED, bus.refused);
@@ -394,13 +435,17 @@ inline bool checkTimeouts() {
 // Take or refuse a settings command. It is refused with ERROR_BUSY during an action, because
 // the EEPROM write holds loop(). It is refused with ERROR_RANGE if a time-out written with it
 // was refused (timeoutsAccepted is false), so the wrong set is never stored.
+// SETTINGS_SAVE_ID is refused with ERROR_RANGE if register 37 does not hold an ID of 1 to 247.
+// The answer to its request has left at the old ID before the board changes to the new one.
 inline void takeSettingsCommand(bool timeoutsAccepted) {
   const long command = bus.server.holdingRegisterRead(REG_SETTINGS_COMMAND);
   if (command == SETTINGS_NONE) {
     return;
   }
+  const long newId = bus.server.holdingRegisterRead(REG_NEW_BOARD_ID);
   writeRegister(REG_SETTINGS_COMMAND, SETTINGS_NONE);
-  if (command != SETTINGS_SAVE && command != SETTINGS_DEFAULTS) {
+  writeRegister(REG_NEW_BOARD_ID, 0);
+  if (command != SETTINGS_SAVE && command != SETTINGS_DEFAULTS && command != SETTINGS_SAVE_ID) {
     busRefuse(ERROR_UNKNOWN);
     return;
   }
@@ -412,7 +457,15 @@ inline void takeSettingsCommand(bool timeoutsAccepted) {
     busRefuse(ERROR_RANGE);
     return;
   }
-  if (command == SETTINGS_SAVE) {
+  if (command == SETTINGS_SAVE_ID) {
+    if (!idValid(newId) ||
+        modbus_set_slave(bus.server.connection(), static_cast<int>(newId)) != 0) {
+      busRefuse(ERROR_RANGE);
+      return;
+    }
+    bus.nodeId = static_cast<uint8_t>(newId);
+    saveId(bus.nodeId);
+  } else if (command == SETTINGS_SAVE) {
     bus.savedBaud = bus.baud;  // a rate under trial is kept
     endTrial();
     saveSettings();
@@ -501,10 +554,10 @@ inline uint16_t restartCount() {
 }
 
 // Start the bus. Call once in setup(), after the outputs are in their safe state.
-// It releases D2, counts the restart, starts the server at nodeId with the saved baud rate and
-// time-outs or the defaults, reserves holding registers 0 to 35 at 0 and fills the status
-// registers. Saved settings that are damaged are not used, and the last error is then
-// ERROR_SETTINGS.
+// It releases D2, counts the restart, starts the server at the saved board ID, or at nodeId
+// if none is saved, with the saved baud rate and time-outs or the defaults, reserves holding
+// registers 0 to 37 at 0 and fills the status registers. A saved ID or saved settings that are
+// damaged are not used, and the last error is then ERROR_SETTINGS.
 // boardType is a BOARD_ code. version is the sketch's firmware version.
 // Returns false if the bus did not start. The board then cannot be reached.
 inline bool busBegin(uint8_t nodeId, uint16_t boardType, uint16_t version) {
@@ -518,7 +571,10 @@ inline bool busBegin(uint8_t nodeId, uint16_t boardType, uint16_t version) {
   const Saved saved = loadSettings(savedMs, savedBaud);
   bus.savedBaud = savedBaud;
   bus.baud = savedBaud;
-  if (bus.server.begin(nodeId, BAUD_RATES[savedBaud - BAUD_9600]) != 1) {
+  uint8_t savedId = nodeId;
+  const Saved savedIdState = loadId(savedId);
+  bus.nodeId = savedId;
+  if (bus.server.begin(bus.nodeId, BAUD_RATES[savedBaud - BAUD_9600]) != 1) {
     return false;
   }
   if (bus.server.configureHoldingRegisters(0, BUS_REGISTER_COUNT) != 1) {
@@ -529,7 +585,7 @@ inline bool busBegin(uint8_t nodeId, uint16_t boardType, uint16_t version) {
   }
   writeRegister(REG_BAUD, bus.baud);
   writeRegister(REG_BAUD_TRIAL_S, bus.trialS);
-  if (saved == Saved::DAMAGED) {
+  if (saved == Saved::DAMAGED || savedIdState == Saved::DAMAGED) {
     bus.lastError = ERROR_SETTINGS;
   }
   bus.lastSecondMs = millis();
@@ -579,7 +635,7 @@ inline void busCompleted() {
   mazebus::refreshStatus();
 }
 
-// Read one holding register, 0 to 35. Returns 0 for a register that does not exist.
+// Read one holding register, 0 to 37. Returns 0 for a register that does not exist.
 inline uint16_t busRead(uint8_t reg) {
   const long value = mazebus::bus.server.holdingRegisterRead(reg);
   return value < 0 ? 0 : static_cast<uint16_t>(value);

@@ -18,9 +18,10 @@
 #include <Arduino.h>
 #include <MazeBus.h>
 
-// The board's Modbus ID. The maze uses 1 to 21.
+// The Modbus ID of a board with no saved ID (MazeBus.h, register 37 sets and saves one).
+// The maze uses 1 to 21.
 #ifndef NODE_ID
-#define NODE_ID 30
+#define NODE_ID 1
 #endif
 
 constexpr uint16_t FIRMWARE_VERSION = 3;

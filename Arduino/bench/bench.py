@@ -7,6 +7,7 @@ Run from the repository's top folder, with pyserial installed:
     python Arduino/bench/bench.py --port PORT --node 21 rates
     python Arduino/bench/bench.py --port PORT --node 21 trial --rate 57600
     python Arduino/bench/bench.py --port PORT --node 21 cut
+    python Arduino/bench/bench.py --port PORT --node 1 setid --id 104
 
 On the Nano's own USB port add --settle 2.5: opening that port resets the board. The register
 numbers are those of Arduino/lib/MazeBus/MazeBus.h. This script is for a bench, not for the
@@ -30,8 +31,13 @@ REG_SETTINGS_COMMAND = 32
 REG_BAUD_TRIAL = 33
 REG_BAUD_TRIAL_S = 34
 REG_BAUD = 35
+REG_BOARD_ID = 36
+REG_NEW_BOARD_ID = 37
 SETTINGS_SAVE = 1
 SETTINGS_DEFAULTS = 2
+SETTINGS_SAVE_ID = 3
+BOARD_ID_MIN = 1
+BOARD_ID_MAX = 247
 ERROR_RANGE = 3
 ERROR_TRIAL_ENDED = 10
 BAUD_RATES = {1: 9600, 2: 19200, 3: 38400, 4: 57600, 5: 115200}
@@ -271,6 +277,24 @@ SKETCH_REGISTERS = 4  # registers 0 to 3 are shown as the sketch's own
 Reply = dict[str, Any]
 
 
+def set_board_id(board: Board, new_id: int) -> None:
+    """Give the board another Modbus ID, which it saves, and read the ID back at the new one.
+
+    Only this board may be on the bus at its present ID. The board answers the command at the
+    old ID and every later request at the new one.
+    """
+    if not BOARD_ID_MIN <= new_id <= BOARD_ID_MAX:
+        print(f'an ID must be {BOARD_ID_MIN} to {BOARD_ID_MAX}')
+        return
+    print(f'  ID in force at node {board.node}: {board.read(REG_BOARD_ID, 1)[0]}')
+    board.write(REG_NEW_BOARD_ID, new_id)
+    board.write(REG_SETTINGS_COMMAND, SETTINGS_SAVE_ID)
+    time.sleep(0.05)  # the two EEPROM cells take about 7 ms
+    board.node = new_id
+    answered = board.read(REG_BOARD_ID, 1)[0]
+    print(f'  the board now answers at node {new_id} and reports ID {answered}')
+
+
 class Bench:
     """The one board the page is connected to, if any."""
 
@@ -393,7 +417,8 @@ def main() -> int:
     parser.add_argument('--port', required=True, help='serial device of the adapter or the Nano')
     parser.add_argument('--node', type=int, default=21, help="the board's Modbus number")
     parser.add_argument('--settle', type=float, default=0.0, help='seconds to wait after opening')
-    parser.add_argument('test', choices=('status', 'lights', 'rates', 'trial', 'cut'))
+    parser.add_argument('test', choices=('status', 'lights', 'rates', 'trial', 'cut', 'setid'))
+    parser.add_argument('--id', type=int, default=0, help='setid: the new Modbus number')
     parser.add_argument('--rate', type=int, choices=sorted(BAUD_CODES), default=57600)
     parser.add_argument('--save', action='store_true', help='trial: save, then restore defaults')
     args = parser.parse_args()
@@ -411,6 +436,8 @@ def main() -> int:
             test_rates(board)
         elif args.test == 'trial':
             test_trial(board, args.rate, args.save)
+        elif args.test == 'setid':
+            set_board_id(board, args.id)
         else:
             test_cut_frame(board)
     except NoAnswerError as problem:
