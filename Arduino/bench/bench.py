@@ -19,8 +19,10 @@ import argparse
 import struct
 import sys
 import time
+from typing import Any
 
 import serial
+from serial.tools import list_ports
 
 REG_STATE = 20
 REG_RESPONSE_TIMEOUT_MS = 29
@@ -259,6 +261,130 @@ def test_cut_frame(board: Board) -> None:
         print(f'  the board was still deaf {CUT_MAX_DELAY_MS} ms after a cut frame')
     else:
         print(f'  every request was answered from {deaf} ms after a cut frame')
+
+
+SWEEP_EXCHANGES = 50
+SWEEP_TRIAL_S = 10
+DEFAULT_TRIAL_S = 60
+SKETCH_REGISTERS = 4  # registers 0 to 3 are shown as the sketch's own
+
+Reply = dict[str, Any]
+
+
+class Bench:
+    """The one board the page is connected to, if any."""
+
+    def __init__(self) -> None:
+        self.board: Board | None = None
+
+    def need(self) -> Board:
+        """Return the connected board, or raise ValueError if there is none."""
+        if self.board is None:
+            raise ValueError('not connected')
+        return self.board
+
+    def ports(self, _: Reply) -> Reply:
+        """List the serial ports of this computer."""
+        found = [{'device': p.device, 'description': p.description} for p in list_ports.comports()]
+        return {'ports': [p for p in found if 'usb' in p['device'].lower()]}
+
+    def connect(self, body: Reply) -> Reply:
+        """Open a port for one node. settle is the wait after opening, for a Nano's USB port."""
+        self.disconnect({})
+        self.board = Board(body['port'], int(body['node']), float(body.get('settle', 0)))
+        try:
+            return self.status({})
+        except NoAnswerError:
+            return {'connected': True, 'rate': BAUD_RATES[1], 'note': 'the board does not answer'}
+
+    def disconnect(self, _: Reply) -> Reply:
+        """Close the port."""
+        if self.board is not None:
+            self.board.link.close()
+            self.board = None
+        return {'connected': False}
+
+    def status(self, _: Reply) -> Reply:
+        """Read the sketch's first registers and registers 20 to 35."""
+        board = self.need()
+        values = board.read(0, SKETCH_REGISTERS)
+        registers = dict(enumerate(values))
+        for first in range(REG_STATE, REG_STATE + len(STATUS_NAMES), 4):
+            for offset, value in enumerate(board.read(first, 4)):
+                registers[first + offset] = value
+        return {'connected': True, 'rate': board.link.baudrate, 'registers': registers}
+
+    def write(self, body: Reply) -> Reply:
+        """Write one register, then read everything back."""
+        self.need().write(int(body['register']), int(body['value']))
+        return self.status({})
+
+    def host_rate(self, body: Reply) -> Reply:
+        """Change this computer's baud rate only."""
+        self.need().set_rate(int(body['rate']))
+        return {'connected': True, 'rate': int(body['rate'])}
+
+    def find(self, _: Reply) -> Reply:
+        """Try the five baud rates until the board answers."""
+        board = self.need()
+        for rate in BAUD_RATES.values():
+            board.set_rate(rate)
+            try:
+                return self.status({})
+            except NoAnswerError:
+                continue
+        raise NoAnswerError('no answer at any of the five rates')
+
+    def trial(self, body: Reply) -> Reply:
+        """Start a trial at a BAUD_ code and follow the board to that rate."""
+        board = self.need()
+        code = int(body['code'])
+        board.write(REG_BAUD_TRIAL, code)
+        board.set_rate(BAUD_RATES[code])
+        return self.status({})
+
+    def end_trial(self, _: Reply) -> Reply:
+        """End a trial. The board returns to its stored rate, which is then looked for."""
+        self.need().write(REG_BAUD_TRIAL, 0)
+        return self.find({})
+
+    def save(self, _: Reply) -> Reply:
+        """Store the time-outs and the baud rate in force in the board's EEPROM."""
+        self.need().write(REG_SETTINGS_COMMAND, SETTINGS_SAVE)
+        time.sleep(0.1)
+        return self.status({})
+
+    def defaults(self, _: Reply) -> Reply:
+        """Erase the stored settings. The board returns to 9600 baud."""
+        board = self.need()
+        board.write(REG_SETTINGS_COMMAND, SETTINGS_DEFAULTS)
+        time.sleep(0.1)
+        board.set_rate(BAUD_RATES[1])
+        return self.status({})
+
+    def sweep(self, _: Reply) -> Reply:
+        """Try each rate in a short trial and count the failed exchanges. Nothing is saved."""
+        board = self.need()
+        home = board.link.baudrate
+        board.write(REG_BAUD_TRIAL_S, SWEEP_TRIAL_S)
+        rows = []
+        for code, rate in BAUD_RATES.items():
+            board.write(REG_BAUD_TRIAL, code)
+            board.set_rate(rate)
+            failures, mean_ms = count_exchanges(board, SWEEP_EXCHANGES)
+            rows.append({'rate': rate, 'failed': failures, 'of': SWEEP_EXCHANGES, 'ms': mean_ms})
+            try:
+                board.write(REG_BAUD_TRIAL, 0)
+            except NoAnswerError:
+                time.sleep(SWEEP_TRIAL_S + 1)
+            board.set_rate(home)
+        board.write(REG_BAUD_TRIAL_S, DEFAULT_TRIAL_S)
+        return {'sweep': rows, **self.status({})}
+
+    def cut(self, _: Reply) -> Reply:
+        """Measure how soon after a cut frame the board answers again (about a minute)."""
+        rows = measure_deaf_time(self.need())
+        return {'cut': rows, 'tries': CUT_TRIES, 'deaf_ms': deaf_time_ms(rows)}
 
 
 def main() -> int:

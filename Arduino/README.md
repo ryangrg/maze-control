@@ -16,7 +16,7 @@ built here, `lib/MazeBus` first. `MazeBus.h`, its test sketch and the lights ske
 | `src/bus_test/` | The test sketch for `MazeBus`: a board with no hardware of its own |
 | `src/lights/` | The light board's sketch |
 | `src/barrier/`, `src/pump/` | One `main.cpp` for each kind of board (not yet written) |
-| `bench/` | Bench tests for one board on an RS-485 adapter or the Nano's USB: `bench.py` on the command line, `bench_gui.py` as a page in the browser |
+| `bench/` | Bench tests for one board on an RS-485 adapter or the Nano's USB: `bench.py` on the command line, `bench_qt.py` as a window (PyQt6 or PyQt5), `bench_gui.py` as a page in the browser |
 | `test/` | Unit tests of `MazeBus` that run on a computer, and stand-ins for the Arduino libraries |
 | `legacy/` | The sketches the maze runs today, an earlier draft, and the v2 rewrite of 2026-12-23 |
 
