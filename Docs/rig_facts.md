@@ -395,6 +395,113 @@ and one pump. A photo of the light board followed on 2026-12-30.
   and to the driver (green). The white leads of the buttons and the light return to ground there.
 - **Unknown** (pump): the wiring of the driver's enable, sleep and microstep pins, and whether
   the red light has a series resistor. The wiring diagram has not been found.
+- **Read** (photo of a whole pump with its housing open, 2026-12-31): the motor is a
+  STEPPERONLINE NEMA 17 with four leads (black, green, red, blue) to the driver board. The two
+  buttons sit in the housing wall, each with two spade connectors. Two thin black leads come
+  from the motor mount, where the motor-side sensor sits. The white bus cable enters at the
+  converter's screw terminal. A second white cable beside the base has a clear part crimped
+  into it. What that part is, and what the cable feeds, is **unknown**.
+- The pump's schematic, drawn from these photos, is `hardware/syringe_pump/schematic.svg`. Its
+  dashed lines and amber notes mark what is inferred or unknown.
+- **Measured** (bench pump, 2026-12-31, the new pump sketch built from the working tree on
+  commit f21b12c, version 1, board ID 4, over the Nano's own USB port with VIN, D0 and D1
+  unplugged and the 12 V off, so the motor did not turn): this Nano's bootloader answers at
+  115200 baud. Four deliveries were sent while the state was read continuously (43 to 76 reads
+  each, none unanswered). Steps forward/back, speed, acceleration, then the time reported:
+  544/320 at 1600 and 800, 2749 ms; 960/320 at 3200 and 3200, 1645 ms; 544/320 at 1250 and
+  800, 2749 ms (neither 544-step row reaches its speed); 800/320 at 4000 and 3200, 1550 ms.
+  Every delivery reported its exact step counts and went through states 1, 2, 0. The longest
+  step interrupt (register 11) was 56 µs in every case, against a 250 µs step at 4000 steps/s.
+  **Not measured**: the motor's motion.
+- **Measured** (same pump and build, 2026-12-31, VIN, D0 and D1 back in place, 12 V on, a USB
+  RS-485 adapter on the converter, no syringe): the board answers at 9600 baud. One delivery of
+  544/320 at 1600 and 800 reported 2749 ms, 544 and 320 steps and a longest interrupt of 56 µs,
+  with 58 state reads during it and none unanswered. Before it, the state read 3 (moved by a
+  button) at times, and a delivery sent in that state was refused with error 6, as designed.
+  Ryan was pressing a button then, and saw the motor move forward and then back in the
+  delivery.
+- **Measured** (same pump, build and wiring, 2026-12-31, through RS-485 with the motor powered,
+  the state read continuously and no read unanswered):
+  - Deliveries of 416/320 at 1250 and 800 (2541 ms), 960/320 at 3200 and 3200 (1644 ms) and
+    800/320 at 4000 and 3200 (1549 ms) each reported their exact step counts. Longest step
+    interrupt 56 µs.
+  - Stop (register 8 written 1 during the advance of a 2000-step delivery at 800 and 800): the
+    state went from 1 to 0 at once, with 326 forward steps made in one run and 1987 in another,
+    no back steps, a reported time of 0 and the completed count unchanged. Register 8 read 0
+    afterwards. Longest step interrupt 60 µs with the stop writes.
+  - Maximum time (200 forward steps at 16 steps/s, which needs 12.5 s): the state went to 100
+    with error 7 after 158 steps. The next delivery (100/100 at 800 and 800, 1253 ms) was
+    accepted and the state returned to 0.
+  - Motor-side sensor (the slide moved onto it with a button): a delivery of 100/100 was
+    refused with error 4, the motor did not start and coil 0 (empty) read 0. The sketch then
+    refused every delivery at that sensor. That rule was changed afterwards (see below).
+  Ryan heard no stall or rattle at 3200 and 4000 steps/s. **Not measured**: whether the motor
+  kept every step there (the board counts the pulses it sends, not the motor's motion), a stop
+  during the retreat, the syringe-side sensor's refusal, the distance moved and the volume delivered.
+- **Measured** (same pump, 2026-12-31, later builds of the working tree, over the Nano's own
+  USB port with the motor unpowered):
+  - Register 12 (longest delivery time): 100 after power-up. Values of 0 and 601 were refused
+    with error 3. With 20 written, a slow delivery was stopped with the fault after 2.04 s.
+  - At the motor-side sensor a move back (registers 13 to 16) was refused with error 4, and a
+    delivery of 544/320 was accepted there (2750 ms), which the first build refused.
+  - Saved board ID (`MazeBus.h`, registers 36 and 37): after the upload the board answered at
+    ID 1 and not at 4. `bench.py setid --id 4` moved it to 4 in the same session. After a
+    reset, and after a second upload of the same build, it answered at 4 and not at 1, with
+    no error.
+  - Registers 17 and 18 (retreat speed and turn pause): 15 and 251 were refused with error 3.
+    A delivery of 2000/2000 at 2000 steps/s and 4000 steps/s2 reported 2954 ms with both at 0,
+    and 5766 ms with a retreat speed of 500 and a pause of 200 ms. Step counts exact, longest
+    step interrupt 56 us.
+- **Measured** (same pump, 2026-12-31, the build with registers 17 and 18, through RS-485 with
+  the 12 V on, slide at the motor-side sensor at the start): a delivery of 544/320, an advance
+  of 3000 steps and a slow advance of 800 steps (400 steps/s) were accepted with exact step
+  counts. Ryan saw the 800 steps move the slide forward, toward the syringe. After these 4,024
+  net steps forward the red light was still on and a move back was still refused with error 4,
+  so the slide was still inside the motor-side sensor's zone. At 544 steps for 100 ul these
+  steps are about 0.7 ml of travel. **Not measured**: the zone's length.
+- **Measured** (same pump, 2026-12-31, the build with the position count, the inputs and the
+  travel in registers 14 to 16 and 19, 20,820 bytes, over USB with the motor unpowered, slide at
+  the motor-side sensor): the board kept ID 4 through the upload. Register 19 read 1, the
+  position 0 and the travel 0 (never measured). A delivery of 100/101 was refused with error 3.
+  A delivery of 544/320 was accepted and the position became 224. A move back of 500 (speed in
+  registers 2 to 4, steps in register 13) was refused with error 4, and registers 2 to 4 and 13
+  read 0 afterwards.
+- **Measured** (same pump and build, 2026-12-31, through RS-485 with the 12 V on):
+  - The motor-side reed sensor switches on and off at different places. Moving forward from
+    the place where it switched on, the board read it as active for 5,000 to 5,250 steps (two
+    runs, in stages of 250 steps). Moving back, it switched on again within about 90 steps of
+    the same place (two moves back of 20,000 steps at 1600 steps/s stopped after 5,163 and
+    4,978 steps). So a delivery that is to leave the sensor's zone after a homing needs about
+    5,500 steps forward. At 544 steps for 100 ul that is about 1 ml of travel.
+  - A move back that reaches the sensor stops there and sets the position to 0 (three times).
+    A move back of 300 and four of 2000 steps that did not reach it ran in full. Ryan saw the
+    slide stop at the sensor with no crash.
+  - Baud rates (`bench.py rates`, 200 reads each): none failed at 9600, 19,200, 38,400, 57,600
+    and 115,200 baud, at 38.0, 22.1, 22.0, 19.9 and 6.3 ms a read. The board went back to 9600.
+  - The bus while the motor runs, at 9600 baud: reads of four registers took a median of
+    48.1 ms and at most 50.4 ms over 5 s at rest (105 reads), and a median of 48.1 ms and at
+    most 50.6 ms during a delivery of 4000/4000 at 3200 steps/s (55 reads). None was
+    unanswered, the step counts were exact and the longest step interrupt was 60 us.
+  - Travel between the sensors: after a homing, Ryan held the forward button until the slide
+    stopped at the syringe-side sensor. The position then read 84,776 steps and register 16
+    read 5298 (units of 16 steps), saved by the board. At 544 steps for 100 ul that is about
+    15.6 ml. Register 19 read 2 and coil 0 read 1 there, and a delivery was refused with
+    error 5. From that end, with 300 in register 12, two moves back of 50,000 steps at 3200
+    steps/s homed the slide: the second stopped at the motor-side sensor after 34,883 steps,
+    84,883 in all, 107 more than the travel forward (0.13 %). The homing took about 33 s.
+  - Registers 17 and 18 with the motor turning: a delivery of 2000/2000 at 2000 steps/s and
+    4000 steps/s2 reported 2954 ms with both at 0, 5765 ms with a retreat speed of 500 and a
+    pause of 200 ms, and 2954 ms again with both back at 0. Step counts exact each time.
+  - A stop during the retreat: register 8 written 0.5 s into the retreat of a 3000/3000
+    delivery ended it after 264 steps back. The board went to idle and the position read 2736.
+  - The bus during a move at 115,200 baud (a baud trial): reads of four registers took a
+    median of 16.2 ms and at most 32.2 ms over 3 s at rest (163 reads), and a median of
+    16.0 ms and at most 32.0 ms during a delivery of 4000/4000 at 3200 steps/s (137 reads).
+    None was unanswered, the step counts were exact, and the longest step interrupt was 60 us.
+    The 16 ms steps are probably the USB adapter's own timer, since `bench.py rates` measured
+    6.3 ms a read at this rate.
+  **Not measured**: the spread of the travel over several runs, the steps for one mm of
+  travel, and the volume delivered.
 - **Lights**: the 12 V supply of the lights also feeds the Nano's VIN, and the RS-485 converter
   takes its power from the Nano's 5 V pin (Ryan, 2026-12-30). The supply's make and rating are
   **unknown**.

@@ -20,6 +20,7 @@ condensed milk diluted with water per reward.
 | `cad/Syringe_Pump_A_No_Links.step` | The whole pump as one STEP file (AP214) for any other CAD program (25 MB). |
 | `cad/parts/*.step` | One STEP file for each of the eight parts listed below. |
 | `print/*.3mf`, `print/*.stl` | Meshes of seven of those parts (all but the plywood base). The STL files are in millimetres. The 3MF files declare inches, the design's unit, which slicers read from the file. |
+| `schematic.svg` | The wiring of the control electronics, drawn from photos of one pump. Dashed lines and amber notes mark what is inferred or not known. |
 | `manifest.json` | Generated record of the export: the Fusion document and version, all 97 components of the model with their counts, and the size and SHA-256 of every file. |
 
 ## Parts exported individually
@@ -98,7 +99,9 @@ meshes.
 ## Firmware and control
 
 - [`Arduino/legacy/SyringePumpControl_Toshiba_AccelStepper.ino`](../../Arduino/legacy/SyringePumpControl_Toshiba_AccelStepper.ino)
-  is the pump's firmware, a Modbus RTU server. Its pins: STEP 9, DIR 8, advance button 14,
+  is the firmware the pumps run today, a Modbus RTU server.
+  [`Arduino/src/pump/main.cpp`](../../Arduino/src/pump/main.cpp) is its replacement, written
+  and not yet on a board. Both use the same pins: STEP 9, DIR 8, advance button 14,
   retract button 15, motor-side sensor 16, syringe-side sensor 17, red light 18.
 - The `SyringePump` class in [`Ubuntu/MazeControl_ZMQ.py`](../../Ubuntu/MazeControl_ZMQ.py)
   sends the reward commands from the control program.

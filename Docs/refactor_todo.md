@@ -83,8 +83,8 @@ in the sections below.
 | T57 | Security findings in the inherited code | Not started |  |
 | T58 | Register reads return their value | **Done** | Writes also return whether the device answered |
 | T59 | Review the unnamed pauses and numbers in the device module | Not started |  |
-| T60 | Firmware that answers while it moves | Partly | Fix the actuator draft, write the pump version, bench-test, flash |
-| T61 | Pump ignores an acceleration of 0 | Not started | With T60 |
+| T60 | Firmware that answers while it moves | Partly | Lights bench-tested. Pump written 2026-12-31 (`Arduino/src/pump`) and its first build bench-tested on one pump (`rig_facts.md`, section 3.2). Added the same day and not yet on a board: deliveries from the motor-side sensor, register 12 (longest time), the move back (register 13), the position count (14, 15), the retreat settings (17, 18), the inputs (19) and the saved board ID in `MazeBus.h`. The program's button for a pump made ready for a syringe is to write. Barrier to write, then bench-test and flash |
+| T61 | Pump ignores an acceleration of 0 | Partly | The new pump sketch refuses it with error 3. The program's side is open: the example file's first row has 0 |
 | T62 | One action at a time per device, confirmed by its state | Not started | After T58, T42 and T2 |
 | T63 | Designer warning for barriers that are still moving | Not started |  |
 | T64 | Track the reward left in each syringe pump | Not started | Later |

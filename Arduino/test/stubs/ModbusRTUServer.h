@@ -42,6 +42,24 @@ class ModbusRTUServerClass {
     registers[address] = value;
     return 1;
   }
+  int configureCoils(int start, int count) {
+    if (start != 0 || count < 1 || count > MAX_COILS) {
+      return 0;
+    }
+    coilCount = count;
+    for (int i = 0; i < count; i++) {
+      coils[i] = 0;
+    }
+    return 1;
+  }
+  int coilRead(int address) { return address < 0 || address >= coilCount ? -1 : coils[address]; }
+  int coilWrite(int address, uint8_t value) {
+    if (address < 0 || address >= coilCount) {
+      return 0;
+    }
+    coils[address] = value;
+    return 1;
+  }
   void poll() { polls++; }
 
   static constexpr int MAX_REGISTERS = 64;
@@ -49,6 +67,9 @@ class ModbusRTUServerClass {
   unsigned long baud = 0;
   int registerCount = 0;
   uint16_t registers[MAX_REGISTERS] = {};
+  static constexpr int MAX_COILS = 8;
+  int coilCount = 0;
+  uint8_t coils[MAX_COILS] = {};
   int polls = 0;
   modbus_t stubConnection;
 

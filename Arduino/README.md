@@ -5,12 +5,14 @@ light board, all on one Modbus RTU bus. The rules for the code are in
 `Docs/firmware_standard.md`. What the three kinds of board share is in
 `Docs/firmware_common.md`. Measured facts about the boards are in `Docs/rig_facts.md`.
 
-**Status, 2026-12-30:** the maze runs the sketches in `legacy/`. The new firmware is being
+**Status, 2026-12-31:** the maze runs the sketches in `legacy/`. The new firmware is being
 built here, `lib/MazeBus` first. `MazeBus.h`, its test sketch and the lights sketch compile, and
 `MazeBus.h` passes its unit tests. The lights sketch has run on a bench Nano and passed the
-bench tests over RS-485 (`Docs/rig_facts.md`, section 3.1). Nothing new has run on the maze.
-The barrier and pump sketches come next, each built on `MazeBus.h` with `src/lights/main.cpp`
-as the example.
+bench tests over RS-485 (`Docs/rig_facts.md`, section 3.1). The pump sketch is written
+(2026-12-31): it passes 43 unit tests on a computer against a model of Timer1, and its first
+build passed the bench tests on one pump (`Docs/rig_facts.md`, section 3.2). `MazeBus.h` now
+saves a board's ID, so one build serves every board of a type and each sketch's default ID is 1. Nothing new has run on the maze. The barrier sketch comes
+next, built on `MazeBus.h` with `src/lights/main.cpp` as the example.
 
 | Path | Content |
 |---|---|
@@ -18,9 +20,10 @@ as the example.
 | `lib/MazeBus/` | The bus code every board uses |
 | `src/bus_test/` | The test sketch for `MazeBus`: a board with no hardware of its own |
 | `src/lights/` | The light board's sketch |
-| `src/barrier/`, `src/pump/` | One `main.cpp` for each kind of board (not yet written) |
+| `src/pump/` | The syringe pumps' sketch. Its wiring is in `hardware/syringe_pump/schematic.svg`. |
+| `src/barrier/` | The barriers' sketch (not yet written) |
 | `bench/` | Bench tests for one board on an RS-485 adapter or the Nano's USB: `bench.py` on the command line, `bench_qt.py` as a window (PyQt6 or PyQt5), `bench_gui.py` as a page in the browser |
-| `test/` | Unit tests of `MazeBus` that run on a computer, and stand-ins for the Arduino libraries |
+| `test/` | Unit tests of `MazeBus` and of the pump sketch that run on a computer, and stand-ins for the Arduino libraries |
 | `legacy/` | The sketches the maze runs today, an earlier draft, and the v2 rewrite of 2026-12-23 |
 
 ## Tools
@@ -45,6 +48,10 @@ pio run -d Arduino -e bus_test -t upload
 pio check -d Arduino -e bus_test
 pio test -d Arduino -e native
 ```
+
+The other builds are `-e lights` and `-e pump`. A board with no saved ID answers at ID 1.
+Give it its ID over USB right after the upload, before it joins the bus:
+`python Arduino/bench/bench.py --port PORT --node 1 --settle 2.5 setid --id 104`.
 
 The second command flashes the board on USB. The last runs the unit tests on this computer. Unplug the board's VIN lead and its D0 and D1 leads
 first (`Docs/firmware_standard.md`, section 11). If the upload fails on a Nano with the new

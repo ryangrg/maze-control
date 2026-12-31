@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1208" viewBox="0 0 960 805" role="img">
+<title>Syringe pump (nodes 4, 8, 12, 16): schematic</title>
+<desc>A 12 V supply feeds the Arduino Nano's VIN and the stepper driver. The Nano is drawn with all 30 pins in the board's order, seen from above with the USB connector at the top. It exchanges data with an RS-485 converter on TX1 and RX0, and its 5V pin feeds the converter. D9 drives the driver's STEP input and D8 its DIR input, and the driver's four outputs go to a NEMA 17 stepper motor. Two push buttons on A0 and A1 and two reed sensors on A2 and A3 close to ground. A4 drives a red light. All grounds are joined.</desc>
+<style>
+text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #2C2C2C; }
+.title { font-size: 17px; font-weight: 600; }
+.name { font-size: 14px; font-weight: 600; }
+.sub { font-size: 11.5px; fill: #5E5E5E; }
+.pin { font-size: 12px; }
+.nc { font-size: 12px; fill: #9A9A9A; }
+.pad { fill: #FFFFFF; stroke: #0F6E56; stroke-width: 1; }
+.net { font-size: 12px; font-weight: 600; fill: #0F6E56; }
+.note { font-size: 12px; fill: #444444; }
+.q { font-size: 11.5px; font-weight: 600; fill: #A35A00; }
+.block { fill: #F4F4F2; stroke: #2C2C2C; stroke-width: 1.2; }
+.nano { fill: #E1F5EE; stroke: #0F6E56; stroke-width: 1.2; }
+.drv { fill: #E6F0FB; stroke: #1F5FA8; stroke-width: 1.2; }
+.motor { fill: #FFF8E0; stroke: #2C2C2C; stroke-width: 1.2; }
+.wire { stroke: #2C2C2C; stroke-width: 1.4; fill: none; stroke-linejoin: round; }
+.p12 { stroke: #A32D2D; }
+.p5 { stroke: #C26A00; }
+.unk { stroke-dasharray: 5 4; }
+.dot { fill: #2C2C2C; }
+.d12 { fill: #A32D2D; }
+.d5 { fill: #C26A00; }
+</style>
+<rect x="0" y="0" width="960" height="805" fill="#FFFFFF"/>
+<text class="title" x="20" y="28">Syringe pump (nodes 4, 8, 12, 16): schematic</text>
+<text class="sub" x="375" y="28">As built, from the photo of 2026-12-31. Dashed: inferred, not traced.</text>
+
+<!-- rails -->
+<path class="wire p12" d="M95,95 V60 H735"/>
+<text class="net" x="160" y="53">+12 V</text>
+<path class="wire" d="M40,130 H20 V650 H900"/>
+<text class="net" x="160" y="667">GND</text>
+<path class="wire" d="M900,650 V662 M888,662 H912 M892,667 H908 M896,672 H904"/>
+
+<!-- 12 V supply -->
+<rect class="block" x="40" y="95" width="110" height="70" rx="4"/>
+<text class="name" x="95" y="124" text-anchor="middle">PS1</text>
+<text class="sub" x="95" y="140" text-anchor="middle">12 V supply</text>
+<text class="sub" x="95" y="154" text-anchor="middle">(the pump's rail)</text>
+<text class="pin" x="101" y="109">+</text>
+<text class="pin" x="46" y="126">−</text>
+
+<!-- bus -->
+<text class="name" x="40" y="464">Maze bus</text>
+<text class="pin" x="40" y="487">A+</text>
+<text class="pin" x="40" y="509">B−</text>
+<path class="wire" d="M66,483 H130"/>
+<path class="wire" d="M66,505 H130"/>
+
+<!-- converter -->
+<rect class="block" x="130" y="425" width="130" height="120" rx="4"/>
+<text class="name" x="195" y="444" text-anchor="middle">U2</text>
+<text class="sub" x="195" y="559" text-anchor="middle">XY-K485 converter</text>
+<text class="pin" x="136" y="487">A+</text>
+<text class="pin" x="136" y="509">B−</text>
+<text class="pin" x="254" y="465" text-anchor="end">VCC</text>
+<text class="pin" x="254" y="487" text-anchor="end">RXD</text>
+<text class="pin" x="254" y="509" text-anchor="end">TXD</text>
+<text class="pin" x="254" y="531" text-anchor="end">GND</text>
+<path class="wire p5" d="M260,461 H282"/>
+<text class="net" x="286" y="465" style="fill:#C26A00">+5 V</text>
+<path class="wire" d="M260,483 H350"/>
+<path class="wire" d="M260,505 H350"/>
+<path class="wire" d="M260,527 H300 V650"/>
+<circle class="dot" cx="300" cy="650" r="3.2"/>
+<text class="sub" x="322" y="479" text-anchor="middle">white</text>
+<text class="sub" x="322" y="501" text-anchor="middle">red</text>
+
+<!-- Nano: every pin, in the board's order, seen from above with the USB connector at the top -->
+<rect class="block" x="410" y="162" width="60" height="18" rx="2"/>
+<text class="sub" x="440" y="175" text-anchor="middle">USB</text>
+<rect class="nano" x="350" y="180" width="180" height="340" rx="4"/>
+<text class="name" x="440" y="338" text-anchor="middle">U1</text>
+<text class="sub" x="440" y="354" text-anchor="middle">Nano</text>
+<text class="sub" x="440" y="535" text-anchor="middle">Arduino Nano, seen from above</text>
+<circle class="pad" cx="350" cy="197" r="2.4"/><text class="nc" x="358" y="201">D12</text>
+<circle class="pad" cx="530" cy="197" r="2.4"/><text class="nc" x="522" y="201" text-anchor="end">D13</text>
+<circle class="pad" cx="350" cy="219" r="2.4"/><text class="nc" x="358" y="223">D11</text>
+<circle class="pad" cx="530" cy="219" r="2.4"/><text class="nc" x="522" y="223" text-anchor="end">3V3</text>
+<circle class="pad" cx="350" cy="241" r="2.4"/><text class="nc" x="358" y="245">D10</text>
+<circle class="pad" cx="530" cy="241" r="2.4"/><text class="nc" x="522" y="245" text-anchor="end">AREF</text>
+<circle class="pad" cx="350" cy="263" r="2.4"/><text class="pin" x="358" y="267">D9</text>
+<circle class="pad" cx="530" cy="263" r="2.4"/><text class="pin" x="522" y="267" text-anchor="end">A0</text>
+<circle class="pad" cx="350" cy="285" r="2.4"/><text class="pin" x="358" y="289">D8</text>
+<circle class="pad" cx="530" cy="285" r="2.4"/><text class="pin" x="522" y="289" text-anchor="end">A1</text>
+<circle class="pad" cx="350" cy="307" r="2.4"/><text class="nc" x="358" y="311">D7</text>
+<circle class="pad" cx="530" cy="307" r="2.4"/><text class="pin" x="522" y="311" text-anchor="end">A2</text>
+<circle class="pad" cx="350" cy="329" r="2.4"/><text class="nc" x="358" y="333">D6</text>
+<circle class="pad" cx="530" cy="329" r="2.4"/><text class="pin" x="522" y="333" text-anchor="end">A3</text>
+<circle class="pad" cx="350" cy="351" r="2.4"/><text class="nc" x="358" y="355">D5</text>
+<circle class="pad" cx="530" cy="351" r="2.4"/><text class="pin" x="522" y="355" text-anchor="end">A4</text>
+<circle class="pad" cx="350" cy="373" r="2.4"/><text class="nc" x="358" y="377">D4</text>
+<circle class="pad" cx="530" cy="373" r="2.4"/><text class="nc" x="522" y="377" text-anchor="end">A5</text>
+<circle class="pad" cx="350" cy="395" r="2.4"/><text class="nc" x="358" y="399">D3</text>
+<circle class="pad" cx="530" cy="395" r="2.4"/><text class="nc" x="522" y="399" text-anchor="end">A6</text>
+<circle class="pad" cx="350" cy="417" r="2.4"/><text class="nc" x="358" y="421">D2</text>
+<circle class="pad" cx="530" cy="417" r="2.4"/><text class="nc" x="522" y="421" text-anchor="end">A7</text>
+<circle class="pad" cx="350" cy="439" r="2.4"/><text class="nc" x="358" y="443">GND</text>
+<circle class="pad" cx="530" cy="439" r="2.4"/><text class="pin" x="522" y="443" text-anchor="end">5V</text>
+<circle class="pad" cx="350" cy="461" r="2.4"/><text class="nc" x="358" y="465">RST</text>
+<circle class="pad" cx="530" cy="461" r="2.4"/><text class="nc" x="522" y="465" text-anchor="end">RST</text>
+<circle class="pad" cx="350" cy="483" r="2.4"/><text class="pin" x="358" y="487">RX0 (D0)</text>
+<circle class="pad" cx="530" cy="483" r="2.4"/><text class="pin" x="522" y="487" text-anchor="end">GND</text>
+<circle class="pad" cx="350" cy="505" r="2.4"/><text class="pin" x="358" y="509">TX1 (D1)</text>
+<circle class="pad" cx="530" cy="505" r="2.4"/><text class="pin" x="522" y="509" text-anchor="end">VIN</text>
+<path class="wire p5" d="M530,439 H552"/>
+<text class="net" x="556" y="443" style="fill:#C26A00">+5 V</text>
+<path class="wire" d="M530,483 H610 V650"/>
+<circle class="dot" cx="610" cy="650" r="3.2"/>
+<path class="wire p12" d="M530,505 H552"/>
+<text class="net" x="556" y="509" style="fill:#A32D2D">+12 V</text>
+
+<!-- stepper driver -->
+<rect class="drv" x="650" y="70" width="170" height="180" rx="4"/>
+<text class="name" x="735" y="88" text-anchor="middle">U3</text>
+<text class="sub" x="735" y="102" text-anchor="middle">TB67S249FTG driver</text>
+<text class="pin" x="656" y="124">DIR</text>
+<text class="pin" x="656" y="150">STEP</text>
+<text class="pin" x="656" y="176">logic supply</text>
+<text class="pin" x="814" y="124" text-anchor="end">A+</text>
+<text class="pin" x="814" y="142" text-anchor="end">A−</text>
+<text class="pin" x="814" y="166" text-anchor="end">B+</text>
+<text class="pin" x="814" y="184" text-anchor="end">B−</text>
+<text class="pin" x="814" y="212" text-anchor="end">GND</text>
+<text class="q" x="656" y="230">enable, standby, step mode,</text>
+<text class="q" x="656" y="243">current: wiring not read (note 4)</text>
+<path class="wire" d="M350,285 H316 V120 H650"/>
+<text class="sub" x="570" y="115" text-anchor="middle">pale yellow</text>
+<path class="wire" d="M350,263 H330 V146 H650"/>
+<text class="sub" x="570" y="141" text-anchor="middle">orange</text>
+<path class="wire p5 unk" d="M650,172 H612"/>
+<text class="net" x="606" y="176" text-anchor="end" style="fill:#C26A00">+5 V</text>
+<text class="sub" x="631" y="166" text-anchor="middle">green</text>
+<path class="wire p12 unk" d="M735,70 V60"/>
+<text class="sub" x="743" y="64">motor supply</text>
+<path class="wire" d="M820,120 H865"/>
+<path class="wire" d="M820,138 H865"/>
+<path class="wire" d="M820,162 H865"/>
+<path class="wire" d="M820,180 H865"/>
+<rect class="motor" x="865" y="100" width="85" height="92" rx="4"/>
+<text class="name" x="907" y="138" text-anchor="middle">M1</text>
+<text class="sub" x="907" y="154" text-anchor="middle">NEMA 17</text>
+<text class="sub" x="907" y="168" text-anchor="middle">stepper</text>
+<text class="q" x="950" y="205" text-anchor="end">lead order: ?</text>
+
+<!-- buttons, sensors, light -->
+<path class="wire" d="M530,263 H650"/>
+<text class="sub" x="585" y="259" text-anchor="middle">yellow</text>
+<rect class="block" x="650" y="253.5" width="190" height="19" rx="4"/>
+<text class="pin" x="658" y="267"><tspan font-weight="600">SW1</tspan>  forward button</text>
+<path class="wire" d="M840,263 H870"/><circle class="dot" cx="870" cy="263" r="3.2"/>
+<path class="wire" d="M530,285 H650"/>
+<text class="sub" x="585" y="281" text-anchor="middle">yellow</text>
+<rect class="block" x="650" y="275.5" width="190" height="19" rx="4"/>
+<text class="pin" x="658" y="289"><tspan font-weight="600">SW2</tspan>  backward button</text>
+<path class="wire" d="M840,285 H870"/><circle class="dot" cx="870" cy="285" r="3.2"/>
+<path class="wire" d="M530,307 H650"/>
+<text class="sub" x="585" y="303" text-anchor="middle">black</text>
+<rect class="block" x="650" y="297.5" width="190" height="19" rx="4"/>
+<text class="pin" x="658" y="311"><tspan font-weight="600">S1</tspan>  reed sensor, motor side</text>
+<path class="wire" d="M840,307 H870"/><circle class="dot" cx="870" cy="307" r="3.2"/>
+<path class="wire" d="M530,329 H650"/>
+<text class="sub" x="585" y="325" text-anchor="middle">black</text>
+<rect class="block" x="650" y="319.5" width="190" height="19" rx="4"/>
+<text class="pin" x="658" y="333"><tspan font-weight="600">S2</tspan>  reed sensor, syringe side</text>
+<path class="wire" d="M840,329 H870"/><circle class="dot" cx="870" cy="329" r="3.2"/>
+<path class="wire" d="M530,351 H650"/>
+<text class="sub" x="585" y="347" text-anchor="middle">dark red</text>
+<rect class="block" x="650" y="341.5" width="190" height="19" rx="4"/>
+<text class="pin" x="658" y="355"><tspan font-weight="600">DS1</tspan>  red light</text>
+<path class="wire" d="M840,351 H870"/><circle class="dot" cx="870" cy="351" r="3.2"/>
+<text class="q" x="760" y="355">resistor: ?</text>
+<path class="wire" d="M820,208 H870 V650"/>
+<circle class="dot" cx="870" cy="650" r="3.2"/>
+
+<!-- notes -->
+<text class="note" x="20" y="696">1. Pump sketch (Arduino/src/pump): D9 is the step pulse (Timer1's OC1A output), D8 the direction (high is forward). A0 to A3 use the Nano's own</text>
+<text class="note" x="20" y="712">    pull-ups and read low when a button is pressed or a sensor is active, so no resistor is needed there. A4 is high when the red light is on.</text>
+<text class="note" x="20" y="730">2. The Nano's 30 pins are in the board's order, USB connector at the top. Grey pins have no lead. Lead colours are read from photos of one pump</text>
+<text class="note" x="20" y="746">    (Docs/rig_facts.md, section 3.2). Which button is on A0 and which on A1 is taken from the sketch. Which of the two GND pins is used was not read.</text>
+<text class="note" x="20" y="762">3. Inferred, not traced (dashed): the driver's logic supply from the Nano's 5V pin by the green lead, and its motor supply from the 12 V rail.</text>
+<text class="note" x="20" y="778">4. Not known (amber): which driver pins are tied high or low to set its state (enable, standby, step mode, current), the order of the motor's four</text>
+<text class="note" x="20" y="794">    leads (black, green, red, blue), a resistor on the red light, and the part spliced into the white cable. To flash: unplug VIN, D0 and D1 first.</text>
+</svg>

@@ -17,12 +17,12 @@ page first, then all three sketches. The rules for writing the code are in
 | Libraries | ArduinoModbus 1.0.1, ArduinoRS485 1.0.0, the core's `EEPROM.h`. `platformio.ini` pins them by repository tag. |
 | Board ID | `NODE_ID`, first setting in the file |
 
-The pump also uses AccelStepper 1.64. EEPROMEx is no longer needed (section 4).
+The pump no longer uses AccelStepper (section 7). EEPROMEx is no longer needed (section 4).
 
 ## 2. Registers
 
 Registers 0 to 19 belong to the sketch. The numbers the control program uses today do not change.
-Registers 20 to 35 mean the same on every board, so one Python function reads any of them.
+Registers 20 to 37 mean the same on every board, so one Python function reads any of them.
 
 | Register | Name | Written by | Meaning |
 |---|---|---|---|
@@ -38,10 +38,12 @@ Registers 20 to 35 mean the same on every board, so one Python function reads an
 | 29 | Response time-out | Program | 40 to 500 ms, starts at the saved value or 50 |
 | 30 | Byte time-out | Program | 5 to 500 ms, starts at the saved value or 10 |
 | 31 | Stream time-out | Program | 5 to 1000 ms, starts at the saved value or 10 |
-| 32 | Settings command | Program | 1 saves the time-outs and the baud rate in force to the EEPROM. 2 erases the saved ones and uses the defaults. Back to 0 once read. |
+| 32 | Settings command | Program | 1 saves the time-outs and the baud rate in force to the EEPROM. 2 erases the saved ones and uses the defaults. 3 saves the ID in register 37 and uses it at once. Back to 0 once read. |
 | 33 | Baud trial | Program | Rate code to try: 1 is 9600, 2 is 19200, 3 is 38400, 4 is 57600, 5 is 115200. 0 ends a trial. Reads 0 when no trial runs. |
 | 34 | Trial time | Program | 10 to 300 s, starts at 60. Not saved. |
 | 35 | Baud rate | Board | Code of the rate in force |
+| 36 | Board ID | Board | The Modbus ID in force |
+| 37 | New board ID | Program | 1 to 247, for settings command 3. Back to 0 with every settings command. |
 
 - v2 put this block at 7, 8 or 2 depending on the board. The new bench script (`Arduino/bench/`,
   not yet written) reads it at 20. `mazecontrol/firmware_bench.py` is v2's and is not carried on.
@@ -85,7 +87,26 @@ Neither is counted, and neither is a fault.
 | 7 to 12 | Response, byte and stream time-out in ms (`uint16_t` each, low byte first) | All |
 | 13 | Baud rate code, 1 to 5 | All |
 | 14 | CRC-8 of addresses 6 to 13 | All |
-| 15 and up | Free | |
+| 15 to 16 | Saved board ID, 1 to 247, and its complement | All |
+| 17 to 20 | Travel between the two sensors in units of 16 steps (`uint16_t`, low byte first), then its complement | Pump. Empty on the others. |
+| 21 and up | Free | |
+
+**Saved board ID** (Ryan, 2026-12-31). One build serves every board of a type. A board with no
+saved ID answers at ID 1, the default of every sketch, so only one such board may be on a bus.
+- To give a board its ID, write the ID to register 37 and then 3 to register 32. The board
+  answers that request at the old ID, and it answers at the new ID from then on and after every
+  restart. A value outside 1 to 247 is refused with error 3, and the command is refused with
+  error 1 during an action.
+- Settings commands 1 and 2 leave the ID alone, so a return to the defaults cannot put two
+  boards on one ID. A stray write to register 37 does nothing without command 3, and the next
+  settings command clears it.
+- At start-up a saved ID is used only if the second cell is the complement of the first and the
+  ID is 1 to 247. Two unwritten cells mean that none was saved. Anything else is error 9, with
+  the sketch's ID.
+- Each board gets its ID over USB right after its upload, before it joins the bus
+  (`bench.py setid`). The maze's IDs will start at 100 or 101, so a board that still answers at
+  1 is one with no ID yet. The control program's table of IDs changes with that renumbering.
+- An upload over USB keeps the saved ID (measured on the bench pump, `rig_facts.md`, section 3.2).
 
 **Saved time-outs** (Ryan, 2026-12-27). A time-out written to registers 29 to 31 is used at once
 but lost at a restart. Writing 1 to register 32 stores all three.
@@ -150,7 +171,7 @@ board, and the bench test may still change this table.
 
 | Function | Purpose |
 |---|---|
-| `busBegin(nodeId, boardType, version)` | D2 released, restart count raised, bus started, saved or default baud rate and time-outs set, holding registers 0 to 35 reserved and cleared, registers 24, 25 and 28 written. Reports a bus that did not start. |
+| `busBegin(nodeId, boardType, version)` | D2 released, restart count raised, bus started, saved or default baud rate and time-outs set, holding registers 0 to 37 reserved and cleared, the saved board ID used if there is one (else `nodeId`), registers 24, 25 and 28 written. Reports a bus that did not start. |
 | `busUpdate()` | Answers the bus, applies time-outs, takes a settings command, runs a baud-rate trial, refreshes the status registers |
 | `busSetState(state)` | The sketch's state, for register 20 |
 | `busAccept()` | Called when the sketch takes a command. Register 23 goes to 0 and a fault is cleared. |
@@ -186,9 +207,9 @@ other than D0, D1 and D2.
 | | Barrier | Pump | Lights |
 |---|---|---|---|
 | Boards | 16 | 4 | 1 |
-| Command registers | 0 to 6 | 0 to 7, coils 0 and 1 | 0 and 1 |
+| Command registers | 0 to 6 | 0 to 4, 8 and 13, settings in 12, 17 and 18, results in 5 to 7 and 9 to 11, position in 14 and 15, travel in 16, inputs in 19, coils 0 and 1 | 0 and 1 |
 | Timer0 | `millis()` | `millis()` | `millis()` |
-| Timer1 | PWM on D9 and D10 | Step pulses on D9 (proposed) | PWM on D9 and D10 |
+| Timer1 | PWM on D9 and D10 | Step pulses on D9 | PWM on D9 and D10 |
 | Timer2 | Motion interrupt, 1 kHz | Free (v2: motion interrupt, 20 kHz) | Free |
 | Pins | D7 to D10, later A0 and A1 | D8, D9, A0 to A4 | D9, D10 |
 | Supply on VIN | 12 V, from the motor supply | 12 V, from the pump's 12 V rail | To be traced |
@@ -219,6 +240,74 @@ interrupt every 50 us. **Inferred**: a call that makes a step takes longer than 
 design has one Timer1 interrupt for each step and whole-number arithmetic for the ramp. The step
 pin is D9, which Timer1 can switch by itself, so the pulse does not depend on the program. The
 pump build measures the handler's time before it decides.
+
+The pump sketch is written (`Arduino/src/pump/`, 2026-12-31) to that design. It compiles and
+passes 23 unit tests on a computer against a model of Timer1. It has not run on a board.
+- Timer1 runs in fast PWM with ICR1 as its top and a prescaler of 64 (4 us for each count). It
+  raises D9 at 0 and lowers it at OCR1A, so the pulse has no jitter. One compare interrupt after
+  each pulse counts the step and writes the time to the next step into ICR1.
+- The ramp is the AccelStepper library's (its first step time and its step-by-step rule) in
+  whole numbers, with one 32-bit division in the handler. The model gives 2.749 s for the
+  delivery that the old sketch made in 2.75 s on the maze (`rig_facts.md`, section 1.7).
+- Registers 0 to 7 and the two coils keep their meaning. New: register 8 stops a delivery, 9 and
+  10 report the steps made, 11 the longest time of the step handler, for the bench, and 12
+  sets the longest delivery time.
+- Limits: speed 16 to 4000 steps/s, acceleration 20 to 65,535 steps/s2, pulse width 1 to 100 us.
+  An acceleration of 0 is refused with error 3 (T61). The first row of the example parameter
+  file has 0, so the control program must send a real value before a pump is flashed.
+- The longest delivery time is in register 12, in tenths of a second: 100 (10 s) after
+  power-up, 1 to 600, not saved. The compiled maximum is 60 s, and both numbers are provisional
+  (`firmware_standard.md`, section 12). A delivery that lasts longer is stopped with a fault
+  (Ryan asked for the register, 2026-12-31).
+- The sensors and the buttons are not acted on during a delivery, as in the old sketch.
+  A delivery that starts short of the syringe-side sensor can therefore run past it, by up to
+  the 65,535 steps of one command. The sketch also has no guard against a sensor that has
+  failed or a lead that has come off, which both read as "not at the sensor". Ryan reviewed
+  both points on 2026-12-31 and left them as they are for this rig.
+- A delivery with more steps back than forward is refused with error 3, wherever the slide
+  is, so no delivery ends behind its start and none can run the slide into the motor-side end
+  (Ryan, 2026-12-31). A delivery is therefore taken at the motor-side sensor, and the control
+  program can move the slide off that sensor. The old sketch refused every delivery there. At the syringe-side sensor every delivery is refused (error 5)
+  (Ryan, 2026-12-31).
+- Registers 14 and 15 hold the slide's position as a signed 32-bit count (low half in 14):
+  steps forward minus steps back since power-up, or since the slide last reached the
+  motor-side sensor, by a move back or by the backward button, which sets it to 0. A delivery
+  that runs inside that sensor's zone does not set it to 0 again. Button moves are counted, and a move counts when it
+  ends. On the bench the motor-side sensor stays active for about 5,000 steps forward of the
+  place where it switches on (rig_facts.md, section 3.2), so the position's 0 is that place
+  and not the place where the sensor lets go. With a measured volume for one step, the control program can follow the volume left in
+  a syringe from this count, also after someone has used the buttons (Ryan, 2026-12-31). The
+  count is lost at a power-down, so the program reads it at set-up. The volume for one step is
+  not measured yet (T68).
+- Register 16 holds the travel from the motor-side sensor to the syringe-side sensor in units
+  of 16 steps, because the travel of a large syringe passes the 65,535 of one register (Ryan
+  asked for it, 2026-12-31). The board measures it when a button brings the slide to the
+  syringe-side sensor after the position was set to 0 at the motor-side sensor, with no
+  power-down between. It saves the value in EEPROM cells 17 to 20 with its complement, and it
+  shows 0 until a pump has made that run once. Cells that do not match read as 0, so no
+  separate mark is kept. A delivery does not measure it, because a delivery does not stop at a
+  sensor. The count is open loop: a missed step, the play of the screw and the reed sensors'
+  switching points make the value differ a little from run to run. How much is to measure.
+  The bench pump's travel is 84,776 steps, more than one move of 65,535, so a homing from the
+  syringe-side end takes two moves back and a longer time in register 12 (rig_facts.md,
+  section 3.2).
+- Register 19 shows what the board reads at its inputs, also during a move, as a sum: 1 for
+  the motor-side sensor, 2 for the syringe-side sensor, 4 for the forward button and 8 for the
+  backward button (Ryan asked for it, 2026-12-31). Coil 0 still shows the syringe-side sensor.
+- Registers 17 and 18 set a delivery's move back apart from its advance: 17 is the top speed
+  of the move back (0, the start value, means the speed in register 2), and 18 is the wait
+  between the last step forward and the first step back in ms, up to 250 (0, the start value,
+  means the time of a first step from rest, as before). They are for tests of dripping. Both
+  hold from the next delivery and are not saved (Ryan, 2026-12-31).
+- A move back (register 13: steps, written after the speed, acceleration and pulse width in
+  registers 2 to 4) moves the slide backward only. It is taken at the syringe-side sensor, refused at the motor-side sensor
+  (error 4), and it ends, as completed, when it reaches the motor-side sensor. It does not set
+  coil 1. With it the control program can bring the slide to the motor-side sensor and then
+  off it with a delivery, to make a pump ready for a new syringe (Ryan, 2026-12-31). A full
+  travel may need a longer time in register 12. The control program does not use it yet.
+- Measured on the bench pump, 2026-12-31 (`rig_facts.md`, section 3.2): the handler takes 56 to
+  60 us at most, and the motor ran without a stall that could be heard at 3200 and 4000
+  steps/s.
 
 The pump's button moves may step in a plain loop, as in v2. Nobody sends the pump a command while
 a button is in use (Ryan, 2026-12-27). Only deliveries need the timer.

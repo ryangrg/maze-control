@@ -34,7 +34,7 @@ change to this table first.
 | D0, D1 and `Serial` | The Modbus bus, on every board |
 | D2 | Free once the bus code sets no direction pin. Until then the RS485 library drives it. |
 | Timer0 | The Arduino core (`millis`, `micros`, `delay`). Never reconfigured. |
-| Timer1 | Actuator and lights: PWM on D9 and D10. Pump: the step pulses (proposed). |
+| Timer1 | Actuator and lights: PWM on D9 and D10. Pump: the step pulses. |
 | Timer2 | Actuator: the motion interrupt. Pump: free. Lights: free, once the room light is on D10. |
 
 The bus code must not use Timer1 or Timer2, because the boards use them differently.
@@ -107,7 +107,8 @@ The bus code must not use Timer1 or Timer2, because the boards use them differen
 - **Start-up:** outputs are set to their safe state before anything else runs. Motors are off
   and no motion starts without a command.
 - **Limits in the firmware:** every motion has a maximum time compiled into the sketch. No
-  register value can raise it.
+  register value can raise it. The pump's register 12 sets the delivery time in force, up to
+  that compiled maximum and no further.
 - **Every command is checked** before anything moves. A value out of range is refused with an
   error code. It is not silently corrected.
 - **One action at a time.** A command that arrives during an action is refused and counted. A
@@ -183,7 +184,7 @@ The bus code must not use Timer1 or Timer2, because the boards use them differen
 |---|---|---|
 | Format (`clang-format`) | Layout | `Arduino/.clang-format`. Run by hand. |
 | Static analysis (`pio check`, which runs `cppcheck`) | Common C++ mistakes | `pio check -d Arduino -e bus_test`. Run by hand. |
-| Unit tests on a computer | The logic of `MazeBus.h`, against stand-ins for the libraries | `pio test -d Arduino -e native`, 35 tests |
+| Unit tests on a computer | The logic of `MazeBus.h`, against stand-ins for the libraries | `pio test -d Arduino -e native`, 41 tests, and 43 of the pump sketch against a model of Timer1 |
 | Compile with all warnings, none allowed in our code | It builds for the Nano | `pio run -d Arduino`, with `-Wall -Wextra` on our code. Warnings do not yet fail the build. `checks/firmware_check.sh` builds only v2. |
 | Memory report | At least 500 bytes of RAM free after global variables | Printed, no limit set |
 | Bench test on one board | Timing, motion, faults and bus behaviour | New script in `Arduino/bench/`, not yet written |
