@@ -16,7 +16,16 @@ from datetime import datetime
 from typing import Any
 
 import serial
-from bench import BAUD_RATES, STATUS_NAMES, Bench, NoAnswerError
+from bench import (
+    BAUD_RATES,
+    PWM_MAX,
+    PWM_MIN,
+    PWM_UNIT_HZ,
+    REG_PWM_FREQUENCY,
+    STATUS_NAMES,
+    Bench,
+    NoAnswerError,
+)
 
 try:
     from PyQt6.QtCore import QObject, Qt, QThread, QTimer, pyqtSignal, pyqtSlot
@@ -69,6 +78,7 @@ REG_TIMEOUTS = (29, 30, 31)
 REG_BAUD_TRIAL = 33
 REG_BAUD_TRIAL_S = 34
 REG_BAUD = 35
+REG_BOARD_ID = 36
 STATE_FAULT = 100
 NANO_USB_SETTLE_S = 2.5
 POLL_MS = 1000
@@ -109,6 +119,7 @@ def meaning(registers: dict[int, int], register: int) -> str:
         REG_BAUD_TRIAL: f'trial at {BAUD_RATES[value]}' if value in BAUD_RATES else 'no trial',
         REG_BAUD_TRIAL_S: 's',
         REG_BAUD: f'{BAUD_RATES.get(value, "?")} baud',
+        REG_BOARD_ID: 'the Modbus ID in force',
     }
     return words.get(register, 'ms' if register in REG_TIMEOUTS else '')
 
@@ -142,6 +153,7 @@ class BenchWindow(QWidget):
         self.connected = False
         self.busy = False
         self.waiting: list[tuple[str, Job]] = []
+        self.frequency_in_force = 0  # register 2 as last read, units of 10 Hz
 
         self.thread_ = QThread(self)
         self.worker = Worker()
@@ -226,24 +238,33 @@ class BenchWindow(QWidget):
             layout.addWidget(value, row, 3)
             layout.addWidget(off, row, 4)
         self.raw_register = QSpinBox()
-        self.raw_register.setRange(0, 35)
+        self.raw_register.setRange(0, 37)
         self.raw_register.setValue(1)
         self.raw_value = QSpinBox()
         self.raw_value.setRange(0, 65535)
         self.raw_value.setValue(300)
         write = QPushButton('Write')
         write.clicked.connect(lambda: self.write(self.raw_register.value(), self.raw_value.value()))
-        layout.addWidget(QLabel('Write register'), 2, 0)
-        layout.addWidget(self.raw_register, 2, 1)
-        layout.addWidget(QLabel('value'), 2, 2)
-        layout.addWidget(self.raw_value, 2, 3)
-        layout.addWidget(write, 2, 4)
+        self.frequency = QSpinBox()
+        self.frequency.setRange(PWM_MIN * PWM_UNIT_HZ, PWM_MAX * PWM_UNIT_HZ)
+        self.frequency.setSingleStep(PWM_UNIT_HZ)
+        self.frequency.setSuffix(' Hz')
+        self.frequency.setKeyboardTracking(False)
+        self.frequency.editingFinished.connect(self.set_frequency)
+        layout.addWidget(QLabel('PWM frequency'), 2, 0)
+        layout.addWidget(self.frequency, 2, 1, 1, 2)
+        layout.addWidget(QLabel('30 Hz to 20 kHz, both lights'), 2, 3, 1, 2)
+        layout.addWidget(QLabel('Write register'), 3, 0)
+        layout.addWidget(self.raw_register, 3, 1)
+        layout.addWidget(QLabel('value'), 3, 2)
+        layout.addWidget(self.raw_value, 3, 3)
+        layout.addWidget(write, 3, 4)
         note = QLabel('A value above 255 on register 0 or 1 should be refused with error 3.')
-        layout.addWidget(note, 3, 0, 1, 5)
+        layout.addWidget(note, 4, 0, 1, 5)
         return box
 
     def status_box(self) -> QGroupBox:
-        """Build the box that shows registers 20 to 35."""
+        """Build the box that shows registers 20 to 37."""
         box = QGroupBox('Status')
         layout = QGridLayout(box)
         self.auto = QCheckBox('Read every second')
@@ -370,6 +391,13 @@ class BenchWindow(QWidget):
         request = {'register': register, 'value': value}
         self.start(f'write {value} to register {register}', lambda: self.bench.write(request))
 
+    def set_frequency(self) -> None:
+        """Write the PWM frequency field to register 2, if it differs from the one in force."""
+        value = self.frequency.value() // PWM_UNIT_HZ
+        if self.connected and value != self.frequency_in_force:
+            self.frequency_in_force = value
+            self.write(REG_PWM_FREQUENCY, value)
+
     def apply_timeouts(self) -> None:
         """Write the three time-out fields to the board."""
         for register, field in self.timeouts.items():
@@ -465,6 +493,9 @@ class BenchWindow(QWidget):
         for register, field in self.timeouts.items():
             if not field.hasFocus():
                 field.setValue(registers[register])
+        if not self.frequency.hasFocus():
+            self.frequency.setValue(registers[REG_PWM_FREQUENCY] * PWM_UNIT_HZ)
+        self.frequency_in_force = registers[REG_PWM_FREQUENCY]
         if not self.trial_time.hasFocus():
             self.trial_time.setValue(registers[REG_BAUD_TRIAL_S])
 

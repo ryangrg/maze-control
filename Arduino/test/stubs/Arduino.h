@@ -1,6 +1,6 @@
 // Stand-in for the Arduino core, for the unit tests on a computer: the clock, the digital
-// pins and Timer1's registers. A test that uses the pins or the timer defines stubBoard and
-// the functions declared here. test_pump has a model of Timer1 behind them.
+// pins and Timer1's registers. A test that uses the pins or the timer defines
+// stubBoard and the functions declared here. test_pump has a model of Timer1 behind them.
 #ifndef STUB_ARDUINO_H
 #define STUB_ARDUINO_H
 
@@ -32,6 +32,7 @@ inline uint32_t millis() { return stubMillis; }
 #define WGM10 0
 #define WGM11 1
 #define COM1A1 7
+#define COM1B1 5
 #define CS10 0
 #define CS11 1
 #define CS12 2
@@ -58,6 +59,7 @@ struct StubBoard {
   uint8_t tccr1b = 0;
   uint8_t timsk1 = 0;
   uint16_t ocr1a = 0;
+  uint16_t ocr1b = 0;
   uint16_t icr1 = 0;
   uint16_t tcnt1 = 0;
   StubFlags tifr1;
@@ -97,6 +99,7 @@ extern StubPortB PORTB;
 #define TCCR1B stubBoard.tccr1b
 #define TIMSK1 stubBoard.timsk1
 #define OCR1A stubBoard.ocr1a
+#define OCR1B stubBoard.ocr1b
 #define ICR1 stubBoard.icr1
 #define TCNT1 stubBoard.tcnt1
 #define TIFR1 stubBoard.tifr1

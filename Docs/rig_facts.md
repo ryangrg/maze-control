@@ -372,6 +372,31 @@ and one pump. A photo of the light board followed on 2026-12-30.
   the Nano's own USB port at 9600 baud, with nothing on D0 and D1. Opening the port resets the
   board, so the first request must wait about 2.5 s. Registers 20 to 35 read as designed, a
   brightness of 40 was accepted and one of 300 was refused with error 3.
+- **Measured** (the bench light board, 2026-12-31, over its own USB port with D0 and D1
+  unplugged and its supply off): before the upload it answered at ID 21 as board type 3. After
+  the upload of the lights build on the `MazeBus.h` with the saved board ID (15,680 bytes) it
+  answered at ID 1 and not at 21. `bench.py setid --id 21` moved it to 21, and after a reset
+  it answered at 21 and not at 1, with no error. The light test passed: both registers took
+  5, 40, 128, 255 and 0, and 300 was refused with error 3. **Not measured**: the lights
+  themselves with this build, and the board through RS-485.
+- **Measured** (same board and set-up, 2026-12-31, version 2 of the lights build with the
+  PWM frequency in register 2): the upload with avrdude at 115200 baud verified 15,924 bytes.
+  The board kept its ID: it answered at 21 as version 2 and not at 1. Register 2 read 49
+  (490 Hz) after a reset. It took 390, 1000, 2000, 12 and 3 (3.9 kHz, 10 kHz, 20 kHz, 120 Hz
+  and 30 Hz), and 0, 2 and 2001 were each refused with error 3. A change to 20 kHz left the
+  brightness registers at 5 and 200 and did not count as a completed action. The light test
+  passed as before. **Not measured**: the signal on D9 and D10, and the lights themselves (the
+  supply was off).
+- **Measured** (same board with version 2, 2026-12-31, through the RS-485 adapter on the Mac,
+  D0 and D1 on the converter and the supply on): the board answered at ID 21, and nothing
+  answered at ID 1 or 4. The light test and the frequency test passed as over USB, and Ryan
+  saw the LEDs light during the light test. At each of the five baud rates 0 of 200 reads of
+  four registers failed, with 38.0, 22.0, 22.0, 18.6 and 6.4 ms for one read. With both
+  lights at 2 of 255 and the frequency at 20 kHz, Ryan saw both LEDs glow dimly. With that
+  brightness held and the frequency stepped through 20 kHz, 10 kHz, 3.9 kHz and 490 Hz, three
+  seconds each and twice over, he saw no change in their brightness (by eye). The LEDs run
+  straight from the Nano's pins here, so this says nothing about a switch module. **Not
+  measured**: the signal on D9 and D10.
 - **Unknown**: the regulator's type (its marking is not readable), and whether every Nano
   on the maze is this version.
 - **Barrier: VIN is fed 12 V from the motor supply** (Ryan, 2026-12-27). **Read** (photo): a
@@ -523,6 +548,15 @@ and one pump. A photo of the light board followed on 2026-12-30.
   infrared light. Ryan also confirmed that day that the room light's signal is on D3, which
   leaves the red module for the room light. Which light each module's output terminals lead
   to has not been traced on the board.
+- **Read** (Ryan's photo of a red module off the board, 2026-12-31): one transistor in a
+  TO-220 package, bolted to a black heat sink, on a red board with a blue screw terminal and a
+  three-pin angled header. The first line of its marking reads `IRF520`. The second line is
+  not legible. **Not confirmed**: that the module on the maze's light board is the same type
+  as this one. **Inferred** (from memory of the IRF520's data sheet, not read this session):
+  its on-resistance is given for 10 V at the gate, so a 5 V signal from the Nano switches it
+  on only partly. Its heat then comes mostly from the current it carries, at any PWM
+  frequency. No frequency rating of the module was found. **Not measured**: the room light's
+  current, and the module's temperature.
 - **Read** (photo of a spare blue module, 2026-12-30): two transistors marked `D4184` with the
   Alpha and Omega Semiconductor logo, labelled Q1 and Q2, with resistors R1 to R3, an indicator
   LED and a row of unpopulated pads J1 for the signal input. Ryan read `XY-MOS` on the back of
@@ -536,7 +570,8 @@ and one pump. A photo of the light board followed on 2026-12-30.
   GND. The resistors are marked 223, 510 and 103.
 - **Inferred** (same photos): `VIN+` and `OUT+` are joined by one copper area, so the
   transistors switch the negative side of the load (`OUT-`).
-- **Unknown**: the red module's part marking, and where the RS-485 converter
+- **Unknown**: the part marking of the red module on the light board itself (the one read on
+  2026-12-31 was off the board), and where the RS-485 converter
   sits (it is not visible in the photo).
 - **Unknown**: the voltage on any board's VIN or 5 V pin. Not measured.
 - **Read** (LAFVIN's store page and its tutorial downloads, 2026-12-27): the maker gives the

@@ -207,12 +207,12 @@ other than D0, D1 and D2.
 | | Barrier | Pump | Lights |
 |---|---|---|---|
 | Boards | 16 | 4 | 1 |
-| Command registers | 0 to 6 | 0 to 4, 8 and 13, settings in 12, 17 and 18, results in 5 to 7 and 9 to 11, position in 14 and 15, travel in 16, inputs in 19, coils 0 and 1 | 0 and 1 |
+| Command registers | 0 to 6 | 0 to 4, 8 and 13, settings in 12, 17 and 18, results in 5 to 7 and 9 to 11, position in 14 and 15, travel in 16, inputs in 19, coils 0 and 1 | 0 and 1, PWM frequency in 2 |
 | Timer0 | `millis()` | `millis()` | `millis()` |
 | Timer1 | PWM on D9 and D10 | Step pulses on D9 | PWM on D9 and D10 |
 | Timer2 | Motion interrupt, 1 kHz | Free (v2: motion interrupt, 20 kHz) | Free |
 | Pins | D7 to D10, later A0 and A1 | D8, D9, A0 to A4 | D9, D10 |
-| Supply on VIN | 12 V, from the motor supply | 12 V, from the pump's 12 V rail | To be traced |
+| Supply on VIN | 12 V, from the motor supply | 12 V, from the pump's 12 V rail | 12 V, from the lights' supply |
 | Maximum time | Stroke | Delivery | None |
 
 `MazeBus.h` uses only `millis()`, so every sketch keeps Timer1 and Timer2 for itself. It must also
@@ -221,8 +221,41 @@ holds only about two received bytes (2 ms at 9600 baud) before one is lost.
 
 The lights sketch is written (`Arduino/src/lights/`, 2026-12-30): register 0 is the room light
 and register 1 the infrared light, 0 to 255 each, as in the old sketch. A value above 255 is
-refused with error 3. It compiles and has not run on a board. The bench stand-in is a white and
-a red LED on D10 and D9 (`hardware/dummy_light_module/`).
+refused with error 3. The bench stand-in is a white and a red LED on D10 and D9
+(`hardware/dummy_light_module/`). Version 1 passed the bench tests on that board over RS-485
+(2026-12-30, `rig_facts.md`, section 3.1) and, built on the `MazeBus.h` with the saved board
+ID, over USB at ID 21 (2026-12-31, `rig_facts.md`, section 3.2).
+
+**PWM frequency** (Ryan, 2026-12-31, to tune the lights over the bus with no new upload).
+Register 2 of the lights sketch sets the PWM frequency of both lights, from version 2 on.
+- The value is the frequency in units of 10 Hz, from 3 (30 Hz) to 2000 (20 kHz). The board
+  starts at 49 (490 Hz), the frequency the old sketch had from the Arduino core. The value is
+  not saved. Any other value is refused with error 3.
+- 20 kHz is the compiled limit. It is a figure from sellers' listings of the XY-MOS module and
+  is not verified. The red IRF520 module has no frequency figure (`rig_facts.md`, section 3.2).
+- The sketch sets Timer1 up itself: phase-correct PWM that counts to ICR1, with a prescaler of
+  1 from 130 Hz up and of 8 below. `analogWrite()` is no longer used. The timer counts to a
+  whole number, so the frequency made is the one asked or just above it: 490.02 Hz for 490 Hz.
+- Brightness stays 0 to 255 and is scaled to the timer's count. The count is 400 at 20 kHz and
+  16,326 at 490 Hz, so no brightness level is lost at any frequency.
+- Both lights share Timer1, so they always have the same frequency. A change keeps the
+  brightness of both, and both are off for a few microseconds while the timer restarts. An
+  accepted frequency clears the last error and is not counted in register 21.
+- **Inferred**, not measured: at 20 kHz a brightness of 1 is a pulse of about 0.25 us, shorter
+  than a switch module can follow, so the lowest levels may give no light at the highest
+  frequencies. At 490 Hz the same level is a pulse of 8 us.
+- The aim is the least banding in the tracker camera's frames at every brightness. The test
+  is to step through the brightness levels at each frequency and look at the tracker's frames.
+  Low brightness is the worst case. **Not measured.** The frequency that is chosen is to be
+  recorded in `rig_facts.md` beside the tracker's camera settings, because it changes how the
+  lights look to the camera. It then becomes the sketch's start value, or the control program
+  sends it at set-up.
+- The other values of the sketch stay compiled: both lights off at power-up, a change applied
+  at once, 0 to 255, and the pins.
+- Version 2 passes 12 unit tests on a computer (`Arduino/test/test_lights/`). On the bench
+  light board, over USB, its registers behaved as designed and the board kept ID 21
+  (2026-12-31, `rig_facts.md`, section 3.2). The signal on the pins and the lights themselves
+  are not measured yet.
 
 The room light moves from D3 to D10 (Ryan, 2026-12-27). The infrared light stays on D9. Both
 pins belong to Timer1, so Timer2 is free on the light board, as it is on the pump.
@@ -231,9 +264,11 @@ pins belong to Timer1, so Timer2 is free on the light board, as it is on the pum
 - After the move the old `.hex` no longer fits the wiring, because it drives D3 and the room
   lights would stay off. To put the old firmware back, move the lead back to D3 as well.
 - **Unknown**: whether the lead plugs onto a header pin, and whether D10 is unused on that
-  board. The light board has not been photographed. The old sketch uses only D3 and D9.
-- **Inferred**: the PWM frequency does not change, about 490 Hz on D3, D9 and D10 with the
-  core's default timer settings. Neither light sketch changes them. Not measured.
+  board. The photo of the light board (2026-12-30, `rig_facts.md`, section 3.2) does not settle
+  either. The old sketch uses only D3 and D9.
+- **Inferred**: at power-up the PWM frequency does not change, about 490 Hz on D9 and D10 as
+  on D3 with the core's timer settings. The new sketch changes it only when register 2 is
+  written. Not measured.
 
 The pump's v2 sketch calls the AccelStepper library, which uses floating-point arithmetic, from an
 interrupt every 50 us. **Inferred**: a call that makes a step takes longer than 50 us. The proposed

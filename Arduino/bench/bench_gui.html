@@ -93,8 +93,13 @@
     <button data-off="1">Off</button>
   </div>
   <div class="row">
+    <label for="frequency" style="width:96px">PWM frequency</label>
+    <input type="number" id="frequency" value="490" min="30" max="20000" step="10">
+    <label for="frequency">Hz (30 to 20000, both lights)</label>
+  </div>
+  <div class="row">
     <label for="raw-register">Write register</label>
-    <input type="number" id="raw-register" value="1" min="0" max="35">
+    <input type="number" id="raw-register" value="1" min="0" max="37">
     <label for="raw-value">value</label>
     <input type="number" id="raw-value" value="300" min="0" max="65535">
     <button id="raw-write">Write</button>
@@ -175,7 +180,7 @@ const RATES = {1: 9600, 2: 19200, 3: 38400, 4: 57600, 5: 115200};
 const NAMES = ['State', 'Completed', 'Refused', 'Last error', 'Restarts', 'Version',
   'Uptime, low half', 'Uptime, high half', 'Board type', 'Response time-out',
   'Byte time-out', 'Stream time-out', 'Settings command', 'Baud trial', 'Trial time',
-  'Baud rate'];
+  'Baud rate', 'Board ID', 'New board ID'];
 const ERRORS = ['none', 'busy', 'unknown command', 'value out of range', 'pump at its limit',
   'syringe empty', 'a button is held', 'stopped by the maximum time', 'blocked',
   'saved settings damaged', 'baud trial ended, stored rate back'];
@@ -230,6 +235,7 @@ function meaning(register, value) {
     case 33: return value === 0 ? 'no trial' : `trial at ${RATES[value] ?? '?'}`;
     case 34: return 's';
     case 35: return `${RATES[value] ?? '?'} baud`;
+    case 36: return 'the Modbus ID in force';
     default: return '';
   }
 }
@@ -271,6 +277,7 @@ function apply(result) {
     if (document.activeElement !== $(`t${register}`)) { $(`t${register}`).value = registers[register]; }
   }
   if (document.activeElement !== $('trial-time')) { $('trial-time').value = registers[34]; }
+  if (document.activeElement !== $('frequency')) { $('frequency').value = registers[2] * 10; }
 }
 
 for (const [code, rate] of Object.entries(RATES)) {
@@ -293,6 +300,8 @@ for (const light of [0, 1]) {
 for (const button of document.querySelectorAll('[data-off]')) {
   button.onclick = () => api('write', {register: button.dataset.off, value: 0});
 }
+$('frequency').onchange = () => api('write', {
+  register: 2, value: Math.round($('frequency').value / 10)});
 $('raw-write').onclick = () => api('write', {
   register: $('raw-register').value, value: $('raw-value').value});
 $('apply-timeouts').onclick = async () => {

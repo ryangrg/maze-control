@@ -4,6 +4,7 @@ Run from the repository's top folder, with pyserial installed:
 
     python Arduino/bench/bench.py --port PORT --node 21 status
     python Arduino/bench/bench.py --port PORT --node 21 lights
+    python Arduino/bench/bench.py --port PORT --node 21 frequency
     python Arduino/bench/bench.py --port PORT --node 21 rates
     python Arduino/bench/bench.py --port PORT --node 21 trial --rate 57600
     python Arduino/bench/bench.py --port PORT --node 21 cut
@@ -60,7 +61,20 @@ STATUS_NAMES = (
     'baud trial',
     'trial time (s)',
     'baud code',
+    'board ID',
+    'new board ID',
 )
+REG_LAST = REG_STATE + len(STATUS_NAMES) - 1
+READ_AT_ONCE = 4  # registers in one request, as the control program reads them
+
+# The lights sketch's PWM frequency register, in units of 10 Hz (Arduino/src/lights/main.cpp).
+REG_PWM_FREQUENCY = 2
+PWM_UNIT_HZ = 10
+PWM_MIN = 3
+PWM_MAX = 2000
+PWM_DEFAULT = 49
+PWM_TRIED = (390, 1000, 2000, 12, 3)
+PWM_REFUSED = (0, 2, 2001)
 
 SILENCE_S = 0.010  # between two exchanges, as the control program keeps
 ANSWER_TIMEOUT_S = 0.25
@@ -129,11 +143,17 @@ class Board:
         self.link.flush()
 
 
-def show_status(board: Board) -> None:
-    """Print registers 20 to 35 with their names, read four at a time."""
+def read_status(board: Board) -> list[int]:
+    """Return registers 20 to 37, read four at a time."""
     values: list[int] = []
-    for first in range(REG_STATE, REG_STATE + len(STATUS_NAMES), 4):
-        values += board.read(first, 4)
+    for first in range(REG_STATE, REG_LAST + 1, READ_AT_ONCE):
+        values += board.read(first, min(READ_AT_ONCE, REG_LAST + 1 - first))
+    return values
+
+
+def show_status(board: Board) -> None:
+    """Print registers 20 to 37 with their names."""
+    values = read_status(board)
     for offset, (name, value) in enumerate(zip(STATUS_NAMES, values, strict=True)):
         print(f'  {REG_STATE + offset:2d}  {name:24s} {value}')
     print(f'  baud rate in force: {BAUD_RATES.get(values[REG_BAUD - REG_STATE], "?")}')
@@ -151,6 +171,25 @@ def test_lights(board: Board) -> None:
     after = board.read(REG_STATE, 4)
     refused = after[2] == before[2] + 1 and after[3] == ERROR_RANGE and board.read(1, 1) == [0]
     print(f'  300 on the infrared light refused with error 3: {"yes" if refused else "NO"}')
+
+
+def test_frequency(board: Board) -> None:
+    """Set several PWM frequencies of the lights sketch and check the refused values."""
+    for value in PWM_TRIED:
+        board.write(REG_PWM_FREQUENCY, value)
+        taken = board.read(REG_PWM_FREQUENCY, 1)[0] == value
+        print(f'  {value * PWM_UNIT_HZ:5d} Hz taken: {"yes" if taken else "NO"}')
+        time.sleep(LIGHT_STEP_S)
+    in_force = board.read(REG_PWM_FREQUENCY, 1)[0]
+    for value in PWM_REFUSED:
+        before = board.read(REG_STATE, 4)
+        board.write(REG_PWM_FREQUENCY, value)
+        after = board.read(REG_STATE, 4)
+        kept = board.read(REG_PWM_FREQUENCY, 1)[0] == in_force
+        refused = after[2] == before[2] + 1 and after[3] == ERROR_RANGE and kept
+        print(f'  value {value} refused with error 3: {"yes" if refused else "NO"}')
+    board.write(REG_PWM_FREQUENCY, PWM_DEFAULT)
+    print(f'  back at {board.read(REG_PWM_FREQUENCY, 1)[0] * PWM_UNIT_HZ} Hz')
 
 
 def count_exchanges(board: Board, exchanges: int) -> tuple[int, float]:
@@ -329,13 +368,12 @@ class Bench:
         return {'connected': False}
 
     def status(self, _: Reply) -> Reply:
-        """Read the sketch's first registers and registers 20 to 35."""
+        """Read the sketch's first registers and registers 20 to 37."""
         board = self.need()
         values = board.read(0, SKETCH_REGISTERS)
         registers = dict(enumerate(values))
-        for first in range(REG_STATE, REG_STATE + len(STATUS_NAMES), 4):
-            for offset, value in enumerate(board.read(first, 4)):
-                registers[first + offset] = value
+        for offset, value in enumerate(read_status(board)):
+            registers[REG_STATE + offset] = value
         return {'connected': True, 'rate': board.link.baudrate, 'registers': registers}
 
     def write(self, body: Reply) -> Reply:
@@ -417,7 +455,9 @@ def main() -> int:
     parser.add_argument('--port', required=True, help='serial device of the adapter or the Nano')
     parser.add_argument('--node', type=int, default=21, help="the board's Modbus number")
     parser.add_argument('--settle', type=float, default=0.0, help='seconds to wait after opening')
-    parser.add_argument('test', choices=('status', 'lights', 'rates', 'trial', 'cut', 'setid'))
+    parser.add_argument(
+        'test', choices=('status', 'lights', 'frequency', 'rates', 'trial', 'cut', 'setid')
+    )
     parser.add_argument('--id', type=int, default=0, help='setid: the new Modbus number')
     parser.add_argument('--rate', type=int, choices=sorted(BAUD_CODES), default=57600)
     parser.add_argument('--save', action='store_true', help='trial: save, then restore defaults')
@@ -434,6 +474,8 @@ def main() -> int:
             test_lights(board)
         elif args.test == 'rates':
             test_rates(board)
+        elif args.test == 'frequency':
+            test_frequency(board)
         elif args.test == 'trial':
             test_trial(board, args.rate, args.save)
         elif args.test == 'setid':
