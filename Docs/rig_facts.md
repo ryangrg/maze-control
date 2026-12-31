@@ -418,8 +418,21 @@ and one pump. A photo of the light board followed on 2026-12-30.
 - **Inferred** (same photo): the two black leads on A2 and A3 go to the limit sensors. The rail
   on the right of the driver board carries 5 V from the Nano's 5 V pin to the converter (yellow)
   and to the driver (green). The white leads of the buttons and the light return to ground there.
-- **Unknown** (pump): the wiring of the driver's enable, sleep and microstep pins, and whether
-  the red light has a series resistor. The wiring diagram has not been found.
+- **Unknown** (pump): the wiring diagram has not been found. The driver's pins are covered
+  further down in this section.
+- **Reported** (Ryan, 2026-12-31, from memory): the red light has no separate series resistor.
+  He believes the part has its resistor built in.
+- **Read** (a DigiKey order of the lab dated 2020-09-21, in the lab's Orders folder on Box,
+  read 2026-12-31): 10 of manufacturer part 5102H1-5V, "LED RED 1/4" HOLE 5V PANEL MOUNT"
+  (DigiKey L10021-ND), and 10 of MS-228-6-5-0500, "POWER REED SENSOR M8 THREAD" (DigiKey
+  2010-1171-ND). An order of 2020-08-20 has 2 more of the reed sensor and 2 round magnets,
+  0.600 in wide and 0.125 in high (DigiKey 469-1038-ND). **Inferred**: these are the pump's
+  red light, because Ryan recalls buying the light from DigiKey and the description fits. A
+  panel LED rated for 5 V has its resistor built in, which agrees with his report.
+  **Reported** (Ryan, 2026-12-31): the reed sensors of that order are the pump's limit sensors.
+- **Read** (two close photos of the driver board's capacitor, 2026-12-31): the can is printed
+  100 uF and 50 V, with "Chongx", "VEHT" and "-40+105 C". It is an aluminium electrolytic
+  capacitor. **Not read**: which lead is the negative one.
 - **Read** (photo of a whole pump with its housing open, 2026-12-31): the motor is a
   STEPPERONLINE NEMA 17 with four leads (black, green, red, blue) to the driver board. The two
   buttons sit in the housing wall, each with two spade connectors. Two thin black leads come
@@ -527,6 +540,42 @@ and one pump. A photo of the light board followed on 2026-12-30.
     6.3 ms a read at this rate.
   **Not measured**: the spread of the travel over several runs, the steps for one mm of
   travel, and the volume delivered.
+- **Read** (three photos of the bench pump's driver board, 2026-12-31): the motor is a
+  STEPPERONLINE 17HS15-1504S-X1 with four leads (black, green, red, blue) to a four-pin
+  housing on the driver board. The driver is a small black carrier with a square chip and a
+  trimmer, on header pins in a quarter-size solderable breadboard (rows A to J, columns 1 to
+  15, a + and a - rail on each long side). An electrolytic capacitor stands on the board
+  beside the driver. An orange and a yellow lead come from the Nano's side to the driver's
+  edge. Several white, black, green and red jumper loops join driver pins to the rails or to
+  each other. A 12 V barrel plug and a thin black two-wire cable lie beside the motor block.
+- **Read** (Ryan's photos of a spare carrier, both sides, 2026-12-31): the driver carrier is
+  Pololu's compact TB67S249FTG carrier (board marking md34a, 16 pins). One side reads VMOT,
+  GND, B+, B-, A-, A+, FLT, GND, and the other EN, DM0, DM1, DM2, RST, AGC, STEP, DIR.
+- **Read** (Pololu's page for item 3096, 2026-12-31): the carrier makes its own logic supply
+  and takes 10 to 47 V on VMOT. EN is pulled low (enabled) and RST high, each by 100 kOhm, so
+  neither needs a lead. DM0 to DM2 are pulled low, which is standby, so at least one must be
+  tied high. All three high is 1/32 step. AGC high lets the chip lower the motor current to
+  60 % of the limit at light load. The limit is VREF times 1.25, set by the trimmer. FLT is an
+  error output.
+- **Read** (the three wiring photos, enlarged, with the carrier's orientation taken from its
+  trimmer and its large capacitor): the motor's black, green, blue and red leads sit on A+,
+  A-, B- and B+, a red and a black lead on VMOT and GND, and the yellow and orange leads from
+  the Nano on DIR and STEP. No lead was seen on FLT.
+- **Inferred** (same photos): a green jumper on AGC, and three white jumpers on three pins
+  next to each other at the EN end, most likely DM0, DM1 and DM2, all to the 5 V rail. That
+  would be 1/32 step, 6400 steps for one turn of the motor. The old sketch's fast button speed
+  of 20,000 steps/s with no ramp fits 1/32 step and would stall the motor at a coarser one.
+  **Not read**: whether the three white jumpers sit on DM2 to DM0 or one pin over, which rail
+  each jumper ends on, a lead on RST or EN, and the trimmer's setting.
+- **Reported** (Ryan, 2026-12-31): DM0, DM1, DM2 and AGC each have a jumper straight to the
+  5 V rail of the driver board. That settles the pins and the rail of the jumpers above.
+  EN and RST have no lead, so the carrier's own resistors hold the driver enabled and out of
+  reset. **Unknown**: the current that the trimmer is set to.
+- **Measured** (bench pump, 2026-12-31): an advance of 6400 steps at 1000 steps/s turned the
+  motor once (Ryan watched it, on the second of two such advances). The driver is therefore
+  at 1/32 step, with DM0, DM1 and DM2 all high. The travel between the sensors, 84,776 steps,
+  is 13.25 turns of the motor, and the 544 steps of the usual delivery are 0.085 of a turn.
+  **Not measured**: the lead of the screw, and so the steps for one mm of travel.
 - **Lights**: the 12 V supply of the lights also feeds the Nano's VIN, and the RS-485 converter
   takes its power from the Nano's 5 V pin (Ryan, 2026-12-30). The supply's make and rating are
   **unknown**.

@@ -20,7 +20,7 @@ condensed milk diluted with water per reward.
 | `cad/Syringe_Pump_A_No_Links.step` | The whole pump as one STEP file (AP214) for any other CAD program (25 MB). |
 | `cad/parts/*.step` | One STEP file for each of the eight parts listed below. |
 | `print/*.3mf`, `print/*.stl` | Meshes of seven of those parts (all but the plywood base). The STL files are in millimetres. The 3MF files declare inches, the design's unit, which slicers read from the file. |
-| `schematic.svg` | The wiring of the control electronics, drawn from photos of one pump. Dashed lines and amber notes mark what is inferred or not known. |
+| `schematic.svg` | The wiring of the control electronics as built. The Nano and the stepper driver are drawn with every pin in each board's order, and the notes below the drawing give the part numbers. |
 | `manifest.json` | Generated record of the export: the Fusion document and version, all 97 components of the model with their counts, and the size and SHA-256 of every file. |
 
 ## Parts exported individually
@@ -65,8 +65,9 @@ These files are the design as modelled. They differ from the pumps that ran the 
 these ways:
 
 - **Stepper driver.** The model's `Stepper_Driver_Assembly` holds a generic L298N module
-  (`placa_controlador_nueva`) as a stand-in. The pumps were built with TB67S249FTG stepper
-  drivers, which is what the firmware's STEP and DIR outputs drive. The real driver's outline
+  (`placa_controlador_nueva`) as a stand-in. The pumps were built with Pololu's compact
+  TB67S249FTG carrier (Pololu item 3096), set to 1/32 step, which is what the firmware's STEP
+  and DIR outputs drive. `schematic.svg` shows its wiring. The real driver's outline
   and mounting are not in these files.
 - **Microcontroller.** The board is drawn with an Arduino Nano Every model. The pumps were
   built with LAFVIN Nano V3.0 boards (ATmega328P), which share the Nano footprint.
