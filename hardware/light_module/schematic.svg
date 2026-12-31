@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1350" height="990" viewBox="0 0 900 660" role="img">
+<title>Light module (node 21): schematic</title>
+<desc>The lights' 12 V supply feeds the Arduino Nano's VIN and the VIN+ terminal of two XY-MOS switch modules. The Nano exchanges data with an RS-485 converter on TX1 and RX0, and its 5V pin feeds the converter. D10 drives the TRIG/PWM input of the module that switches the room light, and D9 the input of the module that switches the infrared light. All grounds are joined.</desc>
+<style>
+text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #2C2C2C; }
+.title { font-size: 17px; font-weight: 600; }
+.name { font-size: 14px; font-weight: 600; }
+.sub { font-size: 11.5px; fill: #5E5E5E; }
+.pin { font-size: 12px; }
+.net { font-size: 12px; font-weight: 600; fill: #0F6E56; }
+.note { font-size: 12px; fill: #444444; }
+.q { font-size: 12px; font-weight: 600; fill: #A35A00; }
+.block { fill: #F4F4F2; stroke: #2C2C2C; stroke-width: 1.2; }
+.nano { fill: #E1F5EE; stroke: #0F6E56; stroke-width: 1.2; }
+.redm { fill: #FCEBEB; stroke: #A32D2D; stroke-width: 1.2; }
+.bluem { fill: #E6F0FB; stroke: #1F5FA8; stroke-width: 1.2; }
+.lamp { fill: #FFF8E0; stroke: #2C2C2C; stroke-width: 1.2; }
+.wire { stroke: #2C2C2C; stroke-width: 1.4; fill: none; stroke-linejoin: round; }
+.p12 { stroke: #A32D2D; }
+.p5 { stroke: #C26A00; }
+.unk { stroke-dasharray: 5 4; }
+.dot { fill: #2C2C2C; }
+.d12 { fill: #A32D2D; }
+</style>
+<rect x="0" y="0" width="900" height="660" fill="#FFFFFF"/>
+<text class="title" x="20" y="28">Light module (node 21): schematic</text>
+<text class="sub" x="300" y="28">Target design: both lights on XY-MOS modules, on D10 and D9.</text>
+
+<!-- rails -->
+<path class="wire p12" d="M95,95 V60 H800"/>
+<text class="net" x="160" y="53">+12 V</text>
+<path class="wire" d="M40,130 H20 V540 H800"/>
+<text class="net" x="160" y="557">GND</text>
+<path class="wire" d="M800,540 V552 M788,552 H812 M792,557 H808 M796,562 H804"/>
+
+<!-- 12 V supply -->
+<rect class="block" x="40" y="95" width="110" height="70" rx="4"/>
+<text class="name" x="95" y="124" text-anchor="middle">PS1</text>
+<text class="sub" x="95" y="140" text-anchor="middle">12 V supply</text>
+<text class="sub" x="95" y="154" text-anchor="middle">(the lights' supply)</text>
+<text class="pin" x="101" y="109">+</text>
+<text class="pin" x="46" y="126">−</text>
+
+<!-- bus -->
+<text class="name" x="40" y="286">Maze bus</text>
+<text class="pin" x="40" y="309">A+</text>
+<text class="pin" x="40" y="339">B−</text>
+<path class="wire" d="M66,305 H130"/>
+<path class="wire" d="M66,335 H130"/>
+
+<!-- converter -->
+<rect class="block" x="130" y="250" width="130" height="140" rx="4"/>
+<text class="name" x="195" y="270" text-anchor="middle">U2</text>
+<text class="sub" x="195" y="382" text-anchor="middle">XY-K485 converter</text>
+<text class="pin" x="136" y="309">A+</text>
+<text class="pin" x="136" y="339">B−</text>
+<text class="pin" x="254" y="289" text-anchor="end">VCC</text>
+<text class="pin" x="254" y="309" text-anchor="end">TXD</text>
+<text class="pin" x="254" y="339" text-anchor="end">RXD</text>
+<text class="pin" x="254" y="359" text-anchor="end">GND</text>
+<path class="wire p5" d="M260,285 H300 V205 H340"/>
+<path class="wire" d="M260,305 H360"/>
+<path class="wire" d="M260,335 H360"/>
+<path class="wire" d="M260,355 H300 V540"/>
+<circle class="dot" cx="300" cy="540" r="3.2"/>
+<text class="sub" x="310" y="299" text-anchor="middle">yellow</text>
+<text class="sub" x="310" y="350" text-anchor="middle">lavender</text>
+
+<!-- Nano -->
+<rect class="nano" x="360" y="170" width="140" height="260" rx="4"/>
+<text class="name" x="430" y="192" text-anchor="middle">U1</text>
+<text class="sub" x="430" y="422" text-anchor="middle">Arduino Nano</text>
+<text class="pin" x="366" y="249">5V</text>
+<text class="pin" x="366" y="309">TX1 (D1)</text>
+<text class="pin" x="366" y="339">RX0 (D0)</text>
+<text class="pin" x="366" y="399">GND</text>
+<text class="pin" x="494" y="219" text-anchor="end">VIN</text>
+<text class="pin" x="494" y="279" text-anchor="end">D10</text>
+<text class="pin" x="494" y="369" text-anchor="end">D9</text>
+<path class="wire p5" d="M360,245 H340 V205"/>
+<text class="net" x="304" y="198" style="fill:#C26A00">+5 V</text>
+<path class="wire" d="M360,395 H330 V540"/>
+<circle class="dot" cx="330" cy="540" r="3.2"/>
+<path class="wire p12" d="M500,215 H530 V60"/>
+<circle class="d12" cx="530" cy="60" r="3.2"/>
+
+<!-- Q1: room light -->
+<rect class="bluem" x="600" y="110" width="130" height="150" rx="4"/>
+<text class="name" x="665" y="130" text-anchor="middle">Q1</text>
+<text class="sub" x="665" y="146" text-anchor="middle">(XY-MOS, two D4184)</text>
+<text class="sub" x="665" y="252" text-anchor="middle">switch module</text>
+<text class="pin" x="606" y="179">TRIG/PWM</text>
+<text class="pin" x="606" y="229">VIN−</text>
+<text class="pin" x="724" y="179" text-anchor="end">VIN+</text>
+<text class="pin" x="724" y="209" text-anchor="end">OUT+</text>
+<text class="pin" x="724" y="239" text-anchor="end">OUT−</text>
+<path class="wire" d="M500,275 H560 V175 H600"/>
+<path class="wire" d="M600,225 H575 V540"/>
+<circle class="dot" cx="575" cy="540" r="3.2"/>
+<path class="wire p12" d="M730,175 H760 V60"/>
+<circle class="d12" cx="760" cy="60" r="3.2"/>
+<path class="wire" d="M730,205 H800"/>
+<path class="wire" d="M730,235 H800"/>
+<rect class="lamp" x="800" y="195" width="80" height="50" rx="4"/>
+<text class="name" x="840" y="216" text-anchor="middle">LA1</text>
+<text class="sub" x="840" y="232" text-anchor="middle">room light</text>
+
+<!-- blue module: infrared light -->
+<rect class="bluem" x="600" y="320" width="130" height="150" rx="4"/>
+<text class="name" x="665" y="340" text-anchor="middle">Q2</text>
+<text class="sub" x="665" y="462" text-anchor="middle">switch module</text>
+<text class="sub" x="665" y="356" text-anchor="middle">(XY-MOS, two D4184)</text>
+<text class="pin" x="606" y="389">TRIG/PWM</text>
+<text class="pin" x="606" y="439">VIN−</text>
+<text class="pin" x="724" y="389" text-anchor="end">VIN+</text>
+<text class="pin" x="724" y="419" text-anchor="end">OUT+</text>
+<text class="pin" x="724" y="449" text-anchor="end">OUT−</text>
+<path class="wire" d="M500,365 H550 V385 H600"/>
+<text class="sub" x="525" y="359" text-anchor="middle">blue</text>
+<path class="wire" d="M600,435 H590 V540"/>
+<circle class="dot" cx="590" cy="540" r="3.2"/>
+<path class="wire p12" d="M730,385 H770 V60"/>
+<circle class="d12" cx="770" cy="60" r="3.2"/>
+<path class="wire" d="M730,415 H800"/>
+<path class="wire" d="M730,445 H800"/>
+<rect class="lamp" x="800" y="405" width="80" height="50" rx="4"/>
+<text class="name" x="840" y="426" text-anchor="middle">LA2</text>
+<text class="sub" x="840" y="442" text-anchor="middle">infrared light</text>
+
+<!-- notes -->
+<text class="note" x="20" y="590">1. Design for the new lights sketch: register 0 sets the room light on D10, register 1 the infrared light on D9, each 0 to 255 by PWM.</text>
+<text class="note" x="20" y="608">2. Each XY-MOS module switches the negative side of its light (OUT−). VIN+ and OUT+ are joined on the module. Ground reaches it through VIN−.</text>
+<text class="note" x="20" y="626">3. Signal pads J1, component side up, screw terminals at the top, left to right: TRIG/PWM, TRIG/PWM, GND, GND (square pad).</text>
+<text class="note" x="20" y="644">4. As built on 2026-12-30 the room light is on D3 through a red single-transistor module. See Docs/rig_facts.md, section 3.2.</text>
+</svg>
