@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maze board bench</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --text: #1f1f1d; --muted: #6b6a66; --line: #dddbd3;
+    --accent: #0f6e56; --accent-text: #ffffff; --bad: #a32d2d; --good: #3b6d11;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a; --card: #272725; --text: #ecebe6; --muted: #a3a29c; --line: #3b3b38;
+      --accent: #5dcaa5; --accent-text: #04342c; --bad: #f09595; --good: #97c459;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: var(--bg); color: var(--text);
+         font: 15px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+  p.lead { margin: 0 0 16px; color: var(--muted); }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px;
+         max-width: 1100px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+            padding: 14px 16px; }
+  section.wide { grid-column: 1 / -1; }
+  label { color: var(--muted); font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  input[type=number], select { font: inherit; padding: 5px 8px; border: 1px solid var(--line);
+         border-radius: 6px; background: var(--bg); color: var(--text); }
+  input[type=number] { width: 84px; }
+  input[type=range] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+  button { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
+           background: var(--bg); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  td.num { font-variant-numeric: tabular-nums; width: 70px; }
+  .value { font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+  #link { font-weight: 600; }
+  #link.on { color: var(--good); }
+  #link.off { color: var(--bad); }
+  #log { height: 150px; overflow-y: auto; margin: 0; font: 13px/1.45 ui-monospace, Menlo, monospace;
+         white-space: pre-wrap; color: var(--muted); }
+  .note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<h1>Maze board bench</h1>
+<p class="lead">One board with the new firmware, on an RS-485 adapter or on the Nano's own USB port.</p>
+<main>
+
+<section>
+  <h2>Connection</h2>
+  <div class="row">
+    <label for="port">Port</label>
+    <select id="port"></select>
+    <button id="refresh-ports">Refresh</button>
+  </div>
+  <div class="row">
+    <label for="node">Node</label>
+    <input type="number" id="node" value="21" min="1" max="247">
+    <label><input type="checkbox" id="settle"> Nano's own USB port (resets the board, waits 2.5 s)</label>
+  </div>
+  <div class="row">
+    <button class="primary" id="connect">Connect</button>
+    <button id="disconnect">Disconnect</button>
+    <span id="link" class="off">Not connected</span>
+  </div>
+  <div class="row">
+    <label for="host-rate">Computer's baud rate</label>
+    <select id="host-rate"></select>
+    <button id="find">Find the board's rate</button>
+  </div>
+</section>
+
+<section>
+  <h2>Lights</h2>
+  <div class="row">
+    <label for="light0" style="width:96px">Room (D10)</label>
+    <input type="range" id="light0" min="0" max="255" value="0">
+    <span class="value" id="light0-value">0</span>
+    <button data-off="0">Off</button>
+  </div>
+  <div class="row">
+    <label for="light1" style="width:96px">Infrared (D9)</label>
+    <input type="range" id="light1" min="0" max="255" value="0">
+    <span class="value" id="light1-value">0</span>
+    <button data-off="1">Off</button>
+  </div>
+  <div class="row">
+    <label for="raw-register">Write register</label>
+    <input type="number" id="raw-register" value="1" min="0" max="35">
+    <label for="raw-value">value</label>
+    <input type="number" id="raw-value" value="300" min="0" max="65535">
+    <button id="raw-write">Write</button>
+  </div>
+  <p class="note">A value above 255 on register 0 or 1 should be refused with error 3.</p>
+</section>
+
+<section>
+  <h2>Status</h2>
+  <div class="row">
+    <button id="read-status">Read now</button>
+    <label><input type="checkbox" id="auto" checked> Read every second</label>
+  </div>
+  <table>
+    <thead><tr><th>Reg</th><th>Name</th><th>Value</th><th>Meaning</th></tr></thead>
+    <tbody id="status-rows"></tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Baud rate trial</h2>
+  <div class="row">
+    <label for="trial-rate">Rate to try</label>
+    <select id="trial-rate"></select>
+    <label for="trial-time">for</label>
+    <input type="number" id="trial-time" value="60" min="10" max="300">
+    <label>s</label>
+  </div>
+  <div class="row">
+    <button class="primary" id="trial-start">Start trial</button>
+    <button id="trial-save">Keep and save</button>
+    <button id="trial-end">End trial</button>
+  </div>
+  <div class="row">
+    <button id="sweep">Test all five rates</button>
+    <span class="note" id="sweep-note">About 20 s. Nothing is saved.</span>
+  </div>
+  <table>
+    <thead><tr><th>Rate</th><th>Failed</th><th>Time each</th></tr></thead>
+    <tbody id="sweep-rows"><tr><td colspan="3" class="note">Not run yet</td></tr></tbody>
+  </table>
+  <p class="note">A trial that is not saved ends by itself. The board then returns to its stored rate with error 10.</p>
+</section>
+
+<section>
+  <h2>Time-outs and stored settings</h2>
+  <div class="row">
+    <label for="t29" style="width:120px">Response (40–500)</label>
+    <input type="number" id="t29" min="0" max="65535"><label>ms</label>
+  </div>
+  <div class="row">
+    <label for="t30" style="width:120px">Byte (5–500)</label>
+    <input type="number" id="t30" min="0" max="65535"><label>ms</label>
+  </div>
+  <div class="row">
+    <label for="t31" style="width:120px">Stream (5–1000)</label>
+    <input type="number" id="t31" min="0" max="65535"><label>ms</label>
+  </div>
+  <div class="row">
+    <button id="apply-timeouts">Apply</button>
+    <button id="save">Save to the board</button>
+    <button id="defaults">Restore defaults</button>
+  </div>
+  <div class="row">
+    <button id="cut">Measure the deaf time</button>
+    <span id="cut-result" class="note">Sends cut frames and finds how soon the board answers again. About a minute.</span>
+  </div>
+</section>
+
+<section class="wide">
+  <h2>Log</h2>
+  <pre id="log"></pre>
+</section>
+
+</main>
+<script>
+const RATES = {1: 9600, 2: 19200, 3: 38400, 4: 57600, 5: 115200};
+const NAMES = ['State', 'Completed', 'Refused', 'Last error', 'Restarts', 'Version',
+  'Uptime, low half', 'Uptime, high half', 'Board type', 'Response time-out',
+  'Byte time-out', 'Stream time-out', 'Settings command', 'Baud trial', 'Trial time',
+  'Baud rate'];
+const ERRORS = ['none', 'busy', 'unknown command', 'value out of range', 'pump at its limit',
+  'syringe empty', 'a button is held', 'stopped by the maximum time', 'blocked',
+  'saved settings damaged', 'baud trial ended, stored rate back'];
+const BOARDS = ['test sketch', 'barrier', 'pump', 'lights'];
+const $ = (id) => document.getElementById(id);
+let connected = false;
+let busy = false;
+let registers = {};
+
+function log(text) {
+  const time = new Date().toLocaleTimeString();
+  $('log').textContent += `${time}  ${text}\n`;
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+async function api(name, body = {}, quiet = false) {
+  if (busy && quiet) { return null; }
+  while (busy) { await new Promise((resolve) => setTimeout(resolve, 50)); }
+  busy = true;
+  try {
+    const response = await fetch(`/api/${name}`, {method: 'POST', body: JSON.stringify(body)});
+    const result = await response.json();
+    if (result.error) {
+      if (!quiet) { log(`${name}: ${result.error}`); }
+      if (name === 'status') { showLink(connected, 'no answer'); }
+      return null;
+    }
+    if (!quiet) { log(`${name}: ok`); }
+    apply(result);
+    return result;
+  } catch (problem) {
+    log(`${name}: ${problem}`);
+    return null;
+  } finally {
+    busy = false;
+  }
+}
+
+function showLink(isConnected, note) {
+  connected = isConnected;
+  $('link').className = isConnected && !note ? 'on' : 'off';
+  $('link').textContent = isConnected ? (note ? `Connected, ${note}` : 'Connected') : 'Not connected';
+}
+
+function meaning(register, value) {
+  switch (register) {
+    case 20: return value === 0 ? 'idle' : value === 100 ? 'fault' : 'busy';
+    case 23: return ERRORS[value] ?? '';
+    case 26: return `${registers[26] + 65536 * registers[27]} s since power-up`;
+    case 28: return BOARDS[value] ?? '';
+    case 29: case 30: case 31: return 'ms';
+    case 33: return value === 0 ? 'no trial' : `trial at ${RATES[value] ?? '?'}`;
+    case 34: return 's';
+    case 35: return `${RATES[value] ?? '?'} baud`;
+    default: return '';
+  }
+}
+
+function apply(result) {
+  if ('connected' in result) { showLink(result.connected, result.note); }
+  if (result.note) { log(result.note); }
+  if (result.rate) { $('host-rate').value = result.rate; }
+  if (result.ports) {
+    $('port').innerHTML = result.ports.map(
+      (p) => `<option value="${p.device}">${p.device} (${p.description})</option>`).join('');
+  }
+  if (result.sweep) {
+    $('sweep-rows').innerHTML = result.sweep.map((row) =>
+      `<tr><td class="num">${row.rate}</td><td>${row.failed} of ${row.of}</td>` +
+      `<td>${row.ms.toFixed(1)} ms</td></tr>`).join('');
+  }
+  if ('deaf_ms' in result) {
+    const firstAnswer = result.cut.find((row) => row[1] > 0);
+    $('cut-result').textContent = result.deaf_ms === null
+      ? 'Still deaf at the longest delay tried.'
+      : `Deaf for up to ${result.deaf_ms} ms. First answer at ${firstAnswer[0]} ms.`;
+    log('cut frame, delay in ms: answered of ' + result.tries + '\n  ' +
+      result.cut.map((row) => `${row[0]}: ${row[1]}`).join(', '));
+  }
+  if (!result.registers) { return; }
+  registers = result.registers;
+  $('status-rows').innerHTML = NAMES.map((name, i) => {
+    const register = 20 + i;
+    const value = registers[register];
+    return `<tr><td class="num">${register}</td><td>${name}</td>` +
+      `<td class="num">${value}</td><td>${meaning(register, value)}</td></tr>`;
+  }).join('');
+  for (const light of [0, 1]) {
+    if (document.activeElement !== $(`light${light}`)) { $(`light${light}`).value = registers[light]; }
+    $(`light${light}-value`).textContent = registers[light];
+  }
+  for (const register of [29, 30, 31]) {
+    if (document.activeElement !== $(`t${register}`)) { $(`t${register}`).value = registers[register]; }
+  }
+  if (document.activeElement !== $('trial-time')) { $('trial-time').value = registers[34]; }
+}
+
+for (const [code, rate] of Object.entries(RATES)) {
+  $('trial-rate').add(new Option(`${rate}`, code));
+  $('host-rate').add(new Option(`${rate}`, rate));
+}
+$('trial-rate').value = 4;
+
+$('refresh-ports').onclick = () => api('ports');
+$('connect').onclick = () => api('connect', {
+  port: $('port').value, node: $('node').value, settle: $('settle').checked ? 2.5 : 0});
+$('disconnect').onclick = () => api('disconnect');
+$('host-rate').onchange = () => api('host_rate', {rate: $('host-rate').value});
+$('find').onclick = () => api('find');
+$('read-status').onclick = () => api('status');
+for (const light of [0, 1]) {
+  $(`light${light}`).oninput = () => { $(`light${light}-value`).textContent = $(`light${light}`).value; };
+  $(`light${light}`).onchange = () => api('write', {register: light, value: $(`light${light}`).value});
+}
+for (const button of document.querySelectorAll('[data-off]')) {
+  button.onclick = () => api('write', {register: button.dataset.off, value: 0});
+}
+$('raw-write').onclick = () => api('write', {
+  register: $('raw-register').value, value: $('raw-value').value});
+$('apply-timeouts').onclick = async () => {
+  for (const register of [29, 30, 31]) {
+    await api('write', {register, value: $(`t${register}`).value});
+  }
+};
+$('save').onclick = () => api('save');
+$('defaults').onclick = () => api('defaults');
+$('trial-start').onclick = async () => {
+  if (await api('write', {register: 34, value: $('trial-time').value})) {
+    await api('trial', {code: $('trial-rate').value});
+  }
+};
+$('trial-save').onclick = () => api('save');
+$('trial-end').onclick = () => api('end_trial');
+$('sweep').onclick = () => { log('testing all five rates, about 20 s'); api('sweep'); };
+$('cut').onclick = () => { log('measuring the deaf time, about a minute'); api('cut'); };
+
+setInterval(() => {
+  if (connected && $('auto').checked && !busy) { api('status', {}, true); }
+}, 1000);
+api('ports');
+</script>
+</body>
+</html>

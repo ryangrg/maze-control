@@ -5,17 +5,18 @@ light board, all on one Modbus RTU bus. The rules for the code are in
 `Docs/firmware_standard.md`. What the three kinds of board share is in
 `Docs/firmware_common.md`. Measured facts about the boards are in `Docs/rig_facts.md`.
 
-**Status, 2026-12-27:** the maze runs the sketches in `legacy/`. The new firmware is being
-built here, `lib/MazeBus` first. `MazeBus.h` and its test sketch compile and pass their unit
-tests. Nothing new has run on a board.
+**Status, 2026-12-30:** the maze runs the sketches in `legacy/`. The new firmware is being
+built here, `lib/MazeBus` first. `MazeBus.h`, its test sketch and the lights sketch compile, and
+`MazeBus.h` passes its unit tests. Nothing new has run on a board.
 
 | Path | Content |
 |---|---|
 | `platformio.ini` | The board, the pinned core and libraries, one environment for each build |
 | `lib/MazeBus/` | The bus code every board uses |
 | `src/bus_test/` | The test sketch for `MazeBus`: a board with no hardware of its own |
-| `src/lights/`, `src/barrier/`, `src/pump/` | One `main.cpp` for each kind of board (not yet written) |
-| `bench/` | Bench tests for one board on an RS-485 adapter (not yet written) |
+| `src/lights/` | The light board's sketch |
+| `src/barrier/`, `src/pump/` | One `main.cpp` for each kind of board (not yet written) |
+| `bench/` | Bench tests for one board on an RS-485 adapter or the Nano's USB: `bench.py` on the command line, `bench_gui.py` as a page in the browser |
 | `test/` | Unit tests of `MazeBus` that run on a computer, and stand-ins for the Arduino libraries |
 | `legacy/` | The sketches the maze runs today, an earlier draft, and the v2 rewrite of 2026-12-23 |
 

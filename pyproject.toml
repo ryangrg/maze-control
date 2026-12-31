@@ -60,6 +60,8 @@ max-complexity = 10
 [tool.ruff.lint.per-file-ignores]
 # The harness prints its progress and results to the terminal by design
 "Ubuntu/sim/*" = ["T20"]
+# The bench script prints its results to the terminal by design
+"Arduino/bench/*" = ["T20"]
 # Check scripts compare results with literal expected values
 "Ubuntu/sim/*_check.py" = ["T20", "PLR2004", "S101"]  # S101: a check script asserts
 "checks/*_check.py" = ["T20", "PLR2004", "S", "ANN", "E402"]  # runs as root in a container, on a disk image

@@ -48,6 +48,9 @@ Measured 2026-12-22 with `Ubuntu/mazecontrol/bus_timing.py`, reads of register 0
 - **Measured**: the FTDI adapter's latency timer is 16 ms, the factory default
   (`/sys/bus/usb-serial/devices/ttyUSB0/latency_timer`). The adapter holds received bytes
   for up to that long before it hands them to the computer.
+- **Read** (the rig's USB device list, 2026-12-30): the adapter's chip is an FTDI FT232R
+  (USB vendor 0403, product 6001), the same chip as in the bench adapter on the Mac. Its
+  latency timer was at 16 ms again on that day.
 - **Measured**: with the timer at 16 ms, a read through minimalmodbus with the control
   program's settings takes 27 to 32 ms. The answer is complete at most 24 ms after the
   request.
@@ -295,7 +298,7 @@ Checked 2026-12-22.
 ## 3. Boards and parts
 
 Added 2026-12-27 from Ryan's product documents and photos of two bench set-ups, one actuator
-and one pump. The light board was not photographed.
+and one pump. A photo of the light board followed on 2026-12-30.
 
 ### 3.1 RS-485 converter, on every board seen
 
@@ -317,6 +320,27 @@ and one pump. The light board was not photographed.
   50 us wait before and after. Every use of the pin is skipped when its number is -1, so
   `RS485.setPins(1, -1, -1)` before the bus starts leaves D2 untouched: an input, as after a
   reset. The receive-enable pin is already -1 on an AVR board. Not yet measured on a board.
+- **Measured** (bench, 2026-12-30, two ACEIRMC units from the same purchase): the four-lead
+  cable that plugs into the converter's keyed socket has its colours reversed. The red lead
+  comes from GND and the black lead from VCC. Wired by colour, one unit had 5 V across it
+  backwards twice. It became hot within seconds and gave off a smell, and it was set aside
+  untested. Wire a converter by the labels printed beside its socket, never by lead colour.
+- **Measured** (bench, 2026-12-30, the second unit wired by its labels, a USB RS-485 adapter on
+  the Mac, the lights sketch on a Nano as node 21, about 20 cm of wire, no termination, 5 V
+  from a breadboard supply): the board answered at all five baud rates of the trial with 0
+  failures in 200 exchanges each. The mean time for one read of four registers was 38 ms at
+  9600, 22 ms at 19200 and 38400, 21 ms at 57600 and 15 ms at 115200. These times include the
+  adapter's own delay on the Mac, which was not measured apart.
+- **Measured** (same bench): a trial at 57600 that was not saved ended after its 10 s and the
+  board returned to 9600 with error 10. A trial at 38400 that was saved was kept, and the
+  defaults command returned the board to 9600. Brightness changes were accepted, and 300 was
+  refused with error 3.
+- **Measured** (same bench, 9600 baud, time-outs 50, 10 and 10 ms): a request with its last
+  two bytes missing was followed, after a set delay, by a whole request. With no delay the
+  board did not answer (0 of 3). With a delay of 5 ms or more, in 5 ms steps up to 150 ms, it
+  answered every time (3 of 3 at each delay). The delay runs from the end of the computer's
+  write call, so the adapter's buffering adds a few ms of uncertainty. The board is therefore
+  deaf for less than about 10 ms after a cut frame, which agrees with the 10 ms byte time-out.
 - **Inferred**: a multimeter on a bare D2 reads about 0 V in both cases. With 10 kohm from D2 to
   the 5 V pin it reads 5 V when D2 is released and 0 V when the library drives it.
 
@@ -339,6 +363,15 @@ and one pump. The light board was not photographed.
 - **Inferred**: the diode stops the board's 5 V from feeding the USB port, and the two
   resistors sit between the USB chip and D0 and D1. The processor's clock part looks like a
   ceramic resonator, which is less accurate than a crystal. None of these was measured.
+- **Measured** (bench Nano at home, 2026-12-30, upload tool and a serial probe): its bootloader
+  answers at 115200 baud and not at 57600, so it is the new bootloader. PlatformIO's
+  `nanoatmega328` entry uploads at 57600 and fails on it. The upload worked with avrdude at
+  115200. Its USB chip appears on a Mac as `usbserial-` with no driver installed. Which
+  bootloader the maze's Nanos have is **unknown**.
+- **Measured** (same board, 2026-12-30): the new lights sketch answers Modbus requests sent over
+  the Nano's own USB port at 9600 baud, with nothing on D0 and D1. Opening the port resets the
+  board, so the first request must wait about 2.5 s. Registers 20 to 35 read as designed, a
+  brightness of 40 was accepted and one of 300 was refused with error 3.
 - **Unknown**: the regulator's type (its marking is not readable), and whether every Nano
   on the maze is this version.
 - **Barrier: VIN is fed 12 V from the motor supply** (Ryan, 2026-12-27). **Read** (photo): a
@@ -362,7 +395,42 @@ and one pump. The light board was not photographed.
   and to the driver (green). The white leads of the buttons and the light return to ground there.
 - **Unknown** (pump): the wiring of the driver's enable, sleep and microstep pins, and whether
   the red light has a series resistor. The wiring diagram has not been found.
-- **Lights**: the source and the voltage on VIN are **unknown**.
+- **Lights**: the 12 V supply of the lights also feeds the Nano's VIN, and the RS-485 converter
+  takes its power from the Nano's 5 V pin (Ryan, 2026-12-30). The supply's make and rating are
+  **unknown**.
+- **Read** (photo of the light board, 2026-12-30): the Nano sits in a grey holder on a wooden
+  base with two different switch modules. One is a red single-transistor module with a
+  three-pin header marked SIG, VCC and GND, a transistor in a tall package with a metal tab,
+  and two blue two-way screw terminals. The other is a blue module with small surface-mounted
+  transistors and two blue two-way screw terminals. Red and black supply leads reach both
+  modules, some through blue splice connectors.
+- **Inferred** (same photo, from the look of the parts): the red module is the common IRF520
+  switch module and the blue one the common two-transistor PWM switch module. The part
+  markings are not readable in the photo.
+- **Read** (old lights sketch): the room light is on D3 and the infrared light on D9.
+- **Inferred** (same photo, enlarged): a yellow and a lavender lead sit at one end of the Nano's
+  digital pin row, which Ryan gives as the converter's leads on TX1 and RX0. Counted from that
+  end, the blue module's blue signal lead is about four pins from the USB end, which is D9. The
+  count is uncertain by one pin, but D9 is the only pin near there that the old sketch drives.
+  Ryan confirmed D9 on 2026-12-30. By the old sketch the blue module therefore switches the
+  infrared light. Ryan also confirmed that day that the room light's signal is on D3, which
+  leaves the red module for the room light. Which light each module's output terminals lead
+  to has not been traced on the board.
+- **Read** (photo of a spare blue module, 2026-12-30): two transistors marked `D4184` with the
+  Alpha and Omega Semiconductor logo, labelled Q1 and Q2, with resistors R1 to R3, an indicator
+  LED and a row of unpopulated pads J1 for the signal input. Ryan read `XY-MOS` on the back of
+  the board. **Inferred**: the part is the AOD4184, a transistor made to switch on fully from
+  a 5 V signal, and the two are wired in parallel as on other XY-MOS boards.
+- **Read** (photo of the back of the same spare, 2026-12-30): the board is marked `XY-MOS`.
+  The screw terminals are `VIN+` and `VIN-` on one block and `OUT+` and `OUT-` on the other.
+  The pads of J1 are marked `GND` (the half with the square pad) and `TRIG/PWM`. Each half has
+  two header-pitch pads and one larger hole, all three joined. Seen from the component side
+  with the screw terminals at the top, J1 reads from left to right: TRIG/PWM, TRIG/PWM, GND,
+  GND. The resistors are marked 223, 510 and 103.
+- **Inferred** (same photos): `VIN+` and `OUT+` are joined by one copper area, so the
+  transistors switch the negative side of the load (`OUT-`).
+- **Unknown**: the red module's part marking, and where the RS-485 converter
+  sits (it is not visible in the photo).
 - **Unknown**: the voltage on any board's VIN or 5 V pin. Not measured.
 - **Read** (LAFVIN's store page and its tutorial downloads, 2026-12-27): the maker gives the
   same processor and USB chip, and an external supply of 5 to 12 V. It lists no schematic,
@@ -379,6 +447,45 @@ and one pump. The light board was not photographed.
 - **Read** (PA-15 data sheet): limit switches inside the actuator, not adjustable, with no
   feedback signal. No-load and full-load current are 2.0 and 9.0 A at 12 V, 1.0 and 4.5 A at
   24 V. Duty cycle 20 % (4 minutes on, 16 off).
+- **Read** (PA-15 data sheet, 2026-12-30): three versions, by rated load. Speed is in inches per
+  second. The current figures above are the same for all three.
+
+  | Rated load (lb) | Speed, no load | Speed, full load |
+  |---|---|---|
+  | 11 | 9.05 | 4.70 |
+  | 22 | 5.50 | 4.00 |
+  | 33 | 3.20 | 2.00 |
+
+  Brushed DC motor, ACME screw, noise below 45 dB, IP54, -25 to 65 °C. Case outside diameter
+  2.16 in. Hole-to-hole length retracted is the stroke plus 8.93 in. The connector is a 2-pin
+  Molex Mini-Fit Jr receptacle 39-01-2025 (pin 1 M-, pin 2 M+).
+- **Read** (data sheet, exploded diagram and parts list, pages 7 and 8): the motor is built into
+  the tube: an enclosure with the stator, a rotor, two brushes on a brush-holder PCB, a bearing
+  at each end, and a motor support ring that holds it in the case. The parts list has no gears.
+  The rotor shaft joins the threaded shaft through one drive pin. Two limit switches and two
+  diodes sit on a limit switch base between the motor and the shaft base.
+- **Read** (Progressive Automations product page, 2026-12-30): the standard PA-15 has a 1:1 gear
+  ratio and a 12 VDC motor. 24, 36 and 48 VDC are custom orders.
+- **Read** (Progressive Automations repair guide of 2022-02-10, archived copy, 2026-12-30): the
+  motor is a unit that can be replaced. To take it out: unscrew the wire relief (14 mm wrench)
+  and the end cap (20 mm), loosen two Allen screws and unscrew the motor retaining ring, remove
+  three Phillips screws and the shaft seal at the rod end, and push the mechanism out of the
+  tube. Unscrew the stroke rod, unsolder the two wires at the limit switch block, remove its two
+  screws and two spacers, and punch out the pin that joins the lead screw to the motor shaft.
+  The motor's wires pass through the limit switch block, so the switches are in the motor
+  circuit. Positive on the actuator's red lead extends the rod. Opening the actuator voids the
+  warranty.
+- **Read** (Ryan's draft forum post of 2020-07-27, in his Barrier Maze folder under
+  `Forum Posts`): the plan was 16 PA-15-11 actuators, the 11 lb version, on Mean Well LRS-350-12
+  supplies. **Unknown**: whether the actuators bought are that version, and their stroke. No
+  invoice for them is in that folder. The label on an actuator would settle both.
+- **Inferred**: with no gearing, the three versions differ in the screw or in the motor winding.
+- **Unknown**: the motor's part number, diameter, length, speed, shaft diameter and pin size.
+  None is published. No electrical schematic is published either.
+- Sources: the data sheet at
+  `https://cdn.shopify.com/s/files/1/0061/7735/7891/files/PA-15_Data_Sheet.pdf`. The repair
+  guide is gone from the maker's site. The copy is at
+  `https://web.archive.org/web/20241106235217/https://www.progressiveautomations.com/blogs/how-to/how-to-repair-your-pa-15-high-speed-linear-actuator`.
 - The motor supply is 12 V (Ryan, 2026-12-27).
 - **Unknown**: whether every barrier uses a PA-15, and whether a
   barrier's stroke ends at the actuator's limit switch or before it.

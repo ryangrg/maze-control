@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="870" viewBox="0 0 680 580" role="img">
+<title>Arduino Nano pin layout with the bench connections</title>
+<desc>The Nano is seen from above with the USB connector at the top. The left row runs D13, 3V3, AREF, A0 to A7, 5V, RST, GND, VIN. The right row runs D12 down to D2, then GND, RST, RX0 and TX1. The converter's VCC and GND go to the left row's 5V and GND, and its RXD and TXD go to RX0 and TX1 at the bottom right. D10 and D9 each feed an LED through a resistor, and both LEDs return to the right row's GND.</desc>
+<style>
+text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; }
+.th { font-size: 14px; font-weight: 500; fill: #085041; }
+.ts { font-size: 12px; fill: #0F6E56; }
+.board { fill: #E1F5EE; stroke: #0F6E56; stroke-width: 0.5; }
+.part { fill: #F4F4F2; stroke: #878787; stroke-width: 0.5; }
+.part-t { font-size: 14px; font-weight: 500; fill: #2C2C2C; }
+.part-s { font-size: 12px; fill: #5E5E5E; }
+.red { fill: #FCEBEB; stroke: #A32D2D; stroke-width: 0.5; }
+.red-t { font-size: 14px; font-weight: 500; fill: #791F1F; }
+.red-s { font-size: 12px; fill: #A32D2D; }
+.wire { stroke: #5E5E5E; stroke-width: 1.5; fill: none; }
+</style>
+<rect x="0" y="0" width="680" height="580" fill="#FFFFFF"/>
+<rect class="board" x="310" y="28" width="60" height="22" rx="3"/>
+<text class="ts" x="340" y="39" text-anchor="middle" dominant-baseline="central">USB</text>
+<rect class="board" x="260" y="50" width="160" height="420" rx="6"/>
+<text class="th" x="340" y="64" text-anchor="middle" dominant-baseline="central">Arduino Nano</text>
+<text class="ts" x="272" y="80" dominant-baseline="central">D13</text>
+<text class="ts" x="272" y="106" dominant-baseline="central">3V3</text>
+<text class="ts" x="272" y="132" dominant-baseline="central">AREF</text>
+<text class="ts" x="272" y="158" dominant-baseline="central">A0</text>
+<text class="ts" x="272" y="184" dominant-baseline="central">A1</text>
+<text class="ts" x="272" y="210" dominant-baseline="central">A2</text>
+<text class="ts" x="272" y="236" dominant-baseline="central">A3</text>
+<text class="ts" x="272" y="262" dominant-baseline="central">A4</text>
+<text class="ts" x="272" y="288" dominant-baseline="central">A5</text>
+<text class="ts" x="272" y="314" dominant-baseline="central">A6</text>
+<text class="ts" x="272" y="340" dominant-baseline="central">A7</text>
+<text class="th" x="272" y="366" dominant-baseline="central">5V</text>
+<text class="ts" x="272" y="392" dominant-baseline="central">RST</text>
+<text class="th" x="272" y="418" dominant-baseline="central">GND</text>
+<text class="ts" x="272" y="444" dominant-baseline="central">VIN</text>
+<text class="ts" x="408" y="80" text-anchor="end" dominant-baseline="central">D12</text>
+<text class="ts" x="408" y="106" text-anchor="end" dominant-baseline="central">D11</text>
+<text class="th" x="408" y="132" text-anchor="end" dominant-baseline="central">D10</text>
+<text class="th" x="408" y="158" text-anchor="end" dominant-baseline="central">D9</text>
+<text class="ts" x="408" y="184" text-anchor="end" dominant-baseline="central">D8</text>
+<text class="ts" x="408" y="210" text-anchor="end" dominant-baseline="central">D7</text>
+<text class="ts" x="408" y="236" text-anchor="end" dominant-baseline="central">D6</text>
+<text class="ts" x="408" y="262" text-anchor="end" dominant-baseline="central">D5</text>
+<text class="ts" x="408" y="288" text-anchor="end" dominant-baseline="central">D4</text>
+<text class="ts" x="408" y="314" text-anchor="end" dominant-baseline="central">D3</text>
+<text class="ts" x="408" y="340" text-anchor="end" dominant-baseline="central">D2</text>
+<text class="th" x="408" y="366" text-anchor="end" dominant-baseline="central">GND</text>
+<text class="ts" x="408" y="392" text-anchor="end" dominant-baseline="central">RST</text>
+<text class="th" x="408" y="418" text-anchor="end" dominant-baseline="central">RX0 (D0)</text>
+<text class="th" x="408" y="444" text-anchor="end" dominant-baseline="central">TX1 (D1)</text>
+<line class="wire" x1="180" y1="366" x2="260" y2="366"/>
+<line class="wire" x1="180" y1="418" x2="260" y2="418"/>
+<path class="wire" d="M180 496 L450 496 L450 418 L420 418"/>
+<path class="wire" d="M180 522 L470 522 L470 444 L420 444"/>
+<path class="wire" d="M420 132 L432 132 L432 100 L450 100"/>
+<path class="wire" d="M420 158 L440 158 L440 190 L450 190"/>
+<line class="wire" x1="520" y1="100" x2="545" y2="100"/>
+<line class="wire" x1="520" y1="190" x2="545" y2="190"/>
+<path class="wire" d="M635 100 L652 100 L652 366 L420 366"/>
+<line class="wire" x1="635" y1="190" x2="652" y2="190"/>
+<rect class="board" x="40" y="300" width="140" height="246" rx="6"/>
+<text class="th" x="110" y="320" text-anchor="middle" dominant-baseline="central">RS-485 converter</text>
+<text class="ts" x="110" y="338" text-anchor="middle" dominant-baseline="central">A+, B− to the adapter</text>
+<text class="ts" x="172" y="366" text-anchor="end" dominant-baseline="central">VCC</text>
+<text class="ts" x="172" y="418" text-anchor="end" dominant-baseline="central">GND</text>
+<text class="ts" x="172" y="496" text-anchor="end" dominant-baseline="central">RXD</text>
+<text class="ts" x="172" y="522" text-anchor="end" dominant-baseline="central">TXD</text>
+<rect class="part" x="450" y="78" width="70" height="44" rx="6"/>
+<text class="part-t" x="485" y="100" text-anchor="middle" dominant-baseline="central">330 Ω</text>
+<rect class="part" x="450" y="168" width="70" height="44" rx="6"/>
+<text class="part-t" x="485" y="190" text-anchor="middle" dominant-baseline="central">330 Ω</text>
+<rect class="part" x="545" y="72" width="90" height="56" rx="6"/>
+<text class="part-t" x="590" y="91" text-anchor="middle" dominant-baseline="central">White LED</text>
+<text class="part-s" x="590" y="109" text-anchor="middle" dominant-baseline="central">long leg left</text>
+<rect class="red" x="545" y="162" width="90" height="56" rx="6"/>
+<text class="red-t" x="590" y="181" text-anchor="middle" dominant-baseline="central">Red LED</text>
+<text class="red-s" x="590" y="199" text-anchor="middle" dominant-baseline="central">long leg left</text>
+<text class="part-s" x="40" y="566" dominant-baseline="central">USB-powered wiring. With the breadboard module: 5V pin and converter VCC both go to the module's 5 V rail.</text>
+</svg>

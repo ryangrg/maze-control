@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1350" height="930" viewBox="0 0 900 620" role="img">
+<title>Dummy light module: schematic</title>
+<desc>A 5 V supply feeds a rail that powers the Arduino Nano's 5V pin and the RS-485 converter's VCC. The converter's TXD goes to the Nano's TX1 (D1) and its RXD to RX0 (D0). The converter's A+ and B- go to a USB RS-485 adapter on the computer. D10 drives a white LED and D9 a red LED, each through a 330 ohm resistor to ground. All grounds are joined.</desc>
+<style>
+text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #2C2C2C; }
+.title { font-size: 17px; font-weight: 600; }
+.name { font-size: 14px; font-weight: 600; }
+.sub { font-size: 11.5px; fill: #5E5E5E; }
+.pin { font-size: 12px; }
+.net { font-size: 12px; font-weight: 600; fill: #0F6E56; }
+.note { font-size: 12px; fill: #444444; }
+.block { fill: #F4F4F2; stroke: #2C2C2C; stroke-width: 1.2; }
+.nano { fill: #E1F5EE; stroke: #0F6E56; stroke-width: 1.2; }
+.wire { stroke: #2C2C2C; stroke-width: 1.4; fill: none; stroke-linejoin: round; }
+.power { stroke: #A32D2D; }
+.sym { stroke: #2C2C2C; stroke-width: 1.4; fill: none; stroke-linejoin: round; }
+.dot { fill: #2C2C2C; }
+.pdot { fill: #A32D2D; }
+</style>
+<rect x="0" y="0" width="900" height="620" fill="#FFFFFF"/>
+<text class="title" x="20" y="28">Dummy light module: schematic</text>
+<text class="sub" x="290" y="28">Bench stand-in for the maze's light board (node 21). As tested 2026-12-30.</text>
+
+<!-- rails -->
+<path class="wire power" d="M95,90 V60 H460"/>
+<text class="net" x="180" y="53">+5 V</text>
+<path class="wire" d="M40,125 H20 V500 H850"/>
+<text class="net" x="180" y="517">GND</text>
+
+<!-- 5 V supply -->
+<rect class="block" x="40" y="90" width="110" height="70" rx="4"/>
+<text class="name" x="95" y="118" text-anchor="middle">PS1</text>
+<text class="sub" x="95" y="134" text-anchor="middle">5 V supply</text>
+<text class="sub" x="95" y="148" text-anchor="middle">(breadboard module)</text>
+<text class="pin" x="101" y="104">+</text>
+<text class="pin" x="46" y="121">−</text>
+
+<!-- USB RS-485 adapter -->
+<rect class="block" x="40" y="250" width="120" height="80" rx="4"/>
+<text class="name" x="52" y="272">J1</text>
+<text class="sub" x="52" y="290">USB RS-485</text>
+<text class="sub" x="52" y="304">adapter, to</text>
+<text class="sub" x="52" y="318">the computer</text>
+<text class="pin" x="154" y="279" text-anchor="end">A+</text>
+<text class="pin" x="154" y="309" text-anchor="end">B−</text>
+<path class="wire" d="M160,275 H240"/>
+<path class="wire" d="M160,305 H240"/>
+<text class="sub" x="200" y="268" text-anchor="middle">bus pair</text>
+
+<!-- RS-485 converter -->
+<rect class="block" x="240" y="220" width="130" height="140" rx="4"/>
+<text class="name" x="305" y="240" text-anchor="middle">U2</text>
+<text class="sub" x="305" y="352" text-anchor="middle">XY-K485 converter</text>
+<text class="pin" x="246" y="279">A+</text>
+<text class="pin" x="246" y="309">B−</text>
+<text class="pin" x="364" y="259" text-anchor="end">VCC</text>
+<text class="pin" x="364" y="279" text-anchor="end">TXD</text>
+<text class="pin" x="364" y="309" text-anchor="end">RXD</text>
+<text class="pin" x="364" y="329" text-anchor="end">GND</text>
+<path class="wire power" d="M370,255 H420 V60"/>
+<path class="wire" d="M370,275 H500"/>
+<path class="wire" d="M370,305 H500"/>
+<path class="wire" d="M370,325 H420 V500"/>
+<circle class="pdot" cx="420" cy="60" r="3.2"/>
+<circle class="dot" cx="420" cy="500" r="3.2"/>
+
+<!-- Nano -->
+<rect class="nano" x="500" y="200" width="140" height="190" rx="4"/>
+<text class="name" x="570" y="222" text-anchor="middle">U1</text>
+<text class="sub" x="570" y="382" text-anchor="middle">Arduino Nano</text>
+<text class="pin" x="506" y="249">5V</text>
+<text class="pin" x="506" y="279">TX1 (D1)</text>
+<text class="pin" x="506" y="309">RX0 (D0)</text>
+<text class="pin" x="506" y="359">GND</text>
+<text class="pin" x="634" y="259" text-anchor="end">D10</text>
+<text class="pin" x="634" y="319" text-anchor="end">D9</text>
+<path class="wire power" d="M500,245 H460 V60"/>
+<path class="wire" d="M500,355 H460 V500"/>
+<circle class="dot" cx="460" cy="500" r="3.2"/>
+
+<!-- room light: D10, R1, white LED -->
+<path class="wire" d="M640,255 H680"/>
+<path class="sym" d="M680,255 l5,-8 l10,16 l10,-16 l10,16 l10,-16 l10,16 l5,-8"/>
+<path class="wire" d="M740,255 H770"/>
+<path class="sym" d="M770,243 V267 L792,255 Z"/>
+<path class="sym" d="M792,243 V267"/>
+<path class="sym" d="M784,238 l8,-9 m-5,0 h5 v5"/>
+<path class="sym" d="M794,238 l8,-9 m-5,0 h5 v5"/>
+<path class="wire" d="M792,255 H850 V500"/>
+<text class="name" x="710" y="236" text-anchor="middle">R1</text>
+<text class="sub" x="710" y="280" text-anchor="middle">330 Ω</text>
+<text class="name" x="766" y="236" text-anchor="end">D1</text>
+<text class="sub" x="781" y="284" text-anchor="middle">white LED</text>
+<text class="sub" x="781" y="297" text-anchor="middle">(room light)</text>
+
+<!-- infrared light: D9, R2, red LED -->
+<path class="wire" d="M640,315 H680"/>
+<path class="sym" d="M680,315 l5,-8 l10,16 l10,-16 l10,16 l10,-16 l10,16 l5,-8"/>
+<path class="wire" d="M740,315 H770"/>
+<path class="sym" d="M770,303 V327 L792,315 Z"/>
+<path class="sym" d="M792,303 V327"/>
+<path class="wire" d="M792,315 H850"/>
+<circle class="dot" cx="850" cy="315" r="3.2"/>
+<text class="name" x="710" y="344" text-anchor="middle">R2</text>
+<text class="sub" x="710" y="357" text-anchor="middle">330 Ω</text>
+<text class="name" x="766" y="344" text-anchor="end">D2</text>
+<text class="sub" x="776" y="344">red LED</text>
+<text class="sub" x="776" y="357">(infrared light)</text>
+
+<!-- ground symbol -->
+<path class="sym" d="M850,500 V512 M838,512 H862 M842,517 H858 M846,522 H854"/>
+
+<!-- notes -->
+<text class="note" x="20" y="552">1. Wire the converter by the labels printed beside its socket. On these units the cable's red lead is GND and its black lead is VCC.</text>
+<text class="note" x="20" y="570">2. TXD goes to TX1 and RXD goes to RX0. The pair is not crossed, because TXD is the converter's input.</text>
+<text class="note" x="20" y="588">3. For an upload over the Nano's USB, remove the lead on RX0 and switch PS1 off, so that USB is the only 5 V source.</text>
+<text class="note" x="20" y="606">4. LED long leg (anode) towards the resistor. With USB power alone, U2's VCC can go to the Nano's 5V pin and PS1 is left out.</text>
+</svg>
