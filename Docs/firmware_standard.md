@@ -92,7 +92,8 @@ The bus code must not use Timer1 or Timer2, because the boards use them differen
 
 - `loop()` never blocks. No `delay()` after `setup()`, and no waiting loop without a limit.
   The one exception is the pump's button moves, in short groups of steps.
-  The bus must be polled at least every 10 ms, except during one EEPROM write (about 13 ms).
+  The bus must be polled at least every 10 ms, except during one EEPROM write (about 13 ms
+  for the cycle count, up to about 31 ms for a save of the settings).
 - An interrupt handler is short and has a known worst-case time, measured on a board. It does
   no bus traffic, no EEPROM access and no waiting.
 - A variable shared with an interrupt is `volatile`. Outside the handler, a value of more than
@@ -154,8 +155,10 @@ The bus code must not use Timer1 or Timer2, because the boards use them differen
   | Byte: wait for the next byte of a frame | 500 ms | 10 ms | 5 to 500 ms |
   | Stream: wait inside a read of several bytes | 1000 ms | 10 ms | 5 to 1000 ms |
 
-- A changed time-out is held in RAM only. A power cycle brings the defaults back, so a bad value
-  cannot lock a board out. A value outside its range is refused.
+- A changed time-out is held in RAM until a separate save command stores it in the EEPROM (Ryan,
+  2026-12-27). An unsaved value is gone after a power cycle. A saved one is not, so a second
+  command erases it and brings the defaults back. A value outside its range is refused and is
+  never stored or loaded.
 - **The response time-out must fit the control program.** It is longer than the slowest answer:
   up to 25 ms measured, plus 13 ms if the board is writing its EEPROM. It is shorter than the
   program's own time-out plus its silence (`TIMEOUT` and `SILENCE` in
@@ -180,7 +183,7 @@ The bus code must not use Timer1 or Timer2, because the boards use them differen
 |---|---|---|
 | Format (`clang-format`) | Layout | `Arduino/.clang-format`. Run by hand. |
 | Static analysis (`pio check`, which runs `cppcheck`) | Common C++ mistakes | `pio check -d Arduino -e bus_test`. Run by hand. |
-| Unit tests on a computer | The logic of `MazeBus.h`, against stand-ins for the libraries | `pio test -d Arduino -e native`, 17 tests |
+| Unit tests on a computer | The logic of `MazeBus.h`, against stand-ins for the libraries | `pio test -d Arduino -e native`, 35 tests |
 | Compile with all warnings, none allowed in our code | It builds for the Nano | `pio run -d Arduino`, with `-Wall -Wextra` on our code. Warnings do not yet fail the build. `checks/firmware_check.sh` builds only v2. |
 | Memory report | At least 500 bytes of RAM free after global variables | Printed, no limit set |
 | Bench test on one board | Timing, motion, faults and bus behaviour | New script in `Arduino/bench/`, not yet written |

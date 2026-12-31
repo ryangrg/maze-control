@@ -42,7 +42,7 @@ void test_begin_releases_d2_before_the_bus_starts() {
   TEST_ASSERT_EQUAL(1, RS485.txPin);
   TEST_ASSERT_EQUAL(NODE, server().nodeId);
   TEST_ASSERT_EQUAL(9600, server().baud);
-  TEST_ASSERT_EQUAL(32, server().registerCount);
+  TEST_ASSERT_EQUAL(36, server().registerCount);
 }
 
 void test_begin_sets_the_short_timeouts() {
@@ -231,7 +231,266 @@ void test_the_sketch_cannot_write_a_status_register() {
   TEST_ASSERT_EQUAL(77, reg(19));
   TEST_ASSERT_EQUAL(VERSION, reg(REG_VERSION));
   TEST_ASSERT_EQUAL(50, reg(REG_RESPONSE_TIMEOUT_MS));
-  TEST_ASSERT_EQUAL(0, reg(32));  // a register that does not exist
+  TEST_ASSERT_EQUAL(0, reg(36));  // a register that does not exist
+}
+
+// The time-outs in force, in the library and in the registers.
+static void assertTimeouts(uint16_t response, uint16_t byte, uint16_t stream) {
+  TEST_ASSERT_EQUAL(response * 1000UL, server().stubConnection.responseUs);
+  TEST_ASSERT_EQUAL(byte * 1000UL, server().stubConnection.byteUs);
+  TEST_ASSERT_EQUAL(stream, RS485.timeoutMs);
+  TEST_ASSERT_EQUAL(response, reg(REG_RESPONSE_TIMEOUT_MS));
+  TEST_ASSERT_EQUAL(byte, reg(REG_BYTE_TIMEOUT_MS));
+  TEST_ASSERT_EQUAL(stream, reg(REG_STREAM_TIMEOUT_MS));
+}
+
+static void programSends(uint16_t response, uint16_t byte, uint16_t stream, uint16_t command) {
+  programWrites(REG_RESPONSE_TIMEOUT_MS, response);
+  programWrites(REG_BYTE_TIMEOUT_MS, byte);
+  programWrites(REG_STREAM_TIMEOUT_MS, stream);
+  programWrites(REG_SETTINGS_COMMAND, command);
+  busUpdate();
+}
+
+static void restart() {
+  powerUp();
+  TEST_ASSERT_TRUE(busBegin(NODE, BOARD_PUMP, VERSION));
+}
+
+void test_a_timeout_that_was_not_saved_is_lost_at_a_restart() {
+  restart();
+  const int writes = EEPROM.writes;
+  programSends(300, 20, 600, SETTINGS_NONE);
+  assertTimeouts(300, 20, 600);
+  TEST_ASSERT_EQUAL(writes, EEPROM.writes);
+  restart();
+  assertTimeouts(50, 10, 10);
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+}
+
+void test_saved_timeouts_are_used_after_a_restart() {
+  const int32_t cycles = 123456;
+  EEPROM.put(0, cycles);
+  restart();
+  programSends(300, 20, 600, SETTINGS_SAVE);
+  TEST_ASSERT_EQUAL(SETTINGS_NONE, reg(REG_SETTINGS_COMMAND));
+  TEST_ASSERT_EQUAL(0, reg(REG_REFUSED));
+  const int writes = EEPROM.writes;
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE);
+  busUpdate();
+  TEST_ASSERT_EQUAL(writes, EEPROM.writes);  // unchanged values are not written again
+  restart();
+  assertTimeouts(300, 20, 600);
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+  TEST_ASSERT_EQUAL(2, reg(REG_RESTARTS));
+  int32_t stored = 0;
+  TEST_ASSERT_EQUAL(cycles, EEPROM.get(0, stored));
+  TEST_ASSERT_EQUAL_UINT8(0xFF, EEPROM.cells[15]);  // the cell after the settings
+}
+
+void test_defaults_command_erases_the_saved_timeouts() {
+  restart();
+  programSends(300, 20, 600, SETTINGS_SAVE);
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_DEFAULTS);
+  busUpdate();
+  assertTimeouts(50, 10, 10);
+  restart();
+  assertTimeouts(50, 10, 10);
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+}
+
+void test_a_damaged_cell_brings_the_defaults_and_an_error() {
+  for (int cell = 6; cell < 15; cell++) {
+    EEPROM.erase();
+    restart();
+    programSends(300, 20, 600, SETTINGS_SAVE);
+    EEPROM.cells[cell] ^= 0x01;
+    restart();
+    assertTimeouts(50, 10, 10);
+    TEST_ASSERT_EQUAL(ERROR_SETTINGS, reg(REG_LAST_ERROR));
+    TEST_ASSERT_EQUAL(0, reg(REG_REFUSED));
+  }
+}
+
+void test_a_saved_value_outside_its_range_is_not_used() {
+  restart();
+  mazebus::bus.timeoutMs[mazebus::TIMEOUT_RESPONSE] = 39;
+  mazebus::saveSettings();  // a right CRC over a wrong value
+  restart();
+  assertTimeouts(50, 10, 10);
+  TEST_ASSERT_EQUAL(ERROR_SETTINGS, reg(REG_LAST_ERROR));
+}
+
+void test_settings_command_is_refused_during_an_action() {
+  restart();
+  busSetState(1);
+  const int writes = EEPROM.writes;
+  programSends(300, 20, 600, SETTINGS_SAVE);
+  TEST_ASSERT_EQUAL(ERROR_BUSY, reg(REG_LAST_ERROR));
+  TEST_ASSERT_EQUAL(1, reg(REG_REFUSED));
+  TEST_ASSERT_EQUAL(SETTINGS_NONE, reg(REG_SETTINGS_COMMAND));
+  TEST_ASSERT_EQUAL(writes, EEPROM.writes);
+}
+
+void test_an_unknown_settings_command_is_refused() {
+  restart();
+  const int writes = EEPROM.writes;
+  programWrites(REG_SETTINGS_COMMAND, 3);
+  busUpdate();
+  TEST_ASSERT_EQUAL(ERROR_UNKNOWN, reg(REG_LAST_ERROR));
+  TEST_ASSERT_EQUAL(SETTINGS_NONE, reg(REG_SETTINGS_COMMAND));
+  TEST_ASSERT_EQUAL(writes, EEPROM.writes);
+}
+
+void test_nothing_is_saved_with_a_refused_timeout() {
+  restart();
+  const int writes = EEPROM.writes;
+  programSends(39, 20, 600, SETTINGS_SAVE);
+  TEST_ASSERT_EQUAL(ERROR_RANGE, reg(REG_LAST_ERROR));
+  TEST_ASSERT_EQUAL(writes, EEPROM.writes);
+}
+
+void test_saving_keeps_the_code_of_a_fault() {
+  restart();
+  busFault(ERROR_MAX_TIME);
+  programSends(300, 20, 600, SETTINGS_SAVE);
+  TEST_ASSERT_EQUAL(STATE_FAULT, reg(REG_STATE));
+  TEST_ASSERT_EQUAL(ERROR_MAX_TIME, reg(REG_LAST_ERROR));
+  restart();
+  assertTimeouts(300, 20, 600);
+}
+
+void test_begin_uses_9600_baud_with_nothing_saved() {
+  restart();
+  TEST_ASSERT_EQUAL(9600, server().baud);
+  TEST_ASSERT_EQUAL(BAUD_9600, reg(REG_BAUD));
+  TEST_ASSERT_EQUAL(BAUD_NONE, reg(REG_BAUD_TRIAL));
+  TEST_ASSERT_EQUAL(60, reg(REG_BAUD_TRIAL_S));
+  TEST_ASSERT_EQUAL(0, RS485.begins);  // only the library started the port
+}
+
+void test_a_baud_trial_that_is_not_saved_ends_by_itself() {
+  restart();
+  const int writes = EEPROM.writes;
+  programWrites(REG_BAUD_TRIAL, BAUD_57600);
+  busUpdate();
+  TEST_ASSERT_EQUAL(57600, RS485.baud);
+  TEST_ASSERT_EQUAL(BAUD_57600, reg(REG_BAUD));
+  TEST_ASSERT_EQUAL(BAUD_57600, reg(REG_BAUD_TRIAL));
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+  stubMillis = 59999;
+  busUpdate();
+  TEST_ASSERT_EQUAL(57600, RS485.baud);
+  stubMillis = 60000;
+  busUpdate();
+  TEST_ASSERT_EQUAL(9600, RS485.baud);
+  TEST_ASSERT_EQUAL(BAUD_9600, reg(REG_BAUD));
+  TEST_ASSERT_EQUAL(BAUD_NONE, reg(REG_BAUD_TRIAL));
+  TEST_ASSERT_EQUAL(ERROR_TRIAL_ENDED, reg(REG_LAST_ERROR));
+  TEST_ASSERT_EQUAL(0, reg(REG_REFUSED));
+  TEST_ASSERT_EQUAL(writes, EEPROM.writes);
+  restart();
+  TEST_ASSERT_EQUAL(9600, server().baud);
+}
+
+void test_saving_during_a_trial_keeps_the_rate_after_a_restart() {
+  restart();
+  programWrites(REG_BAUD_TRIAL, BAUD_38400);
+  busUpdate();
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE);
+  busUpdate();
+  TEST_ASSERT_EQUAL(BAUD_NONE, reg(REG_BAUD_TRIAL));
+  TEST_ASSERT_EQUAL(BAUD_38400, reg(REG_BAUD));
+  stubMillis = 400000;
+  busUpdate();
+  TEST_ASSERT_EQUAL(38400, RS485.baud);  // no return once saved
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+  restart();
+  TEST_ASSERT_EQUAL(38400, server().baud);
+  TEST_ASSERT_EQUAL(BAUD_38400, reg(REG_BAUD));
+  assertTimeouts(50, 10, 10);
+}
+
+void test_a_trial_returns_to_the_saved_rate_not_to_9600() {
+  restart();
+  programWrites(REG_BAUD_TRIAL, BAUD_19200);
+  busUpdate();
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE);
+  busUpdate();
+  programWrites(REG_BAUD_TRIAL, BAUD_115200);
+  busUpdate();
+  TEST_ASSERT_EQUAL(115200, RS485.baud);
+  programWrites(REG_BAUD_TRIAL, BAUD_NONE);  // the program ends the trial
+  busUpdate();
+  TEST_ASSERT_EQUAL(19200, RS485.baud);
+  TEST_ASSERT_EQUAL(BAUD_19200, reg(REG_BAUD));
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+}
+
+void test_defaults_command_returns_the_board_to_9600() {
+  restart();
+  programWrites(REG_BAUD_TRIAL, BAUD_19200);
+  busUpdate();
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE);
+  busUpdate();
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_DEFAULTS);
+  busUpdate();
+  TEST_ASSERT_EQUAL(9600, RS485.baud);
+  TEST_ASSERT_EQUAL(BAUD_9600, reg(REG_BAUD));
+  restart();
+  TEST_ASSERT_EQUAL(9600, server().baud);
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+}
+
+void test_a_baud_code_that_is_no_rate_is_refused() {
+  restart();
+  programWrites(REG_BAUD_TRIAL, 6);
+  busUpdate();
+  TEST_ASSERT_EQUAL(BAUD_NONE, reg(REG_BAUD_TRIAL));
+  TEST_ASSERT_EQUAL(BAUD_9600, reg(REG_BAUD));
+  TEST_ASSERT_EQUAL(ERROR_RANGE, reg(REG_LAST_ERROR));
+  TEST_ASSERT_EQUAL(1, reg(REG_REFUSED));
+  TEST_ASSERT_EQUAL(0, RS485.begins);
+}
+
+void test_a_baud_trial_is_refused_during_an_action() {
+  restart();
+  busSetState(1);
+  programWrites(REG_BAUD_TRIAL, BAUD_19200);
+  busUpdate();
+  TEST_ASSERT_EQUAL(BAUD_NONE, reg(REG_BAUD_TRIAL));
+  TEST_ASSERT_EQUAL(ERROR_BUSY, reg(REG_LAST_ERROR));
+  TEST_ASSERT_EQUAL(0, RS485.begins);
+}
+
+void test_the_trial_time_is_kept_to_its_range() {
+  restart();
+  programWrites(REG_BAUD_TRIAL_S, 9);
+  busUpdate();
+  TEST_ASSERT_EQUAL(60, reg(REG_BAUD_TRIAL_S));
+  TEST_ASSERT_EQUAL(ERROR_RANGE, reg(REG_LAST_ERROR));
+  programWrites(REG_BAUD_TRIAL_S, 301);
+  busUpdate();
+  TEST_ASSERT_EQUAL(60, reg(REG_BAUD_TRIAL_S));
+  TEST_ASSERT_EQUAL(2, reg(REG_REFUSED));
+  programWrites(REG_BAUD_TRIAL_S, 10);
+  programWrites(REG_BAUD_TRIAL, BAUD_19200);
+  busUpdate();
+  TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
+  stubMillis = 10000;
+  busUpdate();
+  TEST_ASSERT_EQUAL(9600, RS485.baud);
+}
+
+void test_a_trial_that_ends_keeps_the_code_of_a_fault() {
+  restart();
+  busFault(ERROR_MAX_TIME);
+  programWrites(REG_BAUD_TRIAL, BAUD_19200);
+  busUpdate();
+  stubMillis = 60000;
+  busUpdate();
+  TEST_ASSERT_EQUAL(9600, RS485.baud);
+  TEST_ASSERT_EQUAL(ERROR_MAX_TIME, reg(REG_LAST_ERROR));
 }
 
 int main() {
@@ -253,5 +512,23 @@ int main() {
   RUN_TEST(test_uptime_counts_seconds_in_two_halves);
   RUN_TEST(test_uptime_goes_on_when_millis_wraps);
   RUN_TEST(test_the_sketch_cannot_write_a_status_register);
+  RUN_TEST(test_a_timeout_that_was_not_saved_is_lost_at_a_restart);
+  RUN_TEST(test_saved_timeouts_are_used_after_a_restart);
+  RUN_TEST(test_defaults_command_erases_the_saved_timeouts);
+  RUN_TEST(test_a_damaged_cell_brings_the_defaults_and_an_error);
+  RUN_TEST(test_a_saved_value_outside_its_range_is_not_used);
+  RUN_TEST(test_settings_command_is_refused_during_an_action);
+  RUN_TEST(test_an_unknown_settings_command_is_refused);
+  RUN_TEST(test_nothing_is_saved_with_a_refused_timeout);
+  RUN_TEST(test_saving_keeps_the_code_of_a_fault);
+  RUN_TEST(test_begin_uses_9600_baud_with_nothing_saved);
+  RUN_TEST(test_a_baud_trial_that_is_not_saved_ends_by_itself);
+  RUN_TEST(test_saving_during_a_trial_keeps_the_rate_after_a_restart);
+  RUN_TEST(test_a_trial_returns_to_the_saved_rate_not_to_9600);
+  RUN_TEST(test_defaults_command_returns_the_board_to_9600);
+  RUN_TEST(test_a_baud_code_that_is_no_rate_is_refused);
+  RUN_TEST(test_a_baud_trial_is_refused_during_an_action);
+  RUN_TEST(test_the_trial_time_is_kept_to_its_range);
+  RUN_TEST(test_a_trial_that_ends_keeps_the_code_of_a_fault);
   return UNITY_END();
 }

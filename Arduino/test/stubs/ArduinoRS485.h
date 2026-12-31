@@ -2,6 +2,8 @@
 #ifndef STUB_ARDUINO_RS485_H
 #define STUB_ARDUINO_RS485_H
 
+#include <stdint.h>
+
 struct StubRS485 {
   int txPin = 1;
   int dePin = 2;  // the library's default on an AVR board
@@ -13,6 +15,15 @@ struct StubRS485 {
     rePin = re;
   }
   void setTimeout(unsigned long ms) { timeoutMs = ms; }
+  // The rate the serial port was last started at, 0 while it is ended or never started here.
+  unsigned long baud = 0;
+  int begins = 0;
+  void begin(unsigned long baudrate, uint16_t) {
+    baud = baudrate;
+    begins++;
+  }
+  void end() { baud = 0; }
+  void receive() {}
 };
 extern StubRS485 RS485;
 

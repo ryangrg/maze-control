@@ -2,7 +2,7 @@
 // with an RS-485 converter (Docs/firmware_common.md, section 8). It stands in for a real
 // board: it takes commands, runs a timed action that moves nothing, refuses and faults.
 //
-// Holding registers (20 to 31 are MazeBus's, listed in MazeBus.h):
+// Holding registers (20 to 35 are MazeBus's, listed in MazeBus.h):
 //
 //   Reg  Name           Written by  Unit  Range       Meaning
 //   0    command        program           0 to 4      COMMAND_ code, back to 0 once read
@@ -12,8 +12,8 @@
 //                                                     loop(). Write 0 to start again.
 //
 // State register (20): 0 idle, 1 timed action running, 100 fault.
-// EEPROM: the restart count only (MazeBus.h). Timers: none. Pins: the built-in LED, which
-// blinks only if the bus did not start.
+// EEPROM: the restart count and the saved settings only (MazeBus.h). Timers: none. Pins: the
+// built-in LED, which blinks only if the bus did not start.
 
 #include <Arduino.h>
 #include <MazeBus.h>
@@ -23,7 +23,7 @@
 #define NODE_ID 30
 #endif
 
-constexpr uint16_t FIRMWARE_VERSION = 1;
+constexpr uint16_t FIRMWARE_VERSION = 3;
 
 constexpr uint8_t REG_COMMAND = 0;
 constexpr uint8_t REG_DURATION_MS = 1;

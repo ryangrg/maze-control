@@ -4,6 +4,8 @@
 
 #include <stdint.h>
 
+#define SERIAL_8N1 0x06
+
 // The time the tests set, in ms.
 extern uint32_t stubMillis;
 inline uint32_t millis() { return stubMillis; }
