@@ -111,6 +111,8 @@ constexpr uint16_t BAUD_19200 = 2;
 constexpr uint16_t BAUD_38400 = 3;
 constexpr uint16_t BAUD_57600 = 4;
 constexpr uint16_t BAUD_115200 = 5;
+constexpr uint16_t BAUD_250000 = 6;  // exact at 16 MHz, as is 500000
+constexpr uint16_t BAUD_500000 = 7;
 constexpr uint16_t BAUD_TRIAL_DEFAULT_S = 60;
 constexpr uint16_t BAUD_TRIAL_MIN_S = 10;
 constexpr uint16_t BAUD_TRIAL_MAX_S = 300;
@@ -160,8 +162,8 @@ constexpr uint16_t TIMEOUT_MIN_MS[TIMEOUT_COUNT] = {40, 5, 5};
 constexpr uint16_t TIMEOUT_MAX_MS[TIMEOUT_COUNT] = {500, 500, 1000};
 
 // The baud rates, in the order of their BAUD_ codes from BAUD_9600.
-constexpr uint8_t BAUD_COUNT = 5;
-constexpr uint32_t BAUD_RATES[BAUD_COUNT] = {9600, 19200, 38400, 57600, 115200};
+constexpr uint8_t BAUD_COUNT = 7;
+constexpr uint32_t BAUD_RATES[BAUD_COUNT] = {9600, 19200, 38400, 57600, 115200, 250000, 500000};
 
 // The saved settings as bytes in the EEPROM: layout version, the time-outs, the BAUD_ code,
 // CRC-8. Raise the version when the layout changes, so that values stored in the old one are
@@ -240,7 +242,7 @@ inline bool timeoutInRange(uint8_t which, long ms) {
   return ms >= TIMEOUT_MIN_MS[which] && ms <= TIMEOUT_MAX_MS[which];
 }
 
-inline bool baudValid(long code) { return code >= BAUD_9600 && code <= BAUD_115200; }
+inline bool baudValid(long code) { return code >= BAUD_9600 && code <= BAUD_500000; }
 
 // Listen and answer at another rate (a valid BAUD_ code). The answer to the request that
 // asked for the change has left already: the library sends it out in full before poll()

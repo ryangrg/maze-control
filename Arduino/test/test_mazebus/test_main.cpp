@@ -533,9 +533,28 @@ void test_defaults_command_returns_the_board_to_9600() {
   TEST_ASSERT_EQUAL(ERROR_NONE, reg(REG_LAST_ERROR));
 }
 
+void test_the_two_exact_rates_can_be_tried_and_saved() {
+  restart();
+  programWrites(REG_BAUD_TRIAL, BAUD_250000);
+  busUpdate();
+  TEST_ASSERT_EQUAL(250000, RS485.baud);
+  TEST_ASSERT_EQUAL(BAUD_250000, reg(REG_BAUD));
+  programWrites(REG_BAUD_TRIAL, BAUD_500000);
+  busUpdate();
+  TEST_ASSERT_EQUAL(500000, RS485.baud);
+  TEST_ASSERT_EQUAL(BAUD_500000, reg(REG_BAUD));
+  TEST_ASSERT_EQUAL(0, reg(REG_REFUSED));
+  programWrites(REG_SETTINGS_COMMAND, SETTINGS_SAVE);
+  busUpdate();
+  TEST_ASSERT_EQUAL(BAUD_NONE, reg(REG_BAUD_TRIAL));
+  restart();  // the saved rate is used at the next start
+  TEST_ASSERT_EQUAL(500000, server().baud);
+  TEST_ASSERT_EQUAL(BAUD_500000, reg(REG_BAUD));
+}
+
 void test_a_baud_code_that_is_no_rate_is_refused() {
   restart();
-  programWrites(REG_BAUD_TRIAL, 6);
+  programWrites(REG_BAUD_TRIAL, BAUD_500000 + 1);
   busUpdate();
   TEST_ASSERT_EQUAL(BAUD_NONE, reg(REG_BAUD_TRIAL));
   TEST_ASSERT_EQUAL(BAUD_9600, reg(REG_BAUD));
@@ -623,6 +642,7 @@ int main() {
   RUN_TEST(test_saving_during_a_trial_keeps_the_rate_after_a_restart);
   RUN_TEST(test_a_trial_returns_to_the_saved_rate_not_to_9600);
   RUN_TEST(test_defaults_command_returns_the_board_to_9600);
+  RUN_TEST(test_the_two_exact_rates_can_be_tried_and_saved);
   RUN_TEST(test_a_baud_code_that_is_no_rate_is_refused);
   RUN_TEST(test_a_baud_trial_is_refused_during_an_action);
   RUN_TEST(test_the_trial_time_is_kept_to_its_range);
