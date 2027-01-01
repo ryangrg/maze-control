@@ -1453,8 +1453,8 @@ class SubjectsModel:
         table_model.setTable('subjects')
         table_model.setEditStrategy(QSqlTableModel.OnFieldChange)
         table_model.select()
-        subjects_model_header = ('ID', 'name', 'sex', 'current behavior', 'last\nsess', 'conf', 'typ', 'active', '',
-                                 'rew vol')
+        subjects_model_header = ('ID', 'name', 'sex', 'current behavior', 'last\nsess', 'conf', 'session type',
+                                 'active', '', 'rew\nvol', 'delay', 'DOB')
         for column_idx, header in enumerate(subjects_model_header):
             table_model.setHeaderData(column_idx, Qt.Horizontal, header)
         return table_model
@@ -1608,7 +1608,7 @@ class AddSubjectDialog(QDialog):
             QMessageBox.critical(
                 self,
                 'Error!',
-                f'Subject\'s cue retained empty or improperly entered',
+                f'Subject\'s session type empty or improperly entered',
             )
             self.data = None
             return
@@ -2685,7 +2685,7 @@ class MainWindow(QMainWindow):
         label_session_cue_conf.setFont(QFont('Sans Serif', weight=QFont.Medium))
         self.label_session_cue_conf_data = QLabel('')
         self.label_session_cue_conf_data.setFont(QFont('Sans Serif', weight=QFont.Normal))
-        label_session_session_type = QLabel('Cue Ret:')
+        label_session_session_type = QLabel('Sess Type:')
         label_session_session_type.setAlignment(Qt.AlignRight | Qt.AlignCenter)
         label_session_session_type.setFont(QFont('Sans Serif', weight=QFont.Medium))
         self.label_session_type = QLabel('')
@@ -2867,18 +2867,7 @@ class MainWindow(QMainWindow):
         self.subjects_table.horizontalHeader().setStretchLastSection(True)
         self.subjects_table.horizontalHeader().setFont(QFont('Ariel', 10))
         self.subjects_table.verticalHeader().setVisible(False)
-        self.subjects_table.setColumnHidden(7, True)
-        self.subjects_table.setColumnHidden(8, True)
-        # the subject's start delay is no longer used or shown; the column stays in the
-        # database (T73 will take the delay from the session type)
-        self.subjects_table.setColumnHidden(10, True)
-        delegate_align_center = AlignCenterDelegate(self.subjects_table)
-        for i in range(10):
-            self.subjects_table.setItemDelegateForColumn(i, delegate_align_center)
-        self.subjects_table.setColumnHidden(3, True)  # behavior: always BEHAVIOR, not shown (T46)
-        column_widths = (30, 60, 40, 0, 40, 50, 330)  # the session type has behavior's room
-        for idx, column_widths in enumerate(column_widths[:7]):
-            self.subjects_table.setColumnWidth(idx, column_widths)
+        self.layout_subjects_table()
         # list_session_type_cue = ['Exposure', 'Fixed LGT', 'Rotating LGT 2', 'None']
         # combo_box_session_type = QComboBox()
         # combo_box_session_type.addItems(list_session_type_cue)
@@ -2964,6 +2953,21 @@ class MainWindow(QMainWindow):
         subjects_control_tab = QWidget()
         subjects_control_tab.setLayout(tab_V_box)
         return subjects_control_tab
+
+    # The subject table's columns, in the order of the database's subjects table: the width in
+    # pixels of each one shown, and None for each one hidden. Hidden: behavior (always
+    # BEHAVIOR, T46), active, state, and the start delay (no longer used, T73). The date of
+    # birth is last and takes the room that is left.
+    SUBJECT_COLUMN_WIDTHS = (30, 60, 40, None, 40, 50, 215, None, None, 50, None, 90)
+
+    def layout_subjects_table(self):
+        # Hide, size and centre the subject table's columns. Run again after every new model.
+        delegate_align_center = AlignCenterDelegate(self.subjects_table)
+        for column, width in enumerate(self.SUBJECT_COLUMN_WIDTHS):
+            self.subjects_table.setColumnHidden(column, width is None)
+            if width is not None:
+                self.subjects_table.setColumnWidth(column, width)
+                self.subjects_table.setItemDelegateForColumn(column, delegate_align_center)
 
     def get_subject_idx(self):
         idx = self.subjects_table.selectionModel().currentIndex()
@@ -3282,7 +3286,7 @@ class MainWindow(QMainWindow):
             warning_message.append('Enter cue configuration')
             warning_raise = True
         if self.label_session_type_data.text() == '':
-            warning_message.append('Enter cue retained')
+            warning_message.append('Enter session type')
             warning_raise = True
 
         if warning_raise == True:
@@ -3852,13 +3856,7 @@ class MainWindow(QMainWindow):
         self.subjects_table.horizontalHeader().setStretchLastSection(True)
         self.subjects_table.horizontalHeader().setFont(QFont('Ariel', 10))
         self.subjects_table.verticalHeader().setVisible(False)
-        delegate_align_center = AlignCenterDelegate(self.subjects_table)
-        for i in range(7):
-            self.subjects_table.setItemDelegateForColumn(i, delegate_align_center)
-        self.subjects_table.setColumnHidden(3, True)  # behavior: always BEHAVIOR, not shown (T46)
-        column_widths = (30, 60, 40, 0, 70, 50, 280)  # the session type has behavior's room
-        for idx, column_widths in enumerate(column_widths[:7]):
-            self.subjects_table.setColumnWidth(idx, column_widths)
+        self.layout_subjects_table()
 
     def update_label_current_action(self, action_vector):
         self.label_current_action.setText(
