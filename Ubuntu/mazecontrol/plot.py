@@ -12,7 +12,7 @@ from PyQt5.QtWidgets import QFrame, QWidget
 OFF_WHITE = QColor(248, 248, 246)  # inside the four blocks and outside the track
 TRACK = QColor(255, 255, 255)  # Ryan's choices, 2027-01-01: draft 6, then one step lighter
 LINE = QColor(141, 141, 141)  # the track's edges, two steps lighter than the first version
-BUTTON_SIZE = 54  # pixels, the width and height of every button on the plot
+BUTTON_SIZE = 48  # pixels, the width and height of every button on the plot (54 until 2027-01-01)
 GAP = 6  # pixels between a button and each edge of the track it sits on
 LAYOUT_MARGIN = 14  # pixels the buttons' layout keeps clear, so off-white shows outside the track
 # Pixels between neighbouring buttons. Equal to GAP, so the edge of a button beside a junction
@@ -21,7 +21,7 @@ SPACING = GAP
 # Pixels of each empty row and column. The layout puts one SPACING beside an empty row or column,
 # so the open stretch along an arm is BLOCK_GAP + SPACING. With 7 buttons, 6 spacings and the
 # margins, the sizes add up to the plot's 498 pixels inside its border, so no pixel is left over.
-BLOCK_GAP = 28
+BLOCK_GAP = 49
 
 # Places in the window's list of barrier buttons (barrier number minus one)
 WEST, EAST, NORTH, SOUTH = 6, 2, 5, 9  # A7, A3, A6, A10: on the ring's four sides
