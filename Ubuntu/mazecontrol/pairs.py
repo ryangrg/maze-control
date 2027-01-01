@@ -11,6 +11,8 @@ compares what they return with a digest recorded from the code as it was.
 import copy
 import logging
 import random
+from collections.abc import Callable, Iterable, Sequence
+from typing import TypeVar
 
 log_gui = logging.getLogger('maze.gui')  # the logger these lines have always been written to
 
@@ -19,6 +21,9 @@ log_gui = logging.getLogger('maze.gui')  # the logger these lines have always be
 Pair = tuple[int, int, int]
 # A route as (start arm counted from the goal corner, route type).
 Route = tuple[int, int]
+# A pair that may carry a fourth item, the cue (on 1, off 0), as the cue-delay types do.
+Trial = tuple[int, ...]
+T = TypeVar('T', bound=tuple[int, ...])
 
 # The two routes a subject is trained on, for each cue and goal orientation.
 TRAINED: dict[str, tuple[Route, ...]] = {
@@ -38,7 +43,26 @@ NOVEL: dict[str, Route] = {'N/NE': (-2, 2), 'N/SE': (1, 1), 'N/SW': (0, 0), 'N/N
 NOVEL_TWIST: dict[str, Route] = {'N/NE': (-1, 3), 'N/SE': (0, 0), 'N/SW': (1, 1), 'N/NW': (-2, 2)}
 NOVEL_3A: dict[str, Route] = {'N/NE': (0, 0), 'N/SE': (-1, 3), 'N/SW': (2, 2), 'N/NW': (1, 1)}
 
+# How far the goal of route 0 lies clockwise of the start arm, for each orientation, in
+# the session types whose goal moves with the start.
+ROUTE_SHIFT: dict[str, int] = {'N/NW': 0, 'N/NE': 1, 'N/SE': 2, 'N/SW': 3}
+# The same for the trained blocks of Diff LGT 3a, where 'N/SE' has always had 1.
+ROUTE_SHIFT_3A: dict[str, int] = {**ROUTE_SHIFT, 'N/SE': 1}
+# The goal's shift for routes 0 to 3 of a discrimination block, for each orientation.
+DISCRIMINATION_SHIFT: dict[str, tuple[int, ...]] = {
+    'N/NW': (2, 0, 1, 3),
+    'N/NE': (1, 3, 2, 0),
+    'N/SE': (2, 0, 3, 1),
+    'N/SW': (3, 1, 0, 2),
+}
+
 CLOSE = 16  # trials: two runs of three equal starts nearer than this are too close
+
+# Which gaps between neighbouring runs of three are measured, by the number of runs (see
+# _crowded()). The builders have always differed in this.
+GAPS_ALL: dict[int, tuple[int, ...]] = {2: (0,), 3: (0, 1)}
+GAPS_OF_THREE: dict[int, tuple[int, ...]] = {3: (0, 1)}  # two runs may lie anywhere
+GAPS_LAST: dict[int, tuple[int, ...]] = {2: (0,), 3: (1,)}  # of three runs, only the last gap
 
 
 def _pairs(goal: int, routes: tuple[Route, ...]) -> list[Pair]:
@@ -46,48 +70,47 @@ def _pairs(goal: int, routes: tuple[Route, ...]) -> list[Pair]:
     return [((goal + step) % 4, goal, route) for step, route in routes]
 
 
-def _shuffled(chunks: list[list[Pair]]) -> list[Pair]:
+def _shuffled(chunks: list[list[T]]) -> list[T]:
     """Shuffle each chunk in place, in order, and return them joined.
 
     A chunk that appears twice is shuffled twice, and keeps its order for the next call.
     """
-    sg_pairs: list[Pair] = []
+    sg_pairs: list[T] = []
     for chunk in chunks:
         random.shuffle(chunk)
         sg_pairs += chunk
     return sg_pairs
 
 
-def _start_repeats(sg_pairs: list[Pair], last: int | None = None) -> tuple[int, list[int]]:
-    """Count the runs of equal start arms in a list of pairs.
+def _runs(
+    trials: Sequence[Trial], index: int, value: int | None = None, last: int | None = None
+) -> tuple[int, list[int]]:
+    """Count the runs of one equal item in a list of trials.
 
     Args:
-        sg_pairs: The pairs, in trial order.
-        last: An index at which three equal starts after it count as one more run of three,
+        trials: The trials, in order.
+        index: The item that is compared: start 0, goal 1, route 2, cue 3.
+        value: Count only the runs of this value. None counts the runs of every value.
+        last: A place at which three equal items after it count as one more run of three,
             as some builders have always counted the end of their list. None for the others.
 
     Returns:
-        The number of places where four starts in a row are equal, and the index of every
-        place where three in a row are equal.
+        The number of places where four items in a row are equal, and the place of every
+        run of three.
     """
     fourpeats = 0
     threepeats = []
-    for i in range(len(sg_pairs) - 3):
-        start, one, two, three = (sg_pairs[i + k][0] for k in range(4))
-        if start == one == two == three:
+    for i in range(len(trials) - 3):
+        first, one, two, three = (trials[i + k][index] for k in range(4))
+        if value is not None and first != value:
+            continue
+        if first == one == two == three:
             fourpeats += 1
-        if start == one == two:
+        if first == one == two:
             threepeats.append(i)
         if i == last and one == two == three:
             threepeats.append(i)
     return fourpeats, threepeats
-
-
-def _too_close(threepeats: list[int]) -> bool:
-    """Say whether two or three runs of three equal starts lie too close together."""
-    if len(threepeats) in (2, 3) and threepeats[1] - threepeats[0] < CLOSE:
-        return True
-    return len(threepeats) == 3 and threepeats[2] - threepeats[1] < CLOSE
 
 
 def _accepted(sg_pairs: list[Pair], limit: int, spaced: bool, last: int | None = None) -> tuple[bool, list[int]]:
@@ -97,13 +120,14 @@ def _accepted(sg_pairs: list[Pair], limit: int, spaced: bool, last: int | None =
         sg_pairs: The pairs, in trial order.
         limit: The most runs of three equal starts allowed. Four in a row are never allowed.
         spaced: Whether the runs of three must also lie CLOSE trials apart.
-        last: See _start_repeats().
+        last: See _runs().
 
     Returns:
         Whether the list passes, and the places of its runs of three.
     """
-    fourpeats, threepeats = _start_repeats(sg_pairs, last)
-    passed = fourpeats == 0 and len(threepeats) <= limit and not (spaced and _too_close(threepeats))
+    fourpeats, threepeats = _runs(sg_pairs, 0, last=last)
+    crowded = spaced and _crowded(threepeats, CLOSE, GAPS_ALL)
+    passed = fourpeats == 0 and len(threepeats) <= limit and not crowded
     return passed, threepeats
 
 
@@ -232,10 +256,8 @@ def differentiate_1(list_size: int, ort: str, twist: bool = False) -> list[tuple
         block = [((i + 1) % 4, i, 0) for i in range(4)] + [((i + 2) % 4, i, 1) for i in range(4)]
     elif twist:
         block = [((i - 1) % 4, i, 1) for i in range(4)] + [(i, i, 0) for i in range(4)]
-    elif near:
-        block = [(i, (i + 1) % 4, 0) for i in range(4)] + [(i, (i - 1) % 4, 1) for i in range(4)]
     else:
-        block = [(i, i, 0) for i in range(4)] + [(i, (i + 2) % 4, 1) for i in range(4)]
+        block = _two_turn_block(ort)
     sg_pairs = _shuffled([block] * list_size)
     size = list_size * 8
     passed = False
@@ -255,6 +277,222 @@ def differentiate_1(list_size: int, ort: str, twist: bool = False) -> list[tuple
                 sg_pairs[i], sg_pairs[rand_idx] = sg_pairs[rand_idx], sg_pairs[i]
                 passed = False
     return sg_pairs
+
+
+def _two_turn_block(ort: str, second: int = 1, cue: int | None = None) -> list[Trial]:
+    """Return the block of eight trials, two from each arm, whose goal moves with the start.
+
+    Args:
+        ort: The subject's cue and goal orientation.
+        second: The third item of the second four trials. The first four have 0.
+        cue: A fourth item for every trial (cue on 1, off 0), or None for none.
+    """
+    tail = () if cue is None else (cue,)
+    shifts = (1, -1) if ort in ('N/NE', 'N/SW') else (0, 2)
+    return [
+        (i, (i + shift) % 4, turn, *tail)
+        for shift, turn in zip(shifts, (0, second))
+        for i in range(4)
+    ]
+
+
+def _routes(shift: int, routes: Iterable[int], cue: int | None = None) -> list[Trial]:
+    """Return one trial from each arm for each route, ordered by arm and then by route.
+
+    Args:
+        shift: How far the goal of route 0 lies clockwise of the start arm.
+        routes: The route numbers. Route j has its goal j corners further on.
+        cue: A fourth item for every trial (cue on 1, off 0), or None for none.
+    """
+    tail = () if cue is None else (cue,)
+    return [(i, (j + i + shift) % 4, j, *tail) for i in range(4) for j in routes]
+
+
+def _discrimination_block(ort: str) -> list[Trial]:
+    """Return the 24 trials of a discrimination block: two routes once and two twice per arm."""
+    return [
+        (i % 4, (i + shift) % 4, route)
+        for route, shift in enumerate(DISCRIMINATION_SHIFT[ort])
+        for i in range(4 if route < 2 else 8)
+    ]
+
+
+def _crowded(threepeats: list[int], close: int, gaps: dict[int, tuple[int, ...]]) -> bool:
+    """Say whether the runs of three in one list lie too close together.
+
+    Args:
+        threepeats: The places of the runs of three, in order.
+        close: Two runs nearer than this many trials are too close.
+        gaps: For a number of runs, which gaps between neighbours are measured (gap 0 lies
+            between the first two runs). A number that is not a key is never too close.
+    """
+    return any(threepeats[g + 1] - threepeats[g] < close for g in gaps.get(len(threepeats), ()))
+
+
+def _first_passing(
+    draw: Callable[[], list[T]],
+    limit: int,
+    close: int,
+    gaps: dict[int, tuple[int, ...]] = GAPS_ALL,
+    cue: bool = False,
+    redraw: bool = False,
+) -> list[T]:
+    """Draw lists until one passes the rule for repeated starts, goals and routes.
+
+    Four equal items in a row are never allowed. Runs of three are limited in number and
+    must be spaced, separately for the start, the goal and the route.
+
+    Args:
+        draw: Makes one shuffled list. It is called once for each try.
+        limit: The most runs of three allowed for each item.
+        close: See _crowded().
+        gaps: See _crowded().
+        cue: Whether the fourth item is held to the same rule, with cue-on and cue-off runs
+            counted apart.
+        redraw: Whether a list that fails only on spacing is followed by one more draw that
+            is thrown away, as two builders have always done.
+    """
+    items = [(2, None), (1, None), (0, None)] + ([(3, 1), (3, 0)] if cue else [])
+    while True:
+        trials = draw()
+        runs = [_runs(trials, index, value=value) for index, value in items]
+        if any(fourpeats or len(threepeats) > limit for fourpeats, threepeats in runs):
+            continue
+        if not any(_crowded(threepeats, close, gaps) for _, threepeats in runs):
+            return trials
+        if redraw:
+            draw()
+
+
+def differentiate_2a(list_size: int, ort: str) -> list[Trial]:
+    """Build two warm-up blocks of eight, then blocks of twelve with three routes per arm."""
+    log_gui.debug('NE or SW' if ort in ('N/NE', 'N/SW') else 'SE or NW')
+    warmup = _two_turn_block(ort)
+    test = _routes(ROUTE_SHIFT[ort], range(3))
+    chunks = [warmup if i < 2 else test for i in range(list_size)]
+    return _first_passing(lambda: _shuffled(chunks), limit=3, close=16)
+
+
+def differentiate_2b(list_size: int, ort: str) -> list[Trial]:
+    """Build list_size blocks of twelve trials with three routes per arm."""
+    chunks = [_routes(ROUTE_SHIFT[ort], range(3))] * list_size
+    return _first_passing(lambda: _shuffled(chunks), limit=3, close=16, redraw=True)
+
+
+def discrimination_3a(list_size: int, ort: str) -> list[Trial]:
+    """Build one discrimination block of 24, then blocks of twelve with three routes per arm."""
+    test = _discrimination_block(ort)
+    trained = _routes(ROUTE_SHIFT_3A[ort], range(3))
+    chunks = [trained if i > 0 else test for i in range(list_size)]
+    return _first_passing(lambda: _shuffled(chunks), limit=3, close=24)
+
+
+def discrimination_3b(list_size: int, ort: str) -> list[Trial]:
+    """Build list_size discrimination blocks of 24 trials."""
+    chunks = [_discrimination_block(ort)] * list_size
+    return _first_passing(lambda: _shuffled(chunks), limit=3, close=24, redraw=True)
+
+
+def discrimination_4(list_size: int) -> list[Trial]:
+    """Build list_size blocks of sixteen trials, every route from every arm."""
+    chunks = [_routes(0, range(4))] * list_size
+    return _first_passing(lambda: _shuffled(chunks), limit=3, close=16)
+
+
+def discrimination_cue_delay(list_size: int) -> list[Trial]:
+    """Build list_size blocks of 32 trials, every route from every arm with the cue on and off."""
+    chunks = [_routes(0, range(4), cue=1) + _routes(0, range(4), cue=0)] * list_size
+    return _first_passing(
+        lambda: _shuffled(chunks), limit=4, close=32, gaps=GAPS_OF_THREE, cue=True
+    )
+
+
+def discrimination_all_cue_delay(list_size: int) -> list[Trial]:
+    """Build list_size blocks of sixteen cue-off trials, every route from every arm."""
+    chunks = [_routes(0, range(4), cue=0)] * list_size
+    return _first_passing(lambda: _shuffled(chunks), limit=3, close=24, gaps=GAPS_LAST)
+
+
+def discrimination_split_cue_delay(list_size: int) -> list[Trial]:
+    """Build two cue-on blocks of sixteen trials, then cue-off blocks of sixteen."""
+    cue_on = _routes(0, range(4), cue=1)
+    cue_off = _routes(0, range(4), cue=0)
+
+    def draw() -> list[Trial]:
+        """Shuffle a fresh copy of each block, so every try starts from the same order."""
+        return _shuffled([list(cue_on if i < 2 else cue_off) for i in range(list_size)])
+
+    return _first_passing(draw, limit=4, close=24, gaps=GAPS_LAST)
+
+
+def differentiate_cue_delay_1a(list_size: int, ort: str) -> list[Trial]:
+    """Build one cue-on block of eight trials with a moving goal, then cue-off blocks."""
+    log_gui.debug('%s', ort)
+    log_gui.debug('NE or SW' if ort in ('N/NE', 'N/SW') else 'SE or NW')
+    cue_on = _two_turn_block(ort, cue=1)
+    cue_off = _two_turn_block(ort, cue=0)
+    chunks = [cue_on if i < 1 else cue_off for i in range(list_size)]
+    return _first_passing(lambda: _shuffled(chunks), limit=3, close=16)
+
+
+def differentiate_cue_delay_1b(list_size: int, ort: str) -> list[Trial]:
+    """Build list_size blocks of sixteen trials with a moving goal, cue on and cue off mixed."""
+    log_gui.debug('%s', ort)
+    log_gui.debug('NE or SW' if ort in ('N/NE', 'N/SW') else 'SE or NW')
+    chunks = [_two_turn_block(ort, cue=1) + _two_turn_block(ort, cue=0)] * list_size
+    return _first_passing(
+        lambda: _shuffled(chunks), limit=4, close=32, gaps=GAPS_OF_THREE, cue=True
+    )
+
+
+def rotate_detour_1a(list_size: int, ort: str) -> list[Trial]:
+    """Build two warm-up blocks of eight, then blocks of six that are mostly the detour.
+
+    Each block of six holds the detour from every arm and two of the eight trained trials,
+    which are dealt out in an order drawn once, before the first try.
+    """
+    warmup = _two_turn_block(ort, second=2)
+    detour = _routes(ROUTE_SHIFT[ort], [1])
+    trained = _routes(ROUTE_SHIFT[ort], [0, 2])
+    random.shuffle(trained)
+
+    def draw() -> list[Trial]:
+        """Shuffle the warm-up blocks, then deal the trained trials into the detour blocks."""
+        deck = trained.copy()
+        return _shuffled(
+            [warmup if i < 2 else detour + [deck.pop(), deck.pop()] for i in range(list_size)]
+        )
+
+    return _first_passing(draw, limit=3, close=16)
+
+
+def rotate_detour_1b(list_size: int, ort: str) -> list[Trial]:
+    """Build list_size blocks of eight: the detour from every arm and four trained trials.
+
+    The trained trials come from two decks of eight, two from each deck for a block. For
+    'N/NE' both decks hold route 2 twice from every arm, as they always have.
+    """
+    detour = _routes(ROUTE_SHIFT[ort], [1])
+    if ort == 'N/NE':
+        decks = [_routes(ROUTE_SHIFT[ort], [2]) * 2 for _ in range(2)]
+    else:
+        decks = [_routes(ROUTE_SHIFT[ort], [0, 2]) for _ in range(2)]
+    for deck in decks:
+        random.shuffle(deck)
+
+    def draw() -> list[Trial]:
+        """Shuffle a copy of each deck, then deal both into the detour blocks."""
+        deck_a, deck_b = decks[0].copy(), decks[1].copy()
+        random.shuffle(deck_a)
+        random.shuffle(deck_b)
+        return _shuffled(
+            [
+                detour + [deck_a.pop(), deck_b.pop(), deck_a.pop(), deck_b.pop()]
+                for _ in range(list_size)
+            ]
+        )
+
+    return _first_passing(draw, limit=3, close=16)
 
 
 def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
@@ -754,2213 +992,6 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
 
         return sg_pairs
 
-    def generate_sg_differentiate_2a(list_size, ort):
-        if ort == 'N/NE' or ort == 'N/SW':
-            log_gui.debug('NE or SW')
-            sg_pairs_list_warmup = [(i, (i + 1) % 4, 0) for i in range(4)] + [(i, (i - 1) % 4, 1) for i in range(4)]
-        else:
-            log_gui.debug('SE or NW')
-            sg_pairs_list_warmup = [(i, i, 0) for i in range(4)] + [(i, (i + 2) % 4, 1) for i in range(4)]
-
-        if ort == 'N/NW':
-            # Third index: LL = 0, LR = 1, RL =2
-            sg_pairs_list_test = [(i, (j + i) % 4, j) for i in range(4) for j in range(3)]
-        elif ort == 'N/NE':
-            # Third index:  LR= 0, RL = 1, RR =2
-            sg_pairs_list_test = [(i, (j + i + 1) % 4, j) for i in range(4) for j in range(3)]
-        elif ort == 'N/SE':
-            # Third index:  RL= 0, RR = 1, LL =2
-            sg_pairs_list_test = [(i, (j + i + 2) % 4, j) for i in range(4) for j in range(3)]
-        elif ort == 'N/SW':
-            # Third index:  RR= 0, LL = 1, LR =2
-            sg_pairs_list_test = [(i, (j + i + 3) % 4, j) for i in range(4) for j in range(3)]
-
-        start_repeat_limit = 3
-        goal_repeat_limit = 3
-        route_repeat_limit = 3
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for i in range(list_size):
-                if i < 2:
-                    random.shuffle(sg_pairs_list_warmup)
-                    sg_pairs += sg_pairs_list_warmup.copy()
-                else:
-                    random.shuffle(sg_pairs_list_test)
-                    sg_pairs += sg_pairs_list_test.copy()
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 16) or
-                    (len(route_repeat_loc) == 2 and route_repeat_loc[1] - route_repeat_loc[0] < 16)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 16):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 16) or
-                    (len(goal_repeat_loc) == 2 and goal_repeat_loc[1] - goal_repeat_loc[0] < 16)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 16):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 16) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 16)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        # return sg_pairs, fails, [(start_threepeat, start_repeat_loc), (goal_threepeat, goal_repeat_loc),
-        #                          (route_threepeat, route_repeat_loc)]
-        return sg_pairs
-
-    def generate_sg_differentiate_2b(list_size, ort):
-        if ort == 'N/NW':
-            # Third index: LL = 0, LR = 1, RL =2
-            sg_pairs_list = [(i, (j + i) % 4, j) for i in range(4) for j in range(3)]
-        elif ort == 'N/NE':
-            # Third index:  LR= 0, RL = 1, RR =2
-            sg_pairs_list = [(i, (j + i + 1) % 4, j) for i in range(4) for j in range(3)]
-        elif ort == 'N/SE':
-            # Third index:  RL= 0, RR = 1, LL =2
-            sg_pairs_list = [(i, (j + i + 2) % 4, j) for i in range(4) for j in range(3)]
-        elif ort == 'N/SW':
-            # Third index:  RR= 0, LL = 1, LR =2
-            sg_pairs_list = [(i, (j + i + 3) % 4, j) for i in range(4) for j in range(3)]
-
-        start_repeat_limit = 3
-        goal_repeat_limit = 3
-        route_repeat_limit = 3
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_list)
-                sg_pairs += sg_pairs_list.copy()
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 16) or
-                    (len(route_repeat_loc) == 2 and route_repeat_loc[1] - route_repeat_loc[0] < 16)):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 16):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 16) or
-                    (len(goal_repeat_loc) == 2 and goal_repeat_loc[1] - goal_repeat_loc[0] < 16)):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 16):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 16) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 16)):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        # return sg_pairs, fails, [(start_threepeat, start_repeat_loc), (goal_threepeat, goal_repeat_loc),
-        #                          (route_threepeat, route_repeat_loc)]
-        return sg_pairs
-
-    def generate_sg_discrimination_3a(list_size, ort):
-        sg_pairs_list_trained = []
-        sg_pairs_list_test = []
-
-        if ort == 'N/NW':
-            # Third index: LL = 0, LR = 1, RL =2
-            sg_pairs_list_trained = [(i, (j + i) % 4, j) for i in range(4) for j in range(3)]
-        elif ort == 'N/NE':
-            # Third index:  LR= 0, RL = 1, RR =2
-            sg_pairs_list_trained = [(i, (j + i + 1) % 4, j) for i in range(4) for j in range(3)]
-        elif ort == 'N/SE':
-            # Third index:  RL= 0, RR = 1, LL =2
-            sg_pairs_list_trained = [(i, (j + i + 1) % 4, j) for i in range(4) for j in range(3)]
-        elif ort == 'N/SW':
-            # Third index:  RR= 0, LL = 1, LR =2
-            sg_pairs_list_trained = [(i, (j + i + 3) % 4, j) for i in range(4) for j in range(3)]
-
-        if ort == 'N/NW':
-            # Third index: 0 = RL, 1 = LL, 2 = LR, 3 = RR
-            sg_pairs_list_0 = [(i, (i + 2) % 4, 0) for i in range(4)]
-            sg_pairs_list_1 = [(i, i, 1) for i in range(4)]
-            sg_pairs_list_2 = [(i % 4, (i + 1) % 4, 2) for i in range(8)]
-            sg_pairs_list_3 = [(i % 4, (i + 3) % 4, 3) for i in range(8)]
-            sg_pairs_list_test += sg_pairs_list_0 + sg_pairs_list_1 + sg_pairs_list_2 + sg_pairs_list_3
-        elif ort == 'N/NE':
-            # Third index: 0 = LR, 1 = RR, 2 = RL, 3 = LL
-            sg_pairs_list_0 = [(i, (i + 1) % 4, 0) for i in range(4)]
-            sg_pairs_list_1 = [(i, (i + 3) % 4, 1) for i in range(4)]
-            sg_pairs_list_2 = [(i % 4, (i + 2) % 4, 2) for i in range(8)]
-            sg_pairs_list_3 = [(i % 4, i % 4, 3) for i in range(8)]
-            sg_pairs_list_test += sg_pairs_list_0 + sg_pairs_list_1 + sg_pairs_list_2 + sg_pairs_list_3
-        elif ort == 'N/SE':
-            # Third index: 0 = RL, 1 = LL, 2 = RR, 3 = LR
-            sg_pairs_list_0 = [(i, (i + 2) % 4, 0) for i in range(4)]
-            sg_pairs_list_1 = [(i, i, 1) for i in range(4)]
-            sg_pairs_list_2 = [(i % 4, (i + 3) % 4, 2) for i in range(8)]
-            sg_pairs_list_3 = [(i % 4, (i + 1) % 4, 3) for i in range(8)]
-            sg_pairs_list_test += sg_pairs_list_0 + sg_pairs_list_1 + sg_pairs_list_2 + sg_pairs_list_3
-        elif ort == 'N/SW':
-            # Third index: 0 = RR, 1 = LR, 2 = LL, 3 = RL
-            sg_pairs_list_0 = [(i, (i + 3) % 4, 0) for i in range(4)]
-            sg_pairs_list_1 = [(i, (i + 1) % 4, 1) for i in range(4)]
-            sg_pairs_list_2 = [(i % 4, i % 4, 2) for i in range(8)]
-            sg_pairs_list_3 = [(i % 4, (i + 2) % 4, 3) for i in range(8)]
-            sg_pairs_list_test += sg_pairs_list_0 + sg_pairs_list_1 + sg_pairs_list_2 + sg_pairs_list_3
-
-        start_repeat_limit = 3
-        goal_repeat_limit = 3
-        route_repeat_limit = 3
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for i in range(list_size):
-                if i > 0:
-                    random.shuffle(sg_pairs_list_trained)
-                    sg_pairs += sg_pairs_list_trained.copy()
-                else:
-                    random.shuffle(sg_pairs_list_test)
-                    sg_pairs += sg_pairs_list_test.copy()
-
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 24) or
-                    (len(route_repeat_loc) == 2 and route_repeat_loc[1] - route_repeat_loc[0] < 24)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 24):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 24) or
-                    (len(goal_repeat_loc) == 2 and goal_repeat_loc[1] - goal_repeat_loc[0] < 24)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 24):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 24) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 24)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 24):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        return sg_pairs
-
-    def generate_sg_discrimination_3b(list_size, ort):
-        sg_pairs_list = []
-        if ort == 'N/NW':
-            # Third index: 0 = RL, 1 = LL, 2 = LR, 3 = RR
-            sg_pairs_list_0 = [(i, (i + 2) % 4, 0) for i in range(4)]
-            sg_pairs_list_1 = [(i, i, 1) for i in range(4)]
-            sg_pairs_list_2 = [(i % 4, (i + 1) % 4, 2) for i in range(8)]
-            sg_pairs_list_3 = [(i % 4, (i + 3) % 4, 3) for i in range(8)]
-            sg_pairs_list += sg_pairs_list_0 + sg_pairs_list_1 + sg_pairs_list_2 + sg_pairs_list_3
-        elif ort == 'N/NE':
-            # Third index: 0 = LR, 1 = RR, 2 = RL, 3 = LL
-            sg_pairs_list_0 = [(i, (i + 1) % 4, 0) for i in range(4)]
-            sg_pairs_list_1 = [(i, (i + 3) % 4, 1) for i in range(4)]
-            sg_pairs_list_2 = [(i % 4, (i + 2) % 4, 2) for i in range(8)]
-            sg_pairs_list_3 = [(i % 4, i % 4, 3) for i in range(8)]
-            sg_pairs_list += sg_pairs_list_0 + sg_pairs_list_1 + sg_pairs_list_2 + sg_pairs_list_3
-        elif ort == 'N/SE':
-            # Third index: 0 = RL, 1 = LL, 2 = RR, 3 = LR
-            sg_pairs_list_0 = [(i, (i + 2) % 4, 0) for i in range(4)]
-            sg_pairs_list_1 = [(i, i, 1) for i in range(4)]
-            sg_pairs_list_2 = [(i % 4, (i + 3) % 4, 2) for i in range(8)]
-            sg_pairs_list_3 = [(i % 4, (i + 1) % 4, 3) for i in range(8)]
-            sg_pairs_list += sg_pairs_list_0 + sg_pairs_list_1 + sg_pairs_list_2 + sg_pairs_list_3
-        elif ort == 'N/SW':
-            # Third index: 0 = RR, 1 = LR, 2 = LL, 3 = RL
-            sg_pairs_list_0 = [(i, (i + 3) % 4, 0) for i in range(4)]
-            sg_pairs_list_1 = [(i, (i + 1) % 4, 1) for i in range(4)]
-            sg_pairs_list_2 = [(i % 4, i % 4, 2) for i in range(8)]
-            sg_pairs_list_3 = [(i % 4, (i + 2) % 4, 3) for i in range(8)]
-            sg_pairs_list += sg_pairs_list_0 + sg_pairs_list_1 + sg_pairs_list_2 + sg_pairs_list_3
-
-        start_repeat_limit = 3
-        goal_repeat_limit = 3
-        route_repeat_limit = 3
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_list)
-                sg_pairs += sg_pairs_list.copy()
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 24) or
-                    (len(route_repeat_loc) == 2 and route_repeat_loc[1] - route_repeat_loc[0] < 24)):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 24):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 24) or
-                    (len(goal_repeat_loc) == 2 and goal_repeat_loc[1] - goal_repeat_loc[0] < 24)):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 24):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 24) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 24)):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 24):
-                sg_pairs = []
-                for _ in range(list_size):
-                    random.shuffle(sg_pairs_list)
-                    sg_pairs += sg_pairs_list.copy()
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        return sg_pairs
-
-    def generate_sg_discrimination_4(list_size):
-        sg_pairs_list = [(i, (j + i) % 4, j) for i in range(4) for j in range(4)]
-        start_repeat_limit = 3
-        goal_repeat_limit = 3
-        route_repeat_limit = 3
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_list)
-                sg_pairs += sg_pairs_list.copy()
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 16) or
-                    (len(route_repeat_loc) == 2 and route_repeat_loc[1] - route_repeat_loc[0] < 16)):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 16):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 16) or
-                    (len(goal_repeat_loc) == 2 and goal_repeat_loc[1] - goal_repeat_loc[0] < 16)):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 16):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 16) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 16)):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        return sg_pairs
-
-    def generate_sg_discrimination_cue_delay(list_size):
-        sg_pairs_list_on = [(i, (j + i) % 4, j, 1) for i in range(4) for j in range(4)]
-        sg_pairs_list_off = [(i, (j + i) % 4, j, 0) for i in range(4) for j in range(4)]
-        sg_pairs_list = sg_pairs_list_on + sg_pairs_list_off
-        start_repeat_limit = 4
-        goal_repeat_limit = 4
-        route_repeat_limit = 4
-        cue_on_repeat_limit = 4
-        cue_off_repeat_limit = 4
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        cue_on_threepeat = 0
-        cue_off_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        cue_on_fourpeat = 0
-        cue_off_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        cue_on_repeat_loc = []
-        cue_off_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_list)
-                sg_pairs += sg_pairs_list
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[3] == 1 and sg_pairs[i + 1][3] == 1 and sg_pairs[i + 2][3] == 1 and sg_pairs[i + 3][3] == 1:
-                    cue_on_fourpeat += 1
-                if sgp[3] == 0 and sg_pairs[i + 1][3] == 0 and sg_pairs[i + 2][3] == 0 and sg_pairs[i + 3][3] == 0:
-                    cue_off_fourpeat += 1
-                if sgp[3] == 1 and sg_pairs[i + 1][3] == 1 and sg_pairs[i + 2][3] == 1:
-                    cue_on_threepeat += 1
-                    cue_on_repeat_loc.append(i)
-                if sgp[3] == 0 and sg_pairs[i + 1][3] == 0 and sg_pairs[i + 2][3] == 0:
-                    cue_off_threepeat += 1
-                    cue_off_repeat_loc.append(i)
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    cue_on_fourpeat > 0 or cue_off_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit or
-                    cue_on_threepeat > cue_on_repeat_limit or
-                    cue_off_threepeat > cue_off_repeat_limit):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch goal threepeats that are too close together for first occurance
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch start threepeats that are too close together for first occurance
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            # Catch cue threepeats that are too close together for first occurance
-            if len(cue_on_repeat_loc) == 3 and (cue_on_repeat_loc[1] - cue_on_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(cue_on_repeat_loc) == 3 and (cue_on_repeat_loc[2] - cue_on_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(cue_off_repeat_loc) == 3 and (cue_off_repeat_loc[1] - cue_off_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(cue_off_repeat_loc) == 3 and (cue_off_repeat_loc[2] - cue_off_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        return sg_pairs
-
-    def generate_sg_discrimination_all_cue_delay(list_size):
-        sg_pairs_list_off = [(i, (j + i) % 4, j, 0) for i in range(4) for j in range(4)]
-        sg_pairs_list = sg_pairs_list_off
-        start_repeat_limit = 3
-        goal_repeat_limit = 3
-        route_repeat_limit = 3
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_list)
-                sg_pairs += sg_pairs_list
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if len(route_repeat_loc) == 2 and (route_repeat_loc[1] - route_repeat_loc[0] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch goal threepeats that are too close together for first occurance
-            if len(goal_repeat_loc) == 2 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch start threepeats that are too close together for first occurance
-            if len(start_repeat_loc) == 2 and (start_repeat_loc[1] - start_repeat_loc[0] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-        return sg_pairs
-
-    def generate_sg_discrimination_split_cue_delay(list_size):
-        sg_pairs_list_on = [(i, (j + i) % 4, j, 1) for i in range(4) for j in range(4)]
-        sg_pairs_list_off = [(i, (j + i) % 4, j, 0) for i in range(4) for j in range(4)]
-        start_repeat_limit = 4
-        goal_repeat_limit = 4
-        route_repeat_limit = 4
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for i in range(list_size):
-                if i < 2:
-                    sg_pairs_temp = sg_pairs_list_on.copy()
-                    random.shuffle(sg_pairs_temp)
-                else:
-                    sg_pairs_temp = sg_pairs_list_off.copy()
-                    random.shuffle(sg_pairs_temp)
-                sg_pairs += sg_pairs_temp
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if len(route_repeat_loc) == 2 and (route_repeat_loc[1] - route_repeat_loc[0] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch goal threepeats that are too close together for first occurance
-            if len(goal_repeat_loc) == 2 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch start threepeats that are too close together for first occurance
-            if len(start_repeat_loc) == 2 and (start_repeat_loc[1] - start_repeat_loc[0] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 24):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-        return sg_pairs
-
-    def generate_sg_differentiate_cue_delay_1a(list_size, ort):
-        # Third index is tell if reward is to the right or to the left.
-        log_gui.debug('%s', ort)
-        if ort == 'N/NE' or ort == 'N/SW':
-            log_gui.debug('NE or SW')
-            sg_pairs_list_on = [(i, (i + 1) % 4, 0, 1) for i in range(4)] + [(i, (i - 1) % 4, 1, 1) for i in
-                                                                             range(4)]
-            sg_pairs_list_off = [(i, (i + 1) % 4, 0, 0) for i in range(4)] + [(i, (i - 1) % 4, 1, 0) for i in
-                                                                              range(4)]
-        else:
-            log_gui.debug('SE or NW')
-            sg_pairs_list_on = [(i, i, 0, 1) for i in range(4)] + [(i, (i + 2) % 4, 1, 1) for i in range(4)]
-            sg_pairs_list_off = [(i, i, 0, 0) for i in range(4)] + [(i, (i + 2) % 4, 1, 0) for i in range(4)]
-
-        start_repeat_limit = 3
-        goal_repeat_limit = 3
-        route_repeat_limit = 3
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for i in range(list_size):
-                if i < 1:
-                    random.shuffle(sg_pairs_list_on)
-                    sg_pairs += sg_pairs_list_on.copy()
-                else:
-                    random.shuffle(sg_pairs_list_off)
-                    sg_pairs += sg_pairs_list_off.copy()
-
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 16) or
-                    (len(route_repeat_loc) == 2 and route_repeat_loc[1] - route_repeat_loc[0] < 16)):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 16):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 16) or
-                    (len(goal_repeat_loc) == 2 and goal_repeat_loc[1] - goal_repeat_loc[0] < 16)):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 16):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 16) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 16)):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        return sg_pairs
-
-    def generate_sg_differentiate_cue_delay_1b(list_size, ort):
-        # Third index is tell if reward is to the right or to the left.
-        log_gui.debug('%s', ort)
-        if ort == 'N/NE' or ort == 'N/SW':
-            log_gui.debug('NE or SW')
-            sg_pairs_list_on = [(i, (i + 1) % 4, 0, 1) for i in range(4)] + [(i, (i - 1) % 4, 1, 1) for i in
-                                                                             range(4)]
-            sg_pairs_list_off = [(i, (i + 1) % 4, 0, 0) for i in range(4)] + [(i, (i - 1) % 4, 1, 0) for i in
-                                                                              range(4)]
-            sg_pairs_list = sg_pairs_list_on + sg_pairs_list_off
-        else:
-            log_gui.debug('SE or NW')
-            sg_pairs_list_on = [(i, i, 0, 1) for i in range(4)] + [(i, (i + 2) % 4, 1, 1) for i in range(4)]
-            sg_pairs_list_off = [(i, i, 0, 0) for i in range(4)] + [(i, (i + 2) % 4, 1, 0) for i in range(4)]
-            sg_pairs_list = sg_pairs_list_on + sg_pairs_list_off
-
-        start_repeat_limit = 4
-        goal_repeat_limit = 4
-        route_repeat_limit = 4
-        cue_on_repeat_limit = 4
-        cue_off_repeat_limit = 4
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        cue_on_threepeat = 0
-        cue_off_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        cue_on_fourpeat = 0
-        cue_off_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        cue_on_repeat_loc = []
-        cue_off_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_list)
-                sg_pairs += sg_pairs_list
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[3] == 1 and sg_pairs[i + 1][3] == 1 and sg_pairs[i + 2][3] == 1 and sg_pairs[i + 3][3] == 1:
-                    cue_on_fourpeat += 1
-                if sgp[3] == 0 and sg_pairs[i + 1][3] == 0 and sg_pairs[i + 2][3] == 0 and sg_pairs[i + 3][3] == 0:
-                    cue_off_fourpeat += 1
-                if sgp[3] == 1 and sg_pairs[i + 1][3] == 1 and sg_pairs[i + 2][3] == 1:
-                    cue_on_threepeat += 1
-                    cue_on_repeat_loc.append(i)
-                if sgp[3] == 0 and sg_pairs[i + 1][3] == 0 and sg_pairs[i + 2][3] == 0:
-                    cue_off_threepeat += 1
-                    cue_off_repeat_loc.append(i)
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    cue_on_fourpeat > 0 or cue_off_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit or
-                    cue_on_threepeat > cue_on_repeat_limit or
-                    cue_off_threepeat > cue_off_repeat_limit):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch goal threepeats that are too close together for first occurance
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch start threepeats that are too close together for first occurance
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            # Catch cue threepeats that are too close together for first occurance
-            if len(cue_on_repeat_loc) == 3 and (cue_on_repeat_loc[1] - cue_on_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(cue_on_repeat_loc) == 3 and (cue_on_repeat_loc[2] - cue_on_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(cue_off_repeat_loc) == 3 and (cue_off_repeat_loc[1] - cue_off_repeat_loc[0] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(cue_off_repeat_loc) == 3 and (cue_off_repeat_loc[2] - cue_off_repeat_loc[1] < 32):
-                cue_on_threepeat = 0
-                cue_off_threepeat = 0
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                cue_on_fourpeat = 0
-                cue_off_fourpeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                cue_on_repeat_loc = []
-                cue_off_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        #
-        # while not passed:
-        #     passed = True
-        #     sg_pairs.clear()
-        #     for i in range(list_size):
-        #         random.shuffle(sg_pairs_list)
-        #         sg_pairs += sg_pairs_list_off.copy()
-        #
-        #     for i, sgp in enumerate(sg_pairs[0:-3]):
-        #         if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-        #             route_fourpeat += 1
-        #         if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-        #             goal_fourpeat += 1
-        #         if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-        #             start_fourpeat += 1
-        #         if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-        #             route_threepeat += 1
-        #             route_repeat_loc.append(i)
-        #         if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-        #             goal_threepeat += 1
-        #             goal_repeat_loc.append(i)
-        #         if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-        #             start_threepeat += 1
-        #             start_repeat_loc.append(i)
-        #     # Catch four repeats or over threepeat limit
-        #     if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-        #             route_threepeat > route_repeat_limit or
-        #             goal_threepeat > goal_repeat_limit or
-        #             start_threepeat > start_repeat_limit):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #
-        #     # Catch route threepeats that are too close together for first occurance
-        #     if (len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 32) or
-        #             (len(route_repeat_loc) == 2 and route_repeat_loc[1] - route_repeat_loc[0] < 32)):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #     if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 32):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #
-        #     # Catch route threepeats that are too close together for first occurance
-        #     if (len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 32) or
-        #             (len(goal_repeat_loc) == 2 and goal_repeat_loc[1] - goal_repeat_loc[0] < 32)):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #     if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 32):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #
-        #     # Catch route threepeats that are too close together for first occurance
-        #     if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 32) or
-        #             (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 32)):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #     if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 32):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #
-        #     # Catch cue threepeats that are too close together for first occurance
-        #     if len(cue_on_repeat_loc) == 3 and (cue_on_repeat_loc[1] - cue_on_repeat_loc[0] < 32):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #     if len(cue_on_repeat_loc) == 3 and (cue_on_repeat_loc[2] - cue_on_repeat_loc[1] < 32):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #     if len(cue_off_repeat_loc) == 3 and (cue_off_repeat_loc[1] - cue_off_repeat_loc[0] < 32):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        #     if len(cue_off_repeat_loc) == 3 and (cue_off_repeat_loc[2] - cue_off_repeat_loc[1] < 32):
-        #         start_threepeat = 0
-        #         goal_threepeat = 0
-        #         route_threepeat = 0
-        #         cue_on_threepeat = 0
-        #         cue_off_threepeat = 0
-        #         start_fourpeat = 0
-        #         goal_fourpeat = 0
-        #         route_fourpeat = 0
-        #         cue_on_fourpeat = 0
-        #         cue_off_fourpeat = 0
-        #         route_repeat_loc = []
-        #         goal_repeat_loc = []
-        #         start_repeat_loc = []
-        #         cue_on_repeat_loc = []
-        #         cue_off_repeat_loc = []
-        #         sg_pairs = []
-        #         fails += 1
-        #         passed = False
-        #         continue
-        return sg_pairs
-
     def generate_sg_predetour(ort, goal):
         if goal == 'Northeast':
             goal_loc = 0
@@ -2984,391 +1015,6 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
 
         return sg_pairs_list
 
-    # This function just use the training from the first two routes and the a detour with the cue above the startarm
-
-    def generate_sg_rotate_detour_1a(list_size, ort):
-        if ort == 'N/NE' or ort == 'N/SW':
-            sg_pairs_list_warmup = [(i, (i + 1) % 4, 0) for i in range(4)] + [(i, (i - 1) % 4, 2) for i in range(4)]
-        else:
-            sg_pairs_list_warmup = [(i, i, 0) for i in range(4)] + [(i, (i + 2) % 4, 2) for i in range(4)]
-
-        if ort == 'N/NW':
-            # Third index: LL = 0, LR = 1, RL =2
-            sg_pairs_list_test_detour = [(i, (j + i) % 4, j) for i in range(4) for j in [1]]
-            sg_pairs_list_test_train = [(i, (j + i) % 4, j) for i in range(4) for j in [0, 2]]
-            random.shuffle(sg_pairs_list_test_train)
-        elif ort == 'N/NE':
-            # Third index:  LR= 0, RL = 1, RR =2
-            sg_pairs_list_test_detour = [(i, (j + i + 1) % 4, j) for i in range(4) for j in [1]]
-            sg_pairs_list_test_train = [(i, (j + i + 1) % 4, j) for i in range(4) for j in [0, 2]]
-            random.shuffle(sg_pairs_list_test_train)
-        elif ort == 'N/SE':
-            # Third index:  RL= 0, RR = 1, LL =2
-            sg_pairs_list_test_detour = [(i, (j + i + 2) % 4, j) for i in range(4) for j in [1]]
-            sg_pairs_list_test_train = [(i, (j + i + 2) % 4, j) for i in range(4) for j in [0, 2]]
-            random.shuffle(sg_pairs_list_test_train)
-        elif ort == 'N/SW':
-            # Third index:  RR= 0, LL = 1, LR =2
-            sg_pairs_list_test_detour = [(i, (j + i + 3) % 4, j) for i in range(4) for j in [1]]
-            sg_pairs_list_test_train = [(i, (j + i + 3) % 4, j) for i in range(4) for j in [0, 2]]
-            random.shuffle(sg_pairs_list_test_train)
-
-        start_repeat_limit = 3
-        goal_repeat_limit = 3
-        route_repeat_limit = 3
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            sg_pairs_list_test_train_cp = sg_pairs_list_test_train.copy()
-            for i in range(list_size):
-                if i < 2:
-                    random.shuffle(sg_pairs_list_warmup)
-                    sg_pairs += sg_pairs_list_warmup.copy()
-                else:
-                    sg_pairs_list_test = sg_pairs_list_test_detour + [sg_pairs_list_test_train_cp.pop(),
-                                                                      sg_pairs_list_test_train_cp.pop()]
-                    random.shuffle(sg_pairs_list_test)
-                    sg_pairs += sg_pairs_list_test.copy()
-
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 16) or
-                    (len(route_repeat_loc) == 2 and route_repeat_loc[1] - route_repeat_loc[0] < 16)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 16):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 16) or
-                    (len(goal_repeat_loc) == 2 and goal_repeat_loc[1] - goal_repeat_loc[0] < 16)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 16):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 16) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 16)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        # return sg_pairs, fails, [(start_threepeat, start_repeat_loc), (goal_threepeat, goal_repeat_loc),
-        #                          (route_threepeat, route_repeat_loc)]
-        return sg_pairs
-
-    def generate_sg_rotate_detour_1b(list_size, ort):
-        if ort == 'N/NE' or ort == 'N/SW':
-            sg_pairs_list_warmup = [(i, (i + 1) % 4, 0) for i in range(4)] + [(i, (i - 1) % 4, 2) for i in range(4)]
-        else:
-            sg_pairs_list_warmup = [(i, i, 0) for i in range(4)] + [(i, (i + 2) % 4, 2) for i in range(4)]
-
-        if ort == 'N/NW':
-            # Third index: LL = 0, LR = 1, RL =2
-            sg_pairs_list_test_detour = [(i, (j + i) % 4, j) for i in range(4) for j in [1]]
-            sg_pairs_list_test_train_a = [(i, (j + i) % 4, j) for i in range(4) for j in [0, 2]]
-            sg_pairs_list_test_train_b = [(i, (j + i) % 4, j) for i in range(4) for j in [0, 2]]
-            random.shuffle(sg_pairs_list_test_train_a)
-            random.shuffle(sg_pairs_list_test_train_b)
-        elif ort == 'N/NE':
-            # Third index:  LR= 0, RL = 1, RR =2
-            sg_pairs_list_test_detour = [(i, (j + i + 1) % 4, j) for i in range(4) for j in [1]]
-            sg_pairs_list_test_train_a = [(i % 4, (j + i + 1) % 4, j % 4) for i in range(8) for j in [2]]
-            sg_pairs_list_test_train_b = [(i % 4, (j + i + 1) % 4, j % 4) for i in range(8) for j in [2]]
-            random.shuffle(sg_pairs_list_test_train_a)
-            random.shuffle(sg_pairs_list_test_train_b)
-        elif ort == 'N/SE':
-            # Third index:  RL= 0, RR = 1, LL =2
-            sg_pairs_list_test_detour = [(i, (j + i + 2) % 4, j) for i in range(4) for j in [1]]
-            sg_pairs_list_test_train_a = [(i, (j + i + 2) % 4, j) for i in range(4) for j in [0, 2]]
-            sg_pairs_list_test_train_b = [(i, (j + i + 2) % 4, j) for i in range(4) for j in [0, 2]]
-            random.shuffle(sg_pairs_list_test_train_a)
-            random.shuffle(sg_pairs_list_test_train_b)
-        elif ort == 'N/SW':
-            # Third index:  RR= 0, LL = 1, LR =2
-            sg_pairs_list_test_detour = [(i, (j + i + 3) % 4, j) for i in range(4) for j in [1]]
-            sg_pairs_list_test_train_a = [(i, (j + i + 3) % 4, j) for i in range(4) for j in [0, 2]]
-            sg_pairs_list_test_train_b = [(i, (j + i + 3) % 4, j) for i in range(4) for j in [0, 2]]
-            random.shuffle(sg_pairs_list_test_train_a)
-            random.shuffle(sg_pairs_list_test_train_b)
-
-        start_repeat_limit = 3
-        goal_repeat_limit = 3
-        route_repeat_limit = 3
-        start_threepeat = 0
-        goal_threepeat = 0
-        route_threepeat = 0
-        start_fourpeat = 0
-        goal_fourpeat = 0
-        route_fourpeat = 0
-        route_repeat_loc = []
-        goal_repeat_loc = []
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            sg_pairs_list_test_train_a_cp = sg_pairs_list_test_train_a.copy()
-            sg_pairs_list_test_train_b_cp = sg_pairs_list_test_train_b.copy()
-            random.shuffle(sg_pairs_list_test_train_a_cp)
-            random.shuffle(sg_pairs_list_test_train_b_cp)
-            for i in range(list_size):
-                sg_pairs_list_test = sg_pairs_list_test_detour + [sg_pairs_list_test_train_a_cp.pop(),
-                                                                  sg_pairs_list_test_train_b_cp.pop(),
-                                                                  sg_pairs_list_test_train_a_cp.pop(),
-                                                                  sg_pairs_list_test_train_b_cp.pop()
-                                                                  ]
-
-                random.shuffle(sg_pairs_list_test)
-                sg_pairs += sg_pairs_list_test.copy()
-
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2] and sgp[2] == sg_pairs[i + 3][2]:
-                    route_fourpeat += 1
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1] and sgp[1] == sg_pairs[i + 3][1]:
-                    goal_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[2] == sg_pairs[i + 1][2] and sgp[2] == sg_pairs[i + 2][2]:
-                    route_threepeat += 1
-                    route_repeat_loc.append(i)
-                if sgp[1] == sg_pairs[i + 1][1] and sgp[1] == sg_pairs[i + 2][1]:
-                    goal_threepeat += 1
-                    goal_repeat_loc.append(i)
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (route_fourpeat > 0 or goal_fourpeat > 0 or start_fourpeat > 0 or
-                    route_threepeat > route_repeat_limit or
-                    goal_threepeat > goal_repeat_limit or
-                    start_threepeat > start_repeat_limit):
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(route_repeat_loc) == 3 and (route_repeat_loc[1] - route_repeat_loc[0] < 16) or
-                    (len(route_repeat_loc) == 2 and route_repeat_loc[1] - route_repeat_loc[0] < 16)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(route_repeat_loc) == 3 and (route_repeat_loc[2] - route_repeat_loc[1] < 16):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(goal_repeat_loc) == 3 and (goal_repeat_loc[1] - goal_repeat_loc[0] < 16) or
-                    (len(goal_repeat_loc) == 2 and goal_repeat_loc[1] - goal_repeat_loc[0] < 16)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(goal_repeat_loc) == 3 and (goal_repeat_loc[2] - goal_repeat_loc[1] < 16):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 16) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 16)):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                sg_pairs = []
-                route_threepeat = 0
-                goal_threepeat = 0
-                start_threepeat = 0
-                start_fourpeat = 0
-                goal_fourpeat = 0
-                route_fourpeat = 0
-                route_repeat_loc = []
-                goal_repeat_loc = []
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        # return sg_pairs, fails, [(start_threepeat, start_repeat_loc), (goal_threepeat, goal_repeat_loc),
-        #                          (route_threepeat, route_repeat_loc)]
-        return sg_pairs
-
     random.seed(_seed)
     if pair_type == 'x Fixed LGT' or pair_type == 'x Fixed' or pair_type == 'x Fixed Switch 1' or pair_type == 'x Fixed Switch N':
         sg_pairs = generate_sg_training(12)
@@ -3385,27 +1031,27 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
     elif pair_type == 'Diff LGT 1' or pair_type == 'Diff LGT Cue ITI 1':
         sg_pairs = differentiate_1(4, cue_goal_index)
     elif pair_type == 'Diff LGT 2a':
-        sg_pairs = generate_sg_differentiate_2a(6, cue_goal_index)
+        sg_pairs = differentiate_2a(6, cue_goal_index)
     elif pair_type == 'Diff LGT 2b':
-        sg_pairs = generate_sg_differentiate_2b(4, cue_goal_index)
+        sg_pairs = differentiate_2b(4, cue_goal_index)
     elif pair_type == 'Diff LGT 3a':
-        sg_pairs = generate_sg_discrimination_3a(3, cue_goal_index)
+        sg_pairs = discrimination_3a(3, cue_goal_index)
     elif pair_type == 'Diff LGT 3b':
-        sg_pairs = generate_sg_discrimination_3b(2, cue_goal_index)
+        sg_pairs = discrimination_3b(2, cue_goal_index)
     elif pair_type == 'Diff LGT 4':
-        sg_pairs = generate_sg_discrimination_4(3)
+        sg_pairs = discrimination_4(3)
     elif pair_type == 'Diff LGT Switch':
-        sg_pairs = generate_sg_discrimination_4(4)
+        sg_pairs = discrimination_4(4)
     elif pair_type == 'Diff LGT Cue Delay':
-        sg_pairs = generate_sg_discrimination_cue_delay(2)
+        sg_pairs = discrimination_cue_delay(2)
     elif pair_type == 'Diff LGT All Cue Delay':
-        sg_pairs = generate_sg_discrimination_all_cue_delay(3)
+        sg_pairs = discrimination_all_cue_delay(3)
     elif pair_type == 'Diff LGT Split Cue Delay':
-        sg_pairs = generate_sg_discrimination_split_cue_delay(4)
+        sg_pairs = discrimination_split_cue_delay(4)
     elif pair_type == 'Diff LGT Cue Delay 1a':
-        sg_pairs = generate_sg_differentiate_cue_delay_1a(6, cue_goal_index)
+        sg_pairs = differentiate_cue_delay_1a(6, cue_goal_index)
     elif pair_type == 'Diff LGT Cue Delay 1b':
-        sg_pairs = generate_sg_differentiate_cue_delay_1b(4, cue_goal_index)
+        sg_pairs = differentiate_cue_delay_1b(4, cue_goal_index)
     elif pair_type in ['Fixed Cue 1', 'Fixed Cue 1 Imaging',
                        'Fixed Cue On 1 Imaging']:  # Add new detour name here for beggining of detour trials
         sg_pairs = fixed_cue_1(4, cue_goal_index)
@@ -3444,9 +1090,9 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
     elif pair_type in ['Rotate Detour', 'Rotate Detour Imaging']:
         sg_pairs = fixed_cue_2a(5, cue_goal_index)
     elif pair_type in ['Rotate Detour Moving', 'Rotate Detour Moving Imaging']:
-        sg_pairs = generate_sg_rotate_detour_1a(6, cue_goal_index)
+        sg_pairs = rotate_detour_1a(6, cue_goal_index)
     elif pair_type in ['Rotate Detour 1b Moving', 'Rotate Detour 1b Moving Imaging']:
-        sg_pairs = generate_sg_rotate_detour_1b(4, cue_goal_index)
+        sg_pairs = rotate_detour_1b(4, cue_goal_index)
     elif pair_type in ['Rotate Reverse', 'Rotate Reverse Imaging']:
         sg_pairs = differentiate_1(10, cue_goal_index)
     elif pair_type == 'predetour':
