@@ -2469,6 +2469,7 @@ class MainWindow(QMainWindow):
         button_grid_frame = plot.TrackFrame(self.button_barrier_list)  # draws the maze's track
         button_grid_frame.setFixedSize(500, 500)
         button_grid_frame.setStyleSheet('QFrame{border: 1px solid rgb(150,150,150);}')
+        button_grid.setContentsMargins(*[plot.LAYOUT_MARGIN] * 4)
         button_grid_frame.setLayout(button_grid)
 
         lower_left_grid = QGridLayout()

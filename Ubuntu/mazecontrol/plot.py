@@ -1,7 +1,7 @@
 """The frame of the window's button plot, which draws the maze's track behind the buttons.
 
 The barrier, cue and reward buttons are laid out like the maze seen from above. This frame
-paints a gray track under them: the outer ring and the centre cross, with the four blocks
+paints a white track under them: the outer ring and the centre cross, with the four blocks
 between the arms and a thin band outside the ring left off-white.
 """
 
@@ -10,13 +10,14 @@ from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPen
 from PyQt5.QtWidgets import QFrame, QWidget
 
 OFF_WHITE = QColor(248, 248, 246)  # inside the four blocks and outside the track
-TRACK = QColor(236, 236, 236)  # Ryan's choice, 2027-01-01 (draft 6)
-LINE = QColor(90, 90, 90)  # the track's edges
-MARGIN = 6  # pixels of off-white between the frame's edge and the track
-GAP = 6  # pixels between a centre-cross button and the block beside it
+TRACK = QColor(255, 255, 255)  # Ryan's choices, 2027-01-01: draft 6, then one step lighter
+LINE = QColor(141, 141, 141)  # the track's edges, two steps lighter than the first version
+GAP = 6  # pixels between a button and each edge of the track it sits on
+LAYOUT_MARGIN = 14  # pixels the buttons' layout keeps clear, so off-white shows outside the track
 
 # Places in the window's list of barrier buttons (barrier number minus one)
-WEST_INNER, EAST_INNER, NORTH_INNER, SOUTH_INNER = 7, 1, 4, 10  # A8, A2, A5, A11
+WEST, EAST, NORTH, SOUTH = 6, 2, 5, 9  # A7, A3, A6, A10: on the ring's four sides
+CROSS_COLUMN, CROSS_ROW = 4, 7  # A5 on the cross's upright arm, A8 on its level arm
 
 
 class TrackFrame(QFrame):
@@ -31,26 +32,37 @@ class TrackFrame(QFrame):
         super().__init__()
         self._buttons = barrier_buttons
 
+    def outer(self) -> QRectF:
+        """Return the track's outer edge, GAP outside the buttons on the ring.
+
+        Returns:
+            The rectangle of the whole track, in the frame's pixels.
+        """
+        b = self._buttons
+        left, top = b[WEST].x() - GAP, b[NORTH].y() - GAP
+        right = b[EAST].x() + b[EAST].width() + GAP
+        bottom = b[SOUTH].y() + b[SOUTH].height() + GAP
+        return QRectF(left, top, right - left, bottom - top)
+
     def blocks(self) -> list[QRectF]:
         """Return the four blocks between the maze's arms, in the frame's pixels.
 
-        Each block runs from the inner button of an outer arm (A8, A2, A5, A11) to the
-        buttons of the centre cross, with a small gap beside the cross.
+        Every edge of a block is GAP from the buttons of the ring or the cross beside it,
+        so each button sits midway between the two edges of its track.
 
         Returns:
             The rectangles of the north-west, south-west, north-east and south-east blocks.
         """
-        west, east = self._buttons[WEST_INNER], self._buttons[EAST_INNER]
-        north, south = self._buttons[NORTH_INNER], self._buttons[SOUTH_INNER]
-        left, right = west.x(), east.x() + east.width()
-        top, bottom = north.y(), south.y() + south.height()
-        cross_low, cross_high = north.x() - GAP, north.x() + north.width() + GAP
-        columns = ((left, cross_low), (cross_high, right))
-        rows = ((top, cross_low), (cross_high, bottom))
+        b = self._buttons
+        left, right = b[WEST].x() + b[WEST].width() + GAP, b[EAST].x() - GAP
+        top, bottom = b[NORTH].y() + b[NORTH].height() + GAP, b[SOUTH].y() - GAP
+        upright, level = b[CROSS_COLUMN], b[CROSS_ROW]
+        columns = ((left, upright.x() - GAP), (upright.x() + upright.width() + GAP, right))
+        rows = ((top, level.y() - GAP), (level.y() + level.height() + GAP, bottom))
         return [QRectF(x0, y0, x1 - x0, y1 - y0) for x0, x1 in columns for y0, y1 in rows]
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 (Qt's name)
-        """Paint the off-white ground, then the gray track with its edges.
+        """Paint the off-white ground, then the white track with its edges.
 
         Args:
             event: Qt's paint request, passed on to the frame for its own border.
@@ -60,7 +72,7 @@ class TrackFrame(QFrame):
         inside = self.rect().adjusted(1, 1, -1, -1)  # the frame's own border stays
         painter.fillRect(inside, OFF_WHITE)
         track = QPainterPath()
-        track.addRect(QRectF(inside.adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)))
+        track.addRect(self.outer())
         for block in self.blocks():
             hole = QPainterPath()
             hole.addRect(block)
