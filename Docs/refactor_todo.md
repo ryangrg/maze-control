@@ -106,7 +106,7 @@ in the sections below.
 | T80 | Save the session's data during the session | Not started | Today the event and trial rows are written only when the session ends, so a crash loses them |
 | T81 | The session-type checks of the main loop as named functions | Done in v2 2026-12-30 | `session_type_rules` and one function for each rule; 64 of 64 reference sessions equal before and after. The detour check after a step is left |
 | T82 | Backups of the Pis' SD cards, and a window that writes one onto a card | On the rig, first backups made (2026-12-30) | A second copy, and one spare card for each Pi started in its own Pi |
-| T83 | The start-and-goal pair builders in their own module, with the repeated parts shared | Started 2027-01-01 | Every session type must get the same pairs for the same seed as before |
+| T83 | The start-and-goal pair builders in their own module, with the repeated parts shared | Steps 1 to 3 done 2027-01-01 (`0ab70e1`). Open: the final simulation checks and the 64-session comparison | Every session type must get the same pairs for the same seed as before |
 
 ## Order of work
 
@@ -1844,7 +1844,40 @@ serial timing).
   - Step 2: share the repeat checks and the shuffle loops, one family per commit.
   - Step 3: replace the orientation blocks with tables.
   - Step 4: the simulation checks and the 64-session comparison, which must equal the stored
-    reference with no remake.
+    reference with no remake. Open.
+  - Done 2027-01-01, steps 1 to 3, in four commits (`65e88ff`, `e1e4b89`, `cdbd29a`,
+    `0ab70e1`). `generate_start_goal_pairs` in `main_2s2c_v2.py` is one line that calls
+    `pairs.generate`. The module has 868 lines (3,912 when it was moved). It holds the
+    orientation tables, one counter of runs (`_runs`), one spacing rule with three gap tables
+    (`_crowded`), one shuffle-until-valid loop (`_first_passing`), and one function per
+    builder. `generate` is only the choice by session type. The module passes ruff and mypy.
+  - How it was checked. `sim.pairs_check` compares a hash of the pairs of every session type,
+    four orientations and 12 seeds with `sim/assets/pairs_digest.json`, which was recorded
+    from the builders before the move (268 cases, the same under Python 3.11 and 3.12). It
+    runs in `checks/rig_check.sh`. A scratch comparison against a copy of the old builders
+    also compared the log lines: no difference in 56,400 calls for the Fixed, Dark and Rotate
+    types, 11,400 for the Diff LGT types and 19,200 for the Rotating LGT types. Smoke,
+    session, button and storage checks pass on a scratch copy on the rig computer.
+  - Every quirk of the old loops is kept, because each one changes which shuffle is accepted
+    and so changes the session a seed gives. Examples: a failed count that carries into the
+    next try, a shuffle that is made and thrown away after a spacing failure (Diff LGT 2b and
+    3b), and three different spacing rules among the Diff LGT types.
+  - Deleted: the five 'retained' builders, which nothing called.
+  - Found and not changed (each needs a decision by Ryan, because a fix changes the pairs a
+    seed gives):
+    - `fixed_cue_2a` with 32 trained trials ('Fixed No Cue Detour Imaging', 'Fixed Cue 2a
+      Imaging', 'Fixed Cue On 2a Imaging') allows no run of three equal starts, so for most
+      seeds it needs more than 60,000 random draws and the session set-up can hang for
+      seconds or longer.
+    - 'Diff LGT Cue Delay 1b' needs tens of thousands of draws for most seeds. 'Diff LGT Cue
+      Delay', 'Rotate Detour' and 'Rotate Detour Moving' are slow for some seeds.
+    - 'Diff LGT 3a' with orientation N/SE uses the goal shift of N/NE in its trained blocks,
+      where 2a and 2b use the shift of N/SE. It looks like a copying error.
+    - 'Rotate Detour 1b Moving' with orientation N/NE holds one route twice in its trained
+      decks, where the other orientations hold two routes.
+    - The type 'predetour' raises a TypeError (the goal is passed under a name the builder
+      does not have). A session type that `generate` does not know raises an
+      UnboundLocalError. An orientation outside the four now raises a KeyError.
 - **T81 The session-type checks of the main loop as named functions (done in v2
   2026-12-30).** The seven checks at the top of the session worker's main loop, about 260
   lines, are `session_type_rules` and one function for each rule: `rule_random_goal_once`
