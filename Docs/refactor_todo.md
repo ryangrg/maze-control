@@ -69,7 +69,7 @@ in the sections below.
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
-| T46 | Remove legacy special cases from the session thread | Not started | After T6 |
+| T46 | Remove legacy special cases from the session thread, and the subject's behavior | Not started, plan recorded 2027-01-01 | After T6 |
 | T47 | Replay 19 sessions against their recordings | Partly | Explain the time differences in five sessions |
 | T48 | Trial file repeats the last trial's wells | Not started |  |
 | T49 | Saved session and uptime logs | **Done** |  |
@@ -1393,6 +1393,40 @@ serial timing).
   manuscript types are unaffected. Exception (Ryan, 2026-12-16): `Fixed Cue On-Off Imaging`
   stays, and `sim.rat_batch` tests it. Do after T6, so the as-run tag still holds the old
   code. Each feature comes back as rows and columns of the action vector table.
+  Plan (Ryan, 2027-01-01), which also takes the subject's behavior out of the program. Not
+  started. Measured by reading `main_2s2c_v2.py` (8,704 lines): about 3,400 lines go.
+  - Keep list: the 20 session types of `checks/reference_runs.txt` (Exposure, Fixed Cue 1,
+    Fixed Cue 2a, Fixed Cue Switch, Fixed Cue Rotate, Fixed No Cue, Rotate Train, Rotate
+    Detour, Rotate Detour Moving, Rotate Reverse, Dark Train, Dark Detour, Dark Detour No Cue,
+    Dark Reverse, Fixed Cue On-Off Imaging, and the five Twist types) plus `None`. The other
+    41 names in the code are dropped: the Diff LGT family, the Rotating LGT types, the other
+    Imaging types, Fixed Cue 2b, 3 and 3a, Fixed No Cue Detour, Fixed No Cue Switch, Rotate
+    Detour 1b Moving, and the Path Integration types (Fixed, Fixed Switch 1, Fixed Switch N).
+    Ryan checks this list before anything is deleted.
+  - Where the lines are: `generate_start_goal_pairs` holds 37 nested pair builders (3,787
+    lines). The kept types need 8 of them (about 645 lines). 24 are reached only by dropped
+    types and 5 by nothing (about 3,140 lines). The Path Integration session builder and the
+    other behavior code are about 200 lines. Branches of the session thread and of
+    `connect_run_action_vector` that name only dropped types are about 130 lines.
+  - Step 1: run the 64 reference sessions with line counting on a scratch copy on the rig, to
+    confirm by execution which lines the kept types never reach. The run loads the rig for a
+    few hours and needs Ryan's go-ahead.
+  - Step 2: menus first. The session type lists offer only the kept types, and the Add
+    Subject dialog's list (today Exposure, Fixed LGT, Rotating LGT 2, Rotating LGT 4, RDT
+    Task, None) is brought up to date.
+  - Step 3: behavior. It leaves the subject table, the Session Control tab, the past-sessions
+    table and the Add Subject dialog. Every subject is treated as "Landmark Guided Task",
+    which is still written to the subjects and session tables, so the database columns stay
+    filled and session data keeps going to `LGT Data`. The session type column gets the room
+    (230 pixels in the subject table, 150 in the past-sessions table).
+  - Step 4: delete, one group per commit, with the quick checks after each: the Path
+    Integration builder, then the unused pair builders, then the dropped-type branches of the
+    session thread.
+  - Step 5: the simulation checks and the 64-session comparison run once at the end. The
+    comparison must equal the stored reference with no remake. Any difference is a bug in the
+    cleanup.
+  - Unchanged: old rows in the database keep their behavior and type names, so a subject's
+    history still displays. Delays, time limits and probe triggers are not part of this plan.
 - **T42 Device commands off the GUI thread, with the stagger made explicit.** Decision
   (Ryan, 2026-12-09): every networked device (the Modbus actuators, pumps and lights, the
   display Pis, the tracker Pi) is driven from its own thread or process, never from the GUI
