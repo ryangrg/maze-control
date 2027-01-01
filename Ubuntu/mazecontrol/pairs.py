@@ -8,11 +8,10 @@ Docs/refactor_todo.md). They are not yet held to the coding standard. sim/pairs_
 compares what they return with a digest recorded from the code as it was.
 """
 
-import copy
 import logging
 import random
 from collections.abc import Callable, Iterable, Sequence
-from typing import TypeVar
+from typing import TypeVar, cast
 
 log_gui = logging.getLogger('maze.gui')  # the logger these lines have always been written to
 
@@ -24,6 +23,9 @@ Route = tuple[int, int]
 # A pair that may carry a fourth item, the cue (on 1, off 0), as the cue-delay types do.
 Trial = tuple[int, ...]
 T = TypeVar('T', bound=tuple[int, ...])
+
+WARMUP_BLOCKS = 2  # the blocks at the start of a session that hold trained routes only
+TWICE = 2  # how often one start arm or one goal may be used in eight pairs
 
 # The two routes a subject is trained on, for each cue and goal orientation.
 TRAINED: dict[str, tuple[Route, ...]] = {
@@ -113,7 +115,9 @@ def _runs(
     return fourpeats, threepeats
 
 
-def _accepted(sg_pairs: list[Pair], limit: int, spaced: bool, last: int | None = None) -> tuple[bool, list[int]]:
+def _accepted(
+    sg_pairs: list[Pair], limit: int, spaced: bool, last: int | None = None
+) -> tuple[bool, list[int]]:
     """Apply the rule for repeated starts to one shuffled list.
 
     Args:
@@ -131,7 +135,9 @@ def _accepted(sg_pairs: list[Pair], limit: int, spaced: bool, last: int | None =
     return passed, threepeats
 
 
-def fixed_cue_1(list_size: int, ort: str, trained: dict[str, tuple[Route, ...]] = TRAINED) -> list[Pair]:
+def fixed_cue_1(
+    list_size: int, ort: str, trained: dict[str, tuple[Route, ...]] = TRAINED
+) -> list[Pair]:
     """Build list_size blocks of eight trials on the two trained routes to one random goal."""
     index_size = list_size * 8
     log_gui.debug('%s', index_size)
@@ -234,10 +240,10 @@ def fixed_cue_3a(list_size: int, ort: str) -> list[Pair]:
     goal_loc = random.randint(0, 3)
     warmup = _pairs(goal_loc, TRAINED[ort]) * 4
     detour = _pairs(goal_loc, TRAINED[ort] + (NOVEL_3A[ort],) * 4)
-    return _spaced_blocks([warmup if i < 2 else detour for i in range(list_size)])
+    return _spaced_blocks([warmup if i < WARMUP_BLOCKS else detour for i in range(list_size)])
 
 
-def differentiate_1(list_size: int, ort: str, twist: bool = False) -> list[tuple[int, int, int]]:
+def differentiate_1(list_size: int, ort: str, twist: bool = False) -> list[Trial]:
     """Build list_size blocks of eight trials, two from each arm, with a goal that moves.
 
     The third item of a pair says which of the two turns the trial is (0 or 1), not a route
@@ -252,10 +258,11 @@ def differentiate_1(list_size: int, ort: str, twist: bool = False) -> list[tuple
     log_gui.debug('%s', ort)
     near = ort in ('N/NE', 'N/SW')
     log_gui.debug('NE or SW' if near else 'SE or NW')
+    block: list[Trial]
     if twist and near:
-        block = [((i + 1) % 4, i, 0) for i in range(4)] + [((i + 2) % 4, i, 1) for i in range(4)]
+        block = [*(((i + 1) % 4, i, 0) for i in range(4)), *(((i + 2) % 4, i, 1) for i in range(4))]
     elif twist:
-        block = [((i - 1) % 4, i, 1) for i in range(4)] + [(i, i, 0) for i in range(4)]
+        block = [*(((i - 1) % 4, i, 1) for i in range(4)), *((i, i, 0) for i in range(4))]
     else:
         block = _two_turn_block(ort)
     sg_pairs = _shuffled([block] * list_size)
@@ -267,11 +274,15 @@ def differentiate_1(list_size: int, ort: str, twist: bool = False) -> list[tuple
         # and the three after it from the list as it is now. Every seed depends on that.
         for i, first in enumerate(sg_pairs[:-3]):
             rest = sg_pairs[i + 1 : i + 4]
-            if all(pair[0] == first[0] for pair in rest) or all(pair[2] == first[2] for pair in rest):
-                if i < 2:
+            if all(pair[0] == first[0] for pair in rest) or all(
+                pair[2] == first[2] for pair in rest
+            ):
+                if i < 2:  # noqa: PLR2004  (too near the start for a swap partner before it)
                     rand_idx = random.randint(i + 4, size - 1)
                 elif i < size - 4:
-                    rand_idx = random.choice([random.randint(0, i - 1), random.randint(i + 4, size - 1)])
+                    rand_idx = random.choice(
+                        [random.randint(0, i - 1), random.randint(i + 4, size - 1)]
+                    )
                 else:
                     rand_idx = random.randint(0, i - 1)
                 sg_pairs[i], sg_pairs[rand_idx] = sg_pairs[rand_idx], sg_pairs[i]
@@ -291,7 +302,7 @@ def _two_turn_block(ort: str, second: int = 1, cue: int | None = None) -> list[T
     shifts = (1, -1) if ort in ('N/NE', 'N/SW') else (0, 2)
     return [
         (i, (i + shift) % 4, turn, *tail)
-        for shift, turn in zip(shifts, (0, second))
+        for shift, turn in zip(shifts, (0, second), strict=True)
         for i in range(4)
     ]
 
@@ -313,7 +324,7 @@ def _discrimination_block(ort: str) -> list[Trial]:
     return [
         (i % 4, (i + shift) % 4, route)
         for route, shift in enumerate(DISCRIMINATION_SHIFT[ort])
-        for i in range(4 if route < 2 else 8)
+        for i in range(4 if route < 2 else 8)  # noqa: PLR2004  (the first two routes once)
     ]
 
 
@@ -369,7 +380,7 @@ def differentiate_2a(list_size: int, ort: str) -> list[Trial]:
     log_gui.debug('NE or SW' if ort in ('N/NE', 'N/SW') else 'SE or NW')
     warmup = _two_turn_block(ort)
     test = _routes(ROUTE_SHIFT[ort], range(3))
-    chunks = [warmup if i < 2 else test for i in range(list_size)]
+    chunks = [warmup if i < WARMUP_BLOCKS else test for i in range(list_size)]
     return _first_passing(lambda: _shuffled(chunks), limit=3, close=16)
 
 
@@ -420,7 +431,7 @@ def discrimination_split_cue_delay(list_size: int) -> list[Trial]:
 
     def draw() -> list[Trial]:
         """Shuffle a fresh copy of each block, so every try starts from the same order."""
-        return _shuffled([list(cue_on if i < 2 else cue_off) for i in range(list_size)])
+        return _shuffled([list(cue_on if i < WARMUP_BLOCKS else cue_off) for i in range(list_size)])
 
     return _first_passing(draw, limit=4, close=24, gaps=GAPS_LAST)
 
@@ -460,7 +471,10 @@ def rotate_detour_1a(list_size: int, ort: str) -> list[Trial]:
         """Shuffle the warm-up blocks, then deal the trained trials into the detour blocks."""
         deck = trained.copy()
         return _shuffled(
-            [warmup if i < 2 else detour + [deck.pop(), deck.pop()] for i in range(list_size)]
+            [
+                warmup if i < WARMUP_BLOCKS else detour + [deck.pop(), deck.pop()]
+                for i in range(list_size)
+            ]
         )
 
     return _first_passing(draw, limit=3, close=16)
@@ -495,7 +509,250 @@ def rotate_detour_1b(list_size: int, ort: str) -> list[Trial]:
     return _first_passing(draw, limit=3, close=16)
 
 
-def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
+# The rows of the Rotating LGT 4B builder: row j holds the four pairs whose goal is j corners
+# clockwise of the start arm.
+Fits = Callable[[tuple[int, int]], bool]
+
+
+def _pull(
+    row: list[tuple[int, int]],
+    fits: Fits,
+    used: list[tuple[int, int]],
+    starts: list[int],
+    goals: list[int],
+) -> bool:
+    """Move one pair that passes `fits` from `row` to `used`, chosen at random.
+
+    Args:
+        row: The pairs still free in one row.
+        fits: The rule a pair must pass.
+        used: The pairs taken so far. The pair is added.
+        starts: The start arms taken so far. The pair's start is added.
+        goals: The goals taken so far. The pair's goal is added.
+
+    Returns:
+        False when no pair of the row passes the rule.
+    """
+    free = [pair for pair in row if fits(pair)]
+    if not free:
+        return False
+    # A single candidate is taken without a random draw. Every seed depends on that.
+    pick = free[0] if len(free) == 1 else free[random.randint(0, len(free) - 1)]
+    row.remove(pick)
+    used.append(pick)
+    starts.append(pick[0])
+    goals.append(pick[1])
+    return True
+
+
+def _first_four(
+    order: list[int],
+) -> tuple[list[list[tuple[int, int]]], list[tuple[int, int]], list[int], list[int]]:
+    """Take one pair from each row, with four different starts.
+
+    The goals of the third and fourth pair also differ from the goals taken before them.
+
+    Args:
+        order: The row numbers. They are shuffled in place before every try.
+
+    Returns:
+        The rows without the pairs taken, the pairs taken, their starts and their goals.
+    """
+    while True:
+        random.shuffle(order)
+        rows = [[(i, (i + j) % 4) for i in range(4)] for j in range(4)]
+        used: list[tuple[int, int]] = []
+        starts: list[int] = []
+        goals: list[int] = []
+
+        def new_start(pair: tuple[int, int], taken: list[int] = starts) -> bool:
+            return pair[0] not in taken
+
+        def new_both(
+            pair: tuple[int, int], first: list[int] = starts, taken: list[int] = goals
+        ) -> bool:
+            return pair[0] not in first and pair[1] not in taken
+
+        rules: list[Fits] = [lambda pair: True, new_start, new_both, new_both]
+        if all(_pull(rows[order[k]], rules[k], used, starts, goals) for k in range(4)):
+            return rows, used, starts, goals
+
+
+def _second_four(
+    order: list[int],
+    rows: list[list[tuple[int, int]]],
+    used: list[tuple[int, int]],
+    starts: list[int],
+    goals: list[int],
+) -> tuple[list[list[tuple[int, int]]], list[tuple[int, int]]] | None:
+    """Take a second pair from each row so that no start and no goal is used a third time.
+
+    Args:
+        order: The row numbers. They are shuffled in place before every try.
+        rows: The rows left by _first_four. They are not changed.
+        used: The four pairs taken so far. They are not changed.
+        starts: Their starts.
+        goals: Their goals.
+
+    Returns:
+        The rows without the pairs taken and the eight pairs taken, or None after 25 tries
+        that found no pair for some row.
+    """
+    for _ in range(25):
+        random.shuffle(order)
+        rows_now = [row.copy() for row in rows]
+        used_now, starts_now, goals_now = used.copy(), starts.copy(), goals.copy()
+
+        def goal_free(pair: tuple[int, int], taken: list[int] = goals_now) -> bool:
+            return taken.count(pair[1]) < TWICE
+
+        def both_free(
+            pair: tuple[int, int], first: list[int] = starts_now, taken: list[int] = goals_now
+        ) -> bool:
+            return first.count(pair[0]) < TWICE and taken.count(pair[1]) < TWICE
+
+        rules: list[Fits] = [goal_free, both_free, both_free, both_free]
+        if all(
+            _pull(rows_now[order[k]], rules[k], used_now, starts_now, goals_now) for k in range(4)
+        ):
+            return rows_now, used_now
+    return None
+
+
+def _part_first_four(sg_pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Shuffle four pairs in place and repair neighbours in one pass.
+
+    A pair that shares its start or its goal with the pair before it is swapped with the pair
+    after it. One pass only, so a match can remain.
+    """
+    random.shuffle(sg_pairs)
+    for i in range(1, 4):
+        if sg_pairs[i - 1][0] == sg_pairs[i][0] or sg_pairs[i - 1][1] == sg_pairs[i][1]:
+            sg_pairs[i], sg_pairs[(i + 1) % 4] = sg_pairs[(i + 1) % 4], sg_pairs[i]
+    return sg_pairs
+
+
+def _part_tail(sg_pairs: list[tuple[int, int]], first: int) -> list[tuple[int, int]]:
+    """Shuffle the pairs from position `first` on and repair neighbours among them.
+
+    Pairs of that part are swapped until none shares its start or its goal with the pair
+    before it.
+
+    Args:
+        sg_pairs: The pairs. The list is not changed.
+        first: The first position of the part that is shuffled and repaired.
+
+    Returns:
+        A new list.
+    """
+    tail = sg_pairs[first:]
+    random.shuffle(tail)
+    sg_pairs = sg_pairs[:first] + tail
+    while True:
+        for i in range(first, len(sg_pairs)):
+            if sg_pairs[i - 1][0] == sg_pairs[i][0] or sg_pairs[i - 1][1] == sg_pairs[i][1]:
+                others = [k for k in range(first, len(sg_pairs)) if k != i]
+                random.shuffle(others)
+                sg_pairs[i], sg_pairs[others[0]] = sg_pairs[others[0]], sg_pairs[i]
+                break
+        else:
+            return sg_pairs
+
+
+def rotating_4b_block(order: list[int]) -> list[tuple[int, int]]:
+    """Return 16 pairs, every start with every goal once, for Rotating LGT 4B.
+
+    The first eight use every start and every goal twice. No pair shares its start or its
+    goal with the pair before it, except where the one-pass repair of the first four left
+    a match.
+
+    Args:
+        order: The row numbers [0, 1, 2, 3]. The list is shuffled in place, and the order
+            it is left in is where the next block starts from.
+    """
+    while True:
+        rows, used, starts, goals = _first_four(order)
+        used = _part_first_four(used)
+        second = _second_four(order, rows, used, starts, goals)
+        if second is None:
+            continue
+        rows, used = second
+        used = _part_tail(used, 4)
+        unused = [row[i] for row in rows for i in range(2)]
+        return _part_tail(used + unused, 8)
+
+
+def _goal_blocks() -> list[list[tuple[int, int]]]:
+    """Return, for each goal, the four pairs that lead to it, one from each start arm."""
+    return [[(i, j) for i in range(4)] for j in range(4)]
+
+
+def training(list_size: int) -> list[tuple[int, int]]:
+    """Return `list_size` shuffled blocks of four pairs, all to one goal chosen at random."""
+    block = _goal_blocks()[random.choice([0, 1, 2, 3])]
+    return _shuffled([block.copy() for _ in range(list_size)])
+
+
+def rotating_4a(list_size: int) -> list[tuple[int, int]]:
+    """Return `list_size` shuffled blocks for each goal, the goals in a random order."""
+    blocks = _goal_blocks()
+    goals = [0, 1, 2, 3]
+    random.shuffle(goals)
+    return _shuffled([blocks[goal].copy() for goal in goals for _ in range(list_size)])
+
+
+def rotating_2(list_size: int) -> list[tuple[int, int]]:
+    """Return `list_size` blocks of eight pairs to two goals chosen at random.
+
+    Inside a block no goal comes three times in a row.
+    """
+    blocks = _goal_blocks()
+    goal_pairs = [[0, 1], [0, 2], [1, 2], [1, 3], [2, 3], [2, 0], [3, 0], [3, 1]]
+    first, second = random.choice(goal_pairs)
+    sg_pairs: list[tuple[int, int]] = []
+    for _ in range(list_size):
+        block = blocks[first] + blocks[second]
+        random.shuffle(block)
+        while True:
+            for i in range(2, 8):
+                if block[i - 1][1] == block[i][1] and block[i - 2][1] == block[i][1]:
+                    swap = random.choice([k for k in range(8) if k not in (i, i - 1, i - 2)])
+                    block[i], block[swap] = block[swap], block[i]
+                    break
+            else:
+                break
+        sg_pairs += block
+    return sg_pairs
+
+
+PREDETOUR_GOALS = {'Northeast': 0, 'Southeast': 1, 'Southwest': 2, 'Northwest': 3}
+# For each orientation: the start arm's offset from the goal and the route type, twice.
+PREDETOUR = {
+    'N/NE': ((1, 1), (-1, 3)),
+    'N/SE': ((0, 0), (2, 2)),
+    'N/SW': ((-1, 3), (1, 1)),
+    'N/NW': ((2, 2), (0, 0)),
+}
+
+
+def predetour(ort: str, goal: str) -> list[Pair]:
+    """Return the two pairs run before a detour, shuffled.
+
+    Args:
+        ort: The subject's cue and goal orientation.
+        goal: The goal's corner by name, for example 'Northeast'.
+    """
+    sg_pairs = _pairs(PREDETOUR_GOALS[goal], PREDETOUR[ort])
+    random.shuffle(sg_pairs)
+    return sg_pairs
+
+
+def generate(  # noqa: C901, PLR0912, PLR0915  (one branch for each session type)
+    _seed: int,
+    pair_type: str | None = None,
+    cue_goal_index: str | None = None,
+    goal_location: str | None = None,
+) -> Sequence[Trial] | None:
     """Return the start-and-goal pairs of one session.
 
     Args:
@@ -507,537 +764,30 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
     Returns:
         The list of pairs, or None for the session type 'None'.
     """
-    # function for running all cue presentations
-    def generate_sg_pairs_1(sg_idx_):
-        processing = True
-        while processing:
-            random.shuffle(sg_idx_)
-            sg_pairs_list = [[(i, (i + j) % 4) for i in range(4)] for j in range(4)]
-            sg_pairs_used = []
-            start_list = []
-            goal_list = []
-
-            # First pull from sg_pair_list
-            sg_pairs_used.append(sg_pairs_list[sg_idx_[0]].pop(random.randint(0, 3)))
-            start_list.append(sg_pairs_used[0][0])
-            goal_list.append(sg_pairs_used[0][1])
-
-            # Second pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in sg_pairs_list[sg_idx_[1]]
-                if sgp[0] not in set(start_list)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            sg_pairs_list[sg_idx_[1]].remove(sg_pairs_used[1])
-            start_list.append(sg_pairs_used[1][0])
-            goal_list.append(sg_pairs_used[1][1])
-
-            # Third pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in sg_pairs_list[sg_idx_[2]]
-                if sgp[0] not in set(start_list) and sgp[1] not in set(goal_list)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            sg_pairs_list[sg_idx_[2]].remove(sg_pairs_used[2])
-            start_list.append(sg_pairs_used[2][0])
-            goal_list.append(sg_pairs_used[2][1])
-
-            # Fourth pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in sg_pairs_list[sg_idx_[3]]
-                if sgp[0] not in set(start_list) and sgp[1] not in set(goal_list)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            sg_pairs_list[sg_idx_[3]].remove(sg_pairs_used[3])
-            start_list.append(sg_pairs_used[3][0])
-            goal_list.append(sg_pairs_used[3][1])
-
-            # made it!
-            processing = False
-        return sg_pairs_list, sg_pairs_used, start_list, goal_list
-
-    def generate_sg_pairs_2(sg_idx_, _sg_pairs_list, _sg_pairs_used, _start_list, _goal_list):
-        process_atempts = 0
-        processing = True
-        while processing:
-            random.shuffle(sg_idx_)
-            sg_pairs_list = copy.deepcopy(_sg_pairs_list)
-            sg_pairs_used = copy.deepcopy(_sg_pairs_used)
-            start_list = copy.deepcopy(_start_list)
-            goal_list = copy.deepcopy(_goal_list)
-
-            # First pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in sg_pairs_list[sg_idx_[0]]
-                if goal_list.count(sgp[1]) < 2
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                process_atempts += 1
-                if process_atempts > 24:
-                    return False, None, None
-                else:
-                    continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            sg_pairs_list[sg_idx_[0]].remove(sg_pairs_used[4])
-            start_list.append(sg_pairs_used[4][0])
-            goal_list.append(sg_pairs_used[4][1])
-
-            # Second pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in sg_pairs_list[sg_idx_[1]]
-                if (start_list.count(sgp[0]) < 2 and
-                    goal_list.count(sgp[1]) < 2)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                process_atempts += 1
-                if process_atempts > 24:
-                    return False, None, None
-                else:
-                    continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            sg_pairs_list[sg_idx_[1]].remove(sg_pairs_used[5])
-            start_list.append(sg_pairs_used[5][0])
-            goal_list.append(sg_pairs_used[5][1])
-
-            # Third pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in sg_pairs_list[sg_idx_[2]]
-                if (start_list.count(sgp[0]) < 2 and
-                    goal_list.count(sgp[1]) < 2)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                process_atempts += 1
-                if process_atempts > 24:
-                    return False, None, None
-                else:
-                    continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            sg_pairs_list[sg_idx_[2]].remove(sg_pairs_used[6])
-            start_list.append(sg_pairs_used[6][0])
-            goal_list.append(sg_pairs_used[6][1])
-
-            # Fourth pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in sg_pairs_list[sg_idx_[3]]
-                if (start_list.count(sgp[0]) < 2 and
-                    goal_list.count(sgp[1]) < 2)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                process_atempts += 1
-                if process_atempts > 24:
-                    return False, None, None
-                else:
-                    continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            sg_pairs_list[sg_idx_[3]].remove(sg_pairs_used[7])
-            start_list.append(sg_pairs_used[7][0])
-            goal_list.append(sg_pairs_used[7][1])
-
-            processing = False
-        return True, sg_pairs_list, sg_pairs_used
-
-    def generate_sg_pairs_3(sg_idx_):
-        processing = True
-        while processing:
-            sg_pairs_unused, sg_pairs_used, start_list, goal_list = generate_sg_pairs_1(sg_idx_)
-            sg_pairs_used = swap_adjacent_matches_1(sg_pairs_used)
-            process_state, sg_pairs_unused, sg_pairs_used = generate_sg_pairs_2(sg_idx_, sg_pairs_unused,
-                                                                                sg_pairs_used,
-                                                                                start_list, goal_list)
-            if process_state == False:
-                continue
-            else:
-                sg_pairs_used = swap_adjacent_matches_2(sg_pairs_used)
-                sg_pairs_unused = [sgpu[i] for sgpu in sg_pairs_unused for i in range(2)]
-                sg_pairs_list = sg_pairs_used + sg_pairs_unused
-                sg_pairs_list = swap_adjacent_matches_3(sg_pairs_list)
-                return sg_pairs_list
-
-    def swap_adjacent_matches_1(sg_pairs):
-        random.shuffle(sg_pairs)
-        for i in range(1, 4):
-            if sg_pairs[i - 1][0] == sg_pairs[i][0] or sg_pairs[i - 1][1] == sg_pairs[i][1]:
-                sg_pairs[i], sg_pairs[(i + 1) % 4] = sg_pairs[(i + 1) % 4], sg_pairs[i]
-        return sg_pairs
-
-    def swap_adjacent_matches_2(sg_pairs):
-        sg_pairs_a = sg_pairs[:4]
-        sg_pairs_b = sg_pairs[4:]
-        random.shuffle(sg_pairs_b)
-        sg_pairs = sg_pairs_a + sg_pairs_b
-        processing = True
-        swapped = False
-        while processing:
-            idx = [4, 5, 6, 7]
-            swapped = False
-            for i in range(4, 8):
-                if sg_pairs[i - 1][0] == sg_pairs[i][0] or sg_pairs[i - 1][1] == sg_pairs[i][1]:
-                    idx.remove(i)
-                    random.shuffle(idx)
-                    sg_pairs[i], sg_pairs[idx[0]] = sg_pairs[idx[0]], sg_pairs[i]
-                    swapped = True
-                    break
-            if swapped == False:
-                processing = False
-        return sg_pairs
-
-    def swap_adjacent_matches_3(sg_pairs):
-        sg_pairs_a = sg_pairs[:8]
-        sg_pairs_b = sg_pairs[8:]
-        random.shuffle(sg_pairs_b)
-        sg_pairs = sg_pairs_a + sg_pairs_b
-        processing = True
-        swapped = False
-        while processing:
-            idx = [8, 9, 10, 11, 12, 13, 14, 15]
-            swapped = False
-            for i in range(8, 16):
-                if (sg_pairs[i - 1][0] == sg_pairs[i][0] or
-                        sg_pairs[i - 1][1] == sg_pairs[i][1]):
-                    idx.remove(i)
-                    random.shuffle(idx)
-                    sg_pairs[i], sg_pairs[idx[0]] = sg_pairs[idx[0]], sg_pairs[i]
-                    swapped = True
-                    break
-            if swapped == False:
-                processing = False
-        return sg_pairs
-
-    # functions for retained condition
-    def generate_sg_pairs_retained_1(sg_idx_, pair_type):
-        processing = True
-        while processing:
-            sg_pairs_list = [[(i, (i + j) % 4) for i in range(4)] for j in range(4)]
-            del sg_pairs_list[pair_type]
-            random.shuffle(sg_idx_)
-            sg_pairs_used = []
-            start_list = []
-            goal_list = []
-
-            # First pull from sg_pair_list
-            rd = random.randint(0, 3)
-            sg_pairs_used.append(sg_pairs_list[sg_idx_[0]].pop(rd))
-            start_list.append(sg_pairs_used[0][0])
-            goal_list.append(sg_pairs_used[0][1])
-
-            # Second pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in sg_pairs_list[sg_idx_[1]]
-                if sgp[0] not in set(start_list) and sgp[1] not in set(goal_list)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                sg_pairs_list.clear()
-                continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            sg_pairs_list[sg_idx_[1]].remove(sg_pairs_used[1])
-            start_list.append(sg_pairs_used[1][0])
-            goal_list.append(sg_pairs_used[1][1])
-
-            # Third pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in sg_pairs_list[sg_idx_[2]]
-                if sgp[0] not in set(start_list) and sgp[1] not in set(goal_list)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                sg_pairs_list.clear()
-                continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            sg_pairs_list[sg_idx_[2]].remove(sg_pairs_used[2])
-            start_list.append(sg_pairs_used[2][0])
-            goal_list.append(sg_pairs_used[2][1])
-            # made it!
-            processing = False
-        return sg_pairs_list, sg_pairs_used, start_list, goal_list
-
-    def generate_sg_pairs_retained_2(sg_idx_, _sg_pairs_list, _sg_pairs_used, _start_list, _goal_list):
-        process_atempts = 0
-        processing = True
-        while processing:
-            random.shuffle(sg_idx_)
-            __sg_pairs_list = copy.deepcopy(_sg_pairs_list)
-            sg_pairs_used = copy.deepcopy(_sg_pairs_used)
-            start_list = copy.deepcopy(_start_list)
-            goal_list = copy.deepcopy(_goal_list)
-
-            # First pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in __sg_pairs_list[sg_idx_[0]]
-                if goal_list.count(sgp[1]) < 2
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                process_atempts += 1
-                if process_atempts > 24:
-                    return False, None, None
-                else:
-                    continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            __sg_pairs_list[sg_idx_[0]].remove(sg_pairs_used[3])
-            start_list.append(sg_pairs_used[3][0])
-            goal_list.append(sg_pairs_used[3][1])
-
-            # Second pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in __sg_pairs_list[sg_idx_[1]]
-                if (start_list.count(sgp[0]) < 2 and
-                    goal_list.count(sgp[1]) < 2)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                process_atempts += 1
-                if process_atempts > 24:
-                    return False, None, None
-                else:
-                    continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            __sg_pairs_list[sg_idx_[1]].remove(sg_pairs_used[4])
-            start_list.append(sg_pairs_used[4][0])
-            goal_list.append(sg_pairs_used[4][1])
-
-            # Third pull from sg_pair_list
-            sg_pairs_temp = [
-                sgp
-                for sgp in __sg_pairs_list[sg_idx_[2]]
-                if (start_list.count(sgp[0]) < 2 and
-                    goal_list.count(sgp[1]) < 2)
-            ]
-            sg_pairs_temp_len = len(sg_pairs_temp)
-            if sg_pairs_temp_len == 0:
-                process_atempts += 1
-                if process_atempts > 24:
-                    return False, None, None
-                else:
-                    continue
-            elif sg_pairs_temp_len == 1:
-                sg_pairs_used.append(sg_pairs_temp[0])
-            else:
-                sg_pairs_used.append(sg_pairs_temp[random.randint(0, sg_pairs_temp_len - 1)])
-            __sg_pairs_list[sg_idx_[2]].remove(sg_pairs_used[5])
-            start_list.append(sg_pairs_used[5][0])
-            goal_list.append(sg_pairs_used[5][1])
-
-            processing = False
-        return True, __sg_pairs_list, sg_pairs_used
-
-    def generate_sg_pairs_retained_3(sg_idx_, pair_type):
-        processing = True
-        while processing:
-            sg_pairs_unused, sg_pairs_used, start_list, goal_list = generate_sg_pairs_retained_1(sg_idx_,
-                                                                                                 pair_type)
-            process_state, sg_pairs_unused, sg_pairs_used = generate_sg_pairs_retained_2(sg_idx_, sg_pairs_unused,
-                                                                                         sg_pairs_used,
-                                                                                         start_list, goal_list)
-            if process_state == False:
-                continue
-            else:
-                sg_pairs_used = swap_adjacent_matches_retained_2(sg_pairs_used)
-                sg_pairs_unused = [sgpu[i] for sgpu in sg_pairs_unused for i in range(2)]
-                sg_pairs_list = sg_pairs_used + sg_pairs_unused
-                sg_pairs_list = swap_adjacent_matches_retained_3(sg_pairs_list)
-                return sg_pairs_list
-
-    def swap_adjacent_matches_retained_2(sg_pairs):
-        sg_pairs_a = sg_pairs[:3]
-        sg_pairs_b = sg_pairs[3:]
-        random.shuffle(sg_pairs_b)
-        sg_pairs = sg_pairs_a + sg_pairs_b
-        processing = True
-        while processing:
-            idx = [3, 4, 5]
-            swapped = False
-            for i in range(3, 6):
-                if sg_pairs[i - 1][0] == sg_pairs[i][0]:
-                    idx.remove(i)
-                    random.shuffle(idx)
-                    sg_pairs[i], sg_pairs[idx[0]] = sg_pairs[idx[0]], sg_pairs[i]
-                    swapped = True
-                    break
-            if swapped == False:
-                processing = False
-        return sg_pairs
-
-    def swap_adjacent_matches_retained_3(sg_pairs):
-        sg_pairs_a = sg_pairs[:6]
-        sg_pairs_b = sg_pairs[6:]
-        random.shuffle(sg_pairs_b)
-        sg_pairs = sg_pairs_a + sg_pairs_b
-        processing = True
-        swapped = False
-        while processing:
-            idx = [6, 7, 8, 9, 10, 11]
-            swapped = False
-            for i in range(6, 12):
-                if (sg_pairs[i - 1][0] == sg_pairs[i][0] or
-                        sg_pairs[i - 1][1] == sg_pairs[i][1]):
-                    idx.remove(i)
-                    random.shuffle(idx)
-                    sg_pairs[i], sg_pairs[idx[0]] = sg_pairs[idx[0]], sg_pairs[i]
-                    swapped = True
-                    break
-            if swapped == False:
-                processing = False
-        return sg_pairs
-
-    def generate_sg_training(list_size):
-        sg_pairs_list = [[(i, j) for i in range(4)] for j in range(4)]
-        sg_idx = [0, 1, 2, 3]
-        idx = random.choice(sg_idx)
-        sg_pairs = []
-        for _ in range(list_size):
-            sg_pairs_temp = sg_pairs_list[idx].copy()
-            random.shuffle(sg_pairs_temp)
-            sg_pairs += sg_pairs_temp
-        return sg_pairs
-
-    def generate_sg_rotating_4A(list_size):
-        sg_pairs = []
-        sg_pairs_list = [[(i, j) for i in range(4)] for j in range(4)]
-        sg_idx = [0, 1, 2, 3]
-        random.shuffle(sg_idx)
-
-        for i in sg_idx:
-            for _ in range(list_size):
-                sg_pairs_temp = sg_pairs_list[i].copy()
-                random.shuffle(sg_pairs_temp)
-                sg_pairs += sg_pairs_temp
-        return sg_pairs
-
-    def generate_sg_rotating_2(list_size):
-        sg_pairs_list = [[(i, j) for i in range(4)] for j in range(4)]
-        sg_idx = [[0, 1], [0, 2], [1, 2], [1, 3], [2, 3], [2, 0], [3, 0], [3, 1]]
-        sg_idx_pair = random.choice(sg_idx)
-
-        sg_pairs = []
-        for _ in range(list_size):
-            sg_pairs_temp_1 = sg_pairs_list[sg_idx_pair[0]].copy()
-            sg_pairs_temp_2 = sg_pairs_list[sg_idx_pair[1]].copy()
-            sg_pairs_temp_3 = sg_pairs_temp_1 + sg_pairs_temp_2
-            random.shuffle(sg_pairs_temp_3)
-            processing = True
-            while processing:
-                idx = [i for i in range(8)]
-                swapped = False
-                for i in range(2, 8):
-                    if (sg_pairs_temp_3[i - 1][1] == sg_pairs_temp_3[i][1] and
-                            sg_pairs_temp_3[i - 2][1] == sg_pairs_temp_3[i][1]):
-                        idx.remove(i)
-                        idx.remove(i - 1)
-                        idx.remove(i - 2)
-                        rnd_idx = random.choice(idx)
-                        sg_pairs_temp_3[i], sg_pairs_temp_3[rnd_idx] = sg_pairs_temp_3[rnd_idx], sg_pairs_temp_3[i]
-                        swapped = True
-                        break
-                if swapped == False:
-                    processing = False
-            sg_pairs += sg_pairs_temp_3
-
-        return sg_pairs
-
-    def generate_sg_predetour(ort, goal):
-        if goal == 'Northeast':
-            goal_loc = 0
-        elif goal == 'Southeast':
-            goal_loc = 1
-        elif goal == 'Southwest':
-            goal_loc = 2
-        elif goal == 'Northwest':
-            goal_loc = 3
-
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc - 1) % 4, goal_loc, 3)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [(goal_loc, goal_loc, 0), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc + 1) % 4, goal_loc, 1)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc + 2) % 4, goal_loc, 2), (goal_loc, goal_loc, 0)]
-
-        random.shuffle(sg_pairs_list)
-
-        return sg_pairs_list
-
     random.seed(_seed)
-    if pair_type == 'x Fixed LGT' or pair_type == 'x Fixed' or pair_type == 'x Fixed Switch 1' or pair_type == 'x Fixed Switch N':
-        sg_pairs = generate_sg_training(12)
+    # Every session type but 'None' is given an orientation. The name is only narrowed here.
+    ort = cast(str, cue_goal_index)
+    # Not set for a session type this function does not know, as it always was.
+    sg_pairs: Sequence[Trial] | None
+    if pair_type in ['x Fixed LGT', 'x Fixed', 'x Fixed Switch 1', 'x Fixed Switch N']:
+        sg_pairs = training(12)
     elif pair_type == 'Rotating LGT 2':
-        sg_pairs = generate_sg_rotating_2(6)
+        sg_pairs = rotating_2(6)
     elif pair_type == 'Rotating LGT 4A':
-        sg_pairs = generate_sg_rotating_4A(3)
+        sg_pairs = rotating_4a(3)
     elif pair_type == 'Rotating LGT 4B':
-        sg_idx = [0, 1, 2, 3]
-        sg_pairs_1 = generate_sg_pairs_3(sg_idx)
-        sg_pairs_2 = generate_sg_pairs_3(sg_idx)
-        sg_pairs_3 = generate_sg_pairs_3(sg_idx)
-        sg_pairs = sg_pairs_1 + sg_pairs_2 + sg_pairs_3
+        order = [0, 1, 2, 3]
+        sg_pairs = rotating_4b_block(order) + rotating_4b_block(order) + rotating_4b_block(order)
     elif pair_type == 'Diff LGT 1' or pair_type == 'Diff LGT Cue ITI 1':
-        sg_pairs = differentiate_1(4, cue_goal_index)
+        sg_pairs = differentiate_1(4, ort)
     elif pair_type == 'Diff LGT 2a':
-        sg_pairs = differentiate_2a(6, cue_goal_index)
+        sg_pairs = differentiate_2a(6, ort)
     elif pair_type == 'Diff LGT 2b':
-        sg_pairs = differentiate_2b(4, cue_goal_index)
+        sg_pairs = differentiate_2b(4, ort)
     elif pair_type == 'Diff LGT 3a':
-        sg_pairs = discrimination_3a(3, cue_goal_index)
+        sg_pairs = discrimination_3a(3, ort)
     elif pair_type == 'Diff LGT 3b':
-        sg_pairs = discrimination_3b(2, cue_goal_index)
+        sg_pairs = discrimination_3b(2, ort)
     elif pair_type == 'Diff LGT 4':
         sg_pairs = discrimination_4(3)
     elif pair_type == 'Diff LGT Switch':
@@ -1049,54 +799,67 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
     elif pair_type == 'Diff LGT Split Cue Delay':
         sg_pairs = discrimination_split_cue_delay(4)
     elif pair_type == 'Diff LGT Cue Delay 1a':
-        sg_pairs = differentiate_cue_delay_1a(6, cue_goal_index)
+        sg_pairs = differentiate_cue_delay_1a(6, ort)
     elif pair_type == 'Diff LGT Cue Delay 1b':
-        sg_pairs = differentiate_cue_delay_1b(4, cue_goal_index)
-    elif pair_type in ['Fixed Cue 1', 'Fixed Cue 1 Imaging',
-                       'Fixed Cue On 1 Imaging']:  # Add new detour name here for beggining of detour trials
-        sg_pairs = fixed_cue_1(4, cue_goal_index)
+        sg_pairs = differentiate_cue_delay_1b(4, ort)
+    elif pair_type in [
+        'Fixed Cue 1',
+        'Fixed Cue 1 Imaging',
+        'Fixed Cue On 1 Imaging',
+    ]:  # Add new detour name here for beggining of detour trials
+        sg_pairs = fixed_cue_1(4, ort)
     elif pair_type in ['Fixed Cue On-Off Imaging']:
-        sg_pairs = fixed_cue_1(10, cue_goal_index)
+        sg_pairs = fixed_cue_1(10, ort)
     elif pair_type in ['Fixed Cue 1 Twist', 'Fixed No Cue Twist']:
-        sg_pairs = fixed_cue_1(4, cue_goal_index, TRAINED_TWIST)
+        sg_pairs = fixed_cue_1(4, ort, TRAINED_TWIST)
     elif pair_type in ['Fixed Cue Novel Route Twist']:
-        sg_pairs = fixed_cue_2a(5, cue_goal_index, trained=TRAINED_TWIST, novel=NOVEL_TWIST, log_each_try=True)
+        sg_pairs = fixed_cue_2a(5, ort, trained=TRAINED_TWIST, novel=NOVEL_TWIST, log_each_try=True)
     elif pair_type == 'Fixed Cue 2b':
-        sg_pairs = fixed_cue_2b(4, cue_goal_index)
+        sg_pairs = fixed_cue_2b(4, ort)
     elif pair_type in ['Fixed Cue 2a']:  # These are novel foute/detour sessions
-        sg_pairs = fixed_cue_2a(5, cue_goal_index)
+        sg_pairs = fixed_cue_2a(5, ort)
     elif pair_type == 'Fixed Cue 3':
         sg_pairs = fixed_cue_3(3)
     elif pair_type in ['Fixed Cue 3a', 'Fixed Cue 3a Imaging']:
-        sg_pairs = fixed_cue_3a(6, cue_goal_index)
-    elif pair_type in ['Fixed Cue Switch', 'Fixed Cue Switch Imaging', 'Fixed Cue On Switch Imaging']:
-        sg_pairs = fixed_cue_1(10, cue_goal_index)
+        sg_pairs = fixed_cue_3a(6, ort)
+    elif pair_type in [
+        'Fixed Cue Switch',
+        'Fixed Cue Switch Imaging',
+        'Fixed Cue On Switch Imaging',
+    ]:
+        sg_pairs = fixed_cue_1(10, ort)
     elif pair_type in ['Fixed Cue Switch Twist']:
-        sg_pairs = fixed_cue_1(10, cue_goal_index, TRAINED_TWIST)
+        sg_pairs = fixed_cue_1(10, ort, TRAINED_TWIST)
     elif pair_type in ['Dark Train', 'Fixed No Cue', 'Fixed No Cue Imaging']:
-        sg_pairs = fixed_cue_1(4, cue_goal_index)
+        sg_pairs = fixed_cue_1(4, ort)
     elif pair_type in ['Fixed Cue Rotate', 'Fixed Cue Rotate Imaging']:
-        sg_pairs = differentiate_1(2, cue_goal_index)
+        sg_pairs = differentiate_1(2, ort)
     elif pair_type in ['Fixed Cue Rotate Twist']:
-        sg_pairs = differentiate_1(2, cue_goal_index, twist=True)
+        sg_pairs = differentiate_1(2, ort, twist=True)
     elif pair_type in ['Dark Detour', 'Dark Detour No Cue', 'Fixed No Cue Detour']:
-        sg_pairs = fixed_cue_2a(5, cue_goal_index)
-    elif pair_type in ['Fixed No Cue Detour Imaging','Fixed Cue 2a Imaging','Fixed Cue On 2a Imaging']:
-        sg_pairs = fixed_cue_2a(5, cue_goal_index, trained_blocks=16)
+        sg_pairs = fixed_cue_2a(5, ort)
+    elif pair_type in [
+        'Fixed No Cue Detour Imaging',
+        'Fixed Cue 2a Imaging',
+        'Fixed Cue On 2a Imaging',
+    ]:
+        sg_pairs = fixed_cue_2a(5, ort, trained_blocks=16)
     elif pair_type in ['Dark Reverse', 'Fixed No Cue Switch', 'Fixed No Cue Switch Imaging']:
-        sg_pairs = fixed_cue_1(10, cue_goal_index)
+        sg_pairs = fixed_cue_1(10, ort)
     elif pair_type in ['Rotate Train', 'Rotate Train Imaging']:
-        sg_pairs = differentiate_1(4, cue_goal_index)
+        sg_pairs = differentiate_1(4, ort)
     elif pair_type in ['Rotate Detour', 'Rotate Detour Imaging']:
-        sg_pairs = fixed_cue_2a(5, cue_goal_index)
+        sg_pairs = fixed_cue_2a(5, ort)
     elif pair_type in ['Rotate Detour Moving', 'Rotate Detour Moving Imaging']:
-        sg_pairs = rotate_detour_1a(6, cue_goal_index)
+        sg_pairs = rotate_detour_1a(6, ort)
     elif pair_type in ['Rotate Detour 1b Moving', 'Rotate Detour 1b Moving Imaging']:
-        sg_pairs = rotate_detour_1b(4, cue_goal_index)
+        sg_pairs = rotate_detour_1b(4, ort)
     elif pair_type in ['Rotate Reverse', 'Rotate Reverse Imaging']:
-        sg_pairs = differentiate_1(10, cue_goal_index)
+        sg_pairs = differentiate_1(10, ort)
     elif pair_type == 'predetour':
-        sg_pairs = generate_sg_predetour(cue_goal_index, goal_location=goal_location)
+        # Known bug, kept as it always was: the goal is passed under a name that predetour()
+        # does not have, so this type raises a TypeError (T83 in Docs/refactor_todo.md).
+        sg_pairs = predetour(ort, goal_location=goal_location)  # type: ignore[call-arg]
     elif pair_type == 'None':
         sg_pairs = None
     else:
