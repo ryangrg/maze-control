@@ -14,6 +14,248 @@ import random
 
 log_gui = logging.getLogger('maze.gui')  # the logger these lines have always been written to
 
+# A pair is (start arm, goal corner, route type). Arms and corners count clockwise:
+# NE 0, SE 1, SW 2, NW 3. Route types: LL 0, RR 1, RL 2, LR 3.
+Pair = tuple[int, int, int]
+# A route as (start arm counted from the goal corner, route type).
+Route = tuple[int, int]
+
+# The two routes a subject is trained on, for each cue and goal orientation.
+TRAINED: dict[str, tuple[Route, ...]] = {
+    'N/NE': ((1, 1), (-1, 3)),
+    'N/SE': ((0, 0), (2, 2)),
+    'N/SW': ((-1, 3), (1, 1)),
+    'N/NW': ((2, 2), (0, 0)),
+}
+TRAINED_TWIST: dict[str, tuple[Route, ...]] = {
+    'N/NE': ((1, 1), (2, 2)),
+    'N/SE': ((1, 1), (2, 2)),
+    'N/SW': ((-1, 3), (0, 0)),
+    'N/NW': ((-1, 3), (0, 0)),
+}
+# The route a subject first meets in a novel-route (detour) session.
+NOVEL: dict[str, Route] = {'N/NE': (-2, 2), 'N/SE': (1, 1), 'N/SW': (0, 0), 'N/NW': (-1, 3)}
+NOVEL_TWIST: dict[str, Route] = {'N/NE': (-1, 3), 'N/SE': (0, 0), 'N/SW': (1, 1), 'N/NW': (-2, 2)}
+NOVEL_3A: dict[str, Route] = {'N/NE': (0, 0), 'N/SE': (-1, 3), 'N/SW': (2, 2), 'N/NW': (1, 1)}
+
+CLOSE = 16  # trials: two runs of three equal starts nearer than this are too close
+
+
+def _pairs(goal: int, routes: tuple[Route, ...]) -> list[Pair]:
+    """Return the pairs of the given routes to one goal corner."""
+    return [((goal + step) % 4, goal, route) for step, route in routes]
+
+
+def _shuffled(chunks: list[list[Pair]]) -> list[Pair]:
+    """Shuffle each chunk in place, in order, and return them joined.
+
+    A chunk that appears twice is shuffled twice, and keeps its order for the next call.
+    """
+    sg_pairs: list[Pair] = []
+    for chunk in chunks:
+        random.shuffle(chunk)
+        sg_pairs += chunk
+    return sg_pairs
+
+
+def _start_repeats(sg_pairs: list[Pair], last: int | None = None) -> tuple[int, list[int]]:
+    """Count the runs of equal start arms in a list of pairs.
+
+    Args:
+        sg_pairs: The pairs, in trial order.
+        last: An index at which three equal starts after it count as one more run of three,
+            as some builders have always counted the end of their list. None for the others.
+
+    Returns:
+        The number of places where four starts in a row are equal, and the index of every
+        place where three in a row are equal.
+    """
+    fourpeats = 0
+    threepeats = []
+    for i in range(len(sg_pairs) - 3):
+        start, one, two, three = (sg_pairs[i + k][0] for k in range(4))
+        if start == one == two == three:
+            fourpeats += 1
+        if start == one == two:
+            threepeats.append(i)
+        if i == last and one == two == three:
+            threepeats.append(i)
+    return fourpeats, threepeats
+
+
+def _too_close(threepeats: list[int]) -> bool:
+    """Say whether two or three runs of three equal starts lie too close together."""
+    if len(threepeats) in (2, 3) and threepeats[1] - threepeats[0] < CLOSE:
+        return True
+    return len(threepeats) == 3 and threepeats[2] - threepeats[1] < CLOSE
+
+
+def _accepted(sg_pairs: list[Pair], limit: int, spaced: bool, last: int | None = None) -> tuple[bool, list[int]]:
+    """Apply the rule for repeated starts to one shuffled list.
+
+    Args:
+        sg_pairs: The pairs, in trial order.
+        limit: The most runs of three equal starts allowed. Four in a row are never allowed.
+        spaced: Whether the runs of three must also lie CLOSE trials apart.
+        last: See _start_repeats().
+
+    Returns:
+        Whether the list passes, and the places of its runs of three.
+    """
+    fourpeats, threepeats = _start_repeats(sg_pairs, last)
+    passed = fourpeats == 0 and len(threepeats) <= limit and not (spaced and _too_close(threepeats))
+    return passed, threepeats
+
+
+def fixed_cue_1(list_size: int, ort: str, trained: dict[str, tuple[Route, ...]] = TRAINED) -> list[Pair]:
+    """Build list_size blocks of eight trials on the two trained routes to one random goal."""
+    index_size = list_size * 8
+    log_gui.debug('%s', index_size)
+    goal_loc = random.randint(0, 3)
+    block = _pairs(goal_loc, trained[ort]) * 4
+    fails = 0
+    while True:
+        sg_pairs = _shuffled([block] * list_size)
+        passed, threepeats = _accepted(sg_pairs, limit=2, spaced=True, last=index_size - 4)
+        if passed:
+            break
+        fails += 1
+    log_gui.debug('fails:  %s', fails)
+    log_gui.debug('Repeat loc:  %s', threepeats)
+    return sg_pairs
+
+
+def fixed_cue_2a(
+    list_size: int,
+    ort: str,
+    trained_blocks: int = 8,
+    trained: dict[str, tuple[Route, ...]] = TRAINED,
+    novel: dict[str, Route] = NOVEL,
+    log_each_try: bool = False,
+) -> list[Pair]:
+    """Build trained trials followed by blocks of six that are mostly the novel route.
+
+    The first block of six starts with a novel-route trial. A later block that comes out in
+    the same order as the six trials before it is left out of that try, as it always was.
+
+    Args:
+        list_size: One more than the number of blocks of six.
+        ort: The subject's cue and goal orientation.
+        trained_blocks: How many times the two trained routes open the session.
+        trained: The trained routes for each orientation.
+        novel: The novel route for each orientation.
+        log_each_try: Whether each try writes a line to the log.
+    """
+    index_size = trained_blocks * 2 + (list_size - 1) * 6
+    goal_loc = random.randint(0, 3)
+    sg_pairs_trained = _pairs(goal_loc, trained[ort]) * trained_blocks
+    sg_pairs_test = _pairs(goal_loc, trained[ort] + (novel[ort],) * 4)
+    temp_item = sg_pairs_test[-1]
+    fails = 0
+    passed = False
+    while not passed:
+        if log_each_try:
+            log_gui.debug('looping')
+        repeated_block = False
+        sg_pairs: list[Pair] = []
+        for i in range(list_size):
+            if i < 1:
+                random.shuffle(sg_pairs_trained)
+                sg_pairs += sg_pairs_trained
+            elif i == 1:
+                sg_pairs_test.remove(temp_item)
+                random.shuffle(sg_pairs_test)
+                sg_pairs += [temp_item, *sg_pairs_test]
+                sg_pairs_test.append(temp_item)
+            else:
+                random.shuffle(sg_pairs_test)
+                if sg_pairs[-6:] == sg_pairs_test:
+                    repeated_block = True
+                else:
+                    sg_pairs += sg_pairs_test
+        passed, threepeats = _accepted(sg_pairs, limit=0, spaced=False, last=index_size - 4)
+        if not passed:
+            fails += 1
+        passed = passed and not repeated_block
+    log_gui.debug('fails:  %s', fails)
+    log_gui.debug('threepeat:  %s', len(threepeats))
+    log_gui.debug('threepeat loc:  %s', threepeats)
+    return sg_pairs
+
+
+def _spaced_blocks(chunks: list[list[Pair]]) -> list[Pair]:
+    """Shuffle the chunks until at most three spaced runs of three equal starts remain."""
+    while True:
+        sg_pairs = _shuffled(chunks)
+        if _accepted(sg_pairs, limit=3, spaced=True)[0]:
+            return sg_pairs
+
+
+def fixed_cue_2b(list_size: int, ort: str) -> list[Pair]:
+    """Build list_size blocks of twelve trials on the trained routes and the novel route."""
+    goal_loc = random.randint(0, 3)
+    block = _pairs(goal_loc, (*TRAINED[ort], NOVEL[ort])) * 4
+    return _spaced_blocks([block] * list_size)
+
+
+def fixed_cue_3(list_size: int) -> list[Pair]:
+    """Build list_size blocks of sixteen trials from all four arms to one random goal."""
+    goal_loc = random.randint(0, 3)
+    block = [(start, goal_loc, (start - goal_loc) % 4) for start in range(4)] * 4
+    return _spaced_blocks([block] * list_size)
+
+
+def fixed_cue_3a(list_size: int, ort: str) -> list[Pair]:
+    """Build two trained blocks of eight, then blocks of six that are mostly a detour."""
+    goal_loc = random.randint(0, 3)
+    warmup = _pairs(goal_loc, TRAINED[ort]) * 4
+    detour = _pairs(goal_loc, TRAINED[ort] + (NOVEL_3A[ort],) * 4)
+    return _spaced_blocks([warmup if i < 2 else detour for i in range(list_size)])
+
+
+def differentiate_1(list_size: int, ort: str, twist: bool = False) -> list[tuple[int, int, int]]:
+    """Build list_size blocks of eight trials, two from each arm, with a goal that moves.
+
+    The third item of a pair says which of the two turns the trial is (0 or 1), not a route
+    type. Four equal starts in a row, and four equal turns in a row, are broken up by
+    swapping a trial with a random one until none is left.
+
+    Args:
+        list_size: The number of blocks of eight.
+        ort: The subject's cue and goal orientation.
+        twist: Whether the pairs are those of the Twist session types.
+    """
+    log_gui.debug('%s', ort)
+    near = ort in ('N/NE', 'N/SW')
+    log_gui.debug('NE or SW' if near else 'SE or NW')
+    if twist and near:
+        block = [((i + 1) % 4, i, 0) for i in range(4)] + [((i + 2) % 4, i, 1) for i in range(4)]
+    elif twist:
+        block = [((i - 1) % 4, i, 1) for i in range(4)] + [(i, i, 0) for i in range(4)]
+    elif near:
+        block = [(i, (i + 1) % 4, 0) for i in range(4)] + [(i, (i - 1) % 4, 1) for i in range(4)]
+    else:
+        block = [(i, i, 0) for i in range(4)] + [(i, (i + 2) % 4, 1) for i in range(4)]
+    sg_pairs = _shuffled([block] * list_size)
+    size = list_size * 8
+    passed = False
+    while not passed:
+        passed = True
+        # The first trial of each run is read from the list as it was before this pass's swaps,
+        # and the three after it from the list as it is now. Every seed depends on that.
+        for i, first in enumerate(sg_pairs[:-3]):
+            rest = sg_pairs[i + 1 : i + 4]
+            if all(pair[0] == first[0] for pair in rest) or all(pair[2] == first[2] for pair in rest):
+                if i < 2:
+                    rand_idx = random.randint(i + 4, size - 1)
+                elif i < size - 4:
+                    rand_idx = random.choice([random.randint(0, i - 1), random.randint(i + 4, size - 1)])
+                else:
+                    rand_idx = random.randint(0, i - 1)
+                sg_pairs[i], sg_pairs[rand_idx] = sg_pairs[rand_idx], sg_pairs[i]
+                passed = False
+    return sg_pairs
+
 
 def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
     """Return the start-and-goal pairs of one session.
@@ -510,86 +752,6 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
                     processing = False
             sg_pairs += sg_pairs_temp_3
 
-        return sg_pairs
-
-    def generate_sg_differentiate_1(list_size, ort):
-        # Third index is tell if reward is to the right or to the left.
-        log_gui.debug('%s', ort)
-        if ort == 'N/NE' or ort == 'N/SW':
-            log_gui.debug('NE or SW')
-            sg_pairs_list = [(i, (i + 1) % 4, 0) for i in range(4)] + [(i, (i - 1) % 4, 1) for i in range(4)]
-        else:
-            log_gui.debug('SE or NW')
-            sg_pairs_list = [(i, i, 0) for i in range(4)] + [(i, (i + 2) % 4, 1) for i in range(4)]
-
-        sg_pairs = []
-        for _ in range(list_size):
-            random.shuffle(sg_pairs_list)
-            sg_pairs += sg_pairs_list.copy()
-
-        passed = False
-        check = 0
-        while not passed:
-            passed = True
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if ((sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][
-                    0]) or
-                        (sgp[2] == 1 and sg_pairs[i + 1][2] == 1 and sg_pairs[i + 2][2] == 1 and sg_pairs[i + 3][
-                            2] == 1) or
-                        (sgp[2] == 0 and sg_pairs[i + 1][2] == 0 and sg_pairs[i + 2][2] == 0 and sg_pairs[i + 3][
-                            2] == 0)
-                ):
-                    if i < 2:
-                        rand_idx = random.randint(i + 4, list_size * 8 - 1)
-                    elif i < list_size * 8 - 4:
-                        rand_idx_list = [random.randint(0, i - 1), random.randint(i + 4, list_size * 8 - 1)]
-                        rand_idx = random.choice(rand_idx_list)
-                    else:
-                        rand_idx = random.randint(0, i - 1)
-                    sg_pairs[i], sg_pairs[rand_idx] = sg_pairs[rand_idx], sg_pairs[i]
-
-                    passed = False
-            check += 1
-        return sg_pairs
-
-    def generate_sg_differentiate_1_twist(list_size, ort):
-        # Third index is tell if reward is to the right or to the left.
-        log_gui.debug('%s', ort)
-        if ort == 'N/NE' or ort == 'N/SW':
-            log_gui.debug('NE or SW')
-            sg_pairs_list = [((i + 1) % 4, i, 0) for i in range(4)] + [((i + 2) % 4, i, 1) for i in range(4)]
-        else:
-            log_gui.debug('SE or NW')
-            sg_pairs_list = [((i - 1) % 4, i, 1) for i in range(4)] + [(i, i, 0) for i in range(4)]
-
-        sg_pairs = []
-        for _ in range(list_size):
-            random.shuffle(sg_pairs_list)
-            sg_pairs += sg_pairs_list.copy()
-
-        passed = False
-        check = 0
-        while not passed:
-            passed = True
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if ((sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][
-                    0]) or
-                        (sgp[2] == 1 and sg_pairs[i + 1][2] == 1 and sg_pairs[i + 2][2] == 1 and sg_pairs[i + 3][
-                            2] == 1) or
-                        (sgp[2] == 0 and sg_pairs[i + 1][2] == 0 and sg_pairs[i + 2][2] == 0 and sg_pairs[i + 3][
-                            2] == 0)
-                ):
-                    if i < 2:
-                        rand_idx = random.randint(i + 4, list_size * 8 - 1)
-                    elif i < list_size * 8 - 4:
-                        rand_idx_list = [random.randint(0, i - 1), random.randint(i + 4, list_size * 8 - 1)]
-                        rand_idx = random.choice(rand_idx_list)
-                    else:
-                        rand_idx = random.randint(0, i - 1)
-                    sg_pairs[i], sg_pairs[rand_idx] = sg_pairs[rand_idx], sg_pairs[i]
-
-                    passed = False
-            check += 1
         return sg_pairs
 
     def generate_sg_differentiate_2a(list_size, ort):
@@ -2822,622 +2984,7 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
 
         return sg_pairs_list
 
-    def generate_sg_fixed_cue_1(list_size, ort):
-        index_size = list_size * 8
-        log_gui.debug('%s', index_size)
-        # NE:0, SE:1, SW:2, NW:3
-        goal_loc = random.randint(0, 3)
-        # LL:0, RR:1, RL:2, LR:3
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc - 1) % 4, goal_loc, 3)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [(goal_loc, goal_loc, 0), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc + 1) % 4, goal_loc, 1)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc + 2) % 4, goal_loc, 2), (goal_loc, goal_loc, 0)]
-        sg_pairs_temp = sg_pairs_list * 4
-
-        start_repeat_limit = 2
-        start_threepeat = 0
-        start_fourpeat = 0
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_temp)
-                sg_pairs += sg_pairs_temp.copy()
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-                if i == index_size - 4 and sg_pairs[i + 1][0] == sg_pairs[i + 2][0] and sg_pairs[i + 1][0] == \
-                        sg_pairs[i + 3][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (start_fourpeat > 0 or start_threepeat > start_repeat_limit):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and ((start_repeat_loc[1] - start_repeat_loc[0]) < 16) or
-                    (len(start_repeat_loc) == 2 and ((start_repeat_loc[1] - start_repeat_loc[0]) < 16))):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        log_gui.debug('fails:  %s', fails)
-        log_gui.debug('Repeat loc:  %s', start_repeat_loc)
-        return sg_pairs
-
-    def generate_sg_fixed_cue_1_twist(list_size, ort):
-        index_size = list_size * 8
-        log_gui.debug('%s', index_size)
-        # NE:0, SE:1, SW:2, NW:3
-        goal_loc = random.randint(0, 3)
-        # LL:0, RR:1, RL:2, LR:3
-        # (start_arm, goal_loc, route_type)
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), (goal_loc, goal_loc, 0)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), (goal_loc, goal_loc, 0)]
-        sg_pairs_temp = sg_pairs_list * 4
-
-        start_repeat_limit = 2
-        start_threepeat = 0
-        start_fourpeat = 0
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_temp)
-                sg_pairs += sg_pairs_temp.copy()
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-                if i == index_size - 4 and sg_pairs[i + 1][0] == sg_pairs[i + 2][0] and sg_pairs[i + 1][0] == \
-                        sg_pairs[i + 3][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (start_fourpeat > 0 or start_threepeat > start_repeat_limit):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and ((start_repeat_loc[1] - start_repeat_loc[0]) < 16) or
-                    (len(start_repeat_loc) == 2 and ((start_repeat_loc[1] - start_repeat_loc[0]) < 16))):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        log_gui.debug('fails:  %s', fails)
-        log_gui.debug('Repeat loc:  %s', start_repeat_loc)
-        return sg_pairs
-
-    def generate_sg_fixed_cue_2a(list_size, ort):
-        index_size = 16 + (list_size - 1) * 6
-        # NE:0, SE:1, SW:2, NW:3
-        goal_loc = random.randint(0, 3)
-
-        # LL:0, RR:1, RL:2, LR:3
-        # Acquistion trials
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc - 1) % 4, goal_loc, 3)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [(goal_loc, goal_loc, 0), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc + 1) % 4, goal_loc, 1)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc + 2) % 4, goal_loc, 2), (goal_loc, goal_loc, 0)]
-        sg_pairs_trained = sg_pairs_list * 8  # 16 trained trials to start
-        sg_pairs_list = []
-
-        # LL:0, RR:1, RL:2, LR:3
-        # Detour/Novel-route trials
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc - 1) % 4, goal_loc, 3),
-                             ((goal_loc - 2) % 4, goal_loc, 2), ((goal_loc - 2) % 4, goal_loc, 2),
-                             ((goal_loc - 2) % 4, goal_loc, 2), ((goal_loc - 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [(goal_loc, goal_loc, 0), ((goal_loc + 2) % 4, goal_loc, 2),
-                             ((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 1) % 4, goal_loc, 1),
-                             ((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 1) % 4, goal_loc, 1)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc + 1) % 4, goal_loc, 1),
-                             (goal_loc, goal_loc, 0), (goal_loc, goal_loc, 0),
-                             (goal_loc, goal_loc, 0), (goal_loc, goal_loc, 0)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc + 2) % 4, goal_loc, 2), (goal_loc, goal_loc, 0),
-                             ((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc - 1) % 4, goal_loc, 3),
-                             ((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc - 1) % 4, goal_loc, 3)]
-        sg_pairs_test = sg_pairs_list
-
-        start_threepeat_limit = 0
-        start_threepeat = 0
-        start_fourpeat = 0
-        start_repeat_loc = []
-        sg_pairs = []
-        temp_item = sg_pairs_test[-1]
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for i in range(list_size):
-                if i < 1:
-                    random.shuffle(sg_pairs_trained)
-                    sg_pairs += sg_pairs_trained.copy()
-                elif i == 1:
-                    sg_pairs_test.remove(temp_item)
-                    random.shuffle(sg_pairs_test)
-                    sg_pairs += [temp_item] + sg_pairs_test.copy()
-                    sg_pairs_test.append(temp_item)
-                else:
-                    random.shuffle(sg_pairs_test)
-                    if sg_pairs[-6:] == sg_pairs_test:
-                        passed = False
-                        continue
-                    else:
-                        sg_pairs += sg_pairs_test.copy()
-
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-                if i == index_size - 4 and sg_pairs[i + 1][0] == sg_pairs[i + 2][0] and sg_pairs[i + 1][0] == \
-                        sg_pairs[i + 3][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (start_fourpeat > 0 or start_threepeat > start_threepeat_limit):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-        log_gui.debug('fails:  %s', fails)
-        log_gui.debug('threepeat:  %s', start_threepeat)
-        log_gui.debug('threepeat loc:  %s', start_repeat_loc)
-        return sg_pairs
-
-    def generate_sg_detour_32PLUS24(list_size, ort):
-        index_size = 32 + (list_size - 1) * 6
-        # NE:0, SE:1, SW:2, NW:3
-        goal_loc = random.randint(0, 3)
-
-        # LL:0, RR:1, RL:2, LR:3
-        # Acquisition trials
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc - 1) % 4, goal_loc, 3)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [(goal_loc, goal_loc, 0), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc + 1) % 4, goal_loc, 1)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc + 2) % 4, goal_loc, 2), (goal_loc, goal_loc, 0)]
-        sg_pairs_trained = sg_pairs_list * 16  # 32 trained trials to start
-        sg_pairs_list = []
-
-        # LL:0, RR:1, RL:2, LR:3
-        # Detour/Novel-route trials
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc - 1) % 4, goal_loc, 3),
-                             ((goal_loc - 2) % 4, goal_loc, 2), ((goal_loc - 2) % 4, goal_loc, 2),
-                             ((goal_loc - 2) % 4, goal_loc, 2), ((goal_loc - 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [(goal_loc, goal_loc, 0), ((goal_loc + 2) % 4, goal_loc, 2),
-                             ((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 1) % 4, goal_loc, 1),
-                             ((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 1) % 4, goal_loc, 1)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc + 1) % 4, goal_loc, 1),
-                             (goal_loc, goal_loc, 0), (goal_loc, goal_loc, 0),
-                             (goal_loc, goal_loc, 0), (goal_loc, goal_loc, 0)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc + 2) % 4, goal_loc, 2), (goal_loc, goal_loc, 0),
-                             ((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc - 1) % 4, goal_loc, 3),
-                             ((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc - 1) % 4, goal_loc, 3)]
-        sg_pairs_test = sg_pairs_list
-
-        start_threepeat_limit = 0
-        start_threepeat = 0
-        start_fourpeat = 0
-        start_repeat_loc = []
-        sg_pairs = []
-        temp_item = sg_pairs_test[-1]
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for i in range(list_size):
-                if i < 1:
-                    random.shuffle(sg_pairs_trained)
-                    sg_pairs += sg_pairs_trained.copy()
-                elif i == 1:
-                    sg_pairs_test.remove(temp_item)
-                    random.shuffle(sg_pairs_test)
-                    sg_pairs += [temp_item] + sg_pairs_test.copy()
-                    sg_pairs_test.append(temp_item)
-                else:
-                    random.shuffle(sg_pairs_test)
-                    if sg_pairs[-6:] == sg_pairs_test:
-                        passed = False
-                        continue
-                    else:
-                        sg_pairs += sg_pairs_test.copy()
-
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-                if i == index_size - 4 and sg_pairs[i + 1][0] == sg_pairs[i + 2][0] and sg_pairs[i + 1][0] == \
-                        sg_pairs[i + 3][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (start_fourpeat > 0 or start_threepeat > start_threepeat_limit):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-        log_gui.debug('fails:  %s', fails)
-        log_gui.debug('threepeat:  %s', start_threepeat)
-        log_gui.debug('threepeat loc:  %s', start_repeat_loc)
-        return sg_pairs
-
-    def generate_sg_fixed_cue_2a_twist(list_size, ort):
-        index_size = 16 + (list_size - 1) * 6
-        # NE:0, SE:1, SW:2, NW:3
-        goal_loc = random.randint(0, 3)
-
-        # LL:0, RR:1, RL:2, LR:3
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), (goal_loc, goal_loc, 0)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), (goal_loc, goal_loc, 0)]
-        sg_pairs_trained = sg_pairs_list * 8  # 16 trained trials to start
-
-        sg_pairs_list = []
-        # LL:0, RR:1, RL:2, LR:3
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 2) % 4, goal_loc, 2),
-                             ((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc - 1) % 4, goal_loc, 3),
-                             ((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc - 1) % 4, goal_loc, 3)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 2) % 4, goal_loc, 2),
-                             (goal_loc, goal_loc, 0), (goal_loc, goal_loc, 0),
-                             (goal_loc, goal_loc, 0), (goal_loc, goal_loc, 0)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), (goal_loc, goal_loc, 0),
-                             ((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 1) % 4, goal_loc, 1),
-                             ((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 1) % 4, goal_loc, 1)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), (goal_loc, goal_loc, 0),
-                             ((goal_loc - 2) % 4, goal_loc, 2), ((goal_loc - 2) % 4, goal_loc, 2),
-                             ((goal_loc - 2) % 4, goal_loc, 2), ((goal_loc - 2) % 4, goal_loc, 2)]
-        sg_pairs_test = sg_pairs_list
-
-        start_threepeat_limit = 0
-        start_threepeat = 0
-        start_fourpeat = 0
-        start_repeat_loc = []
-        sg_pairs = []
-        temp_item = sg_pairs_test[-1]
-        passed = False
-        fails = 0
-
-        while not passed:
-            log_gui.debug('looping')
-            passed = True
-            sg_pairs.clear()
-            for i in range(list_size):
-                if i < 1:
-                    random.shuffle(sg_pairs_trained)
-                    sg_pairs += sg_pairs_trained.copy()
-                elif i == 1:
-                    sg_pairs_test.remove(temp_item)
-                    random.shuffle(sg_pairs_test)
-                    sg_pairs += [temp_item] + sg_pairs_test.copy()
-                    sg_pairs_test.append(temp_item)
-                else:
-                    random.shuffle(sg_pairs_test)
-                    if sg_pairs[-6:] == sg_pairs_test:
-                        passed = False
-                        continue
-                    else:
-                        sg_pairs += sg_pairs_test.copy()
-
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-                if i == index_size - 4 and sg_pairs[i + 1][0] == sg_pairs[i + 2][0] and sg_pairs[i + 1][0] == \
-                        sg_pairs[i + 3][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (start_fourpeat > 0 or start_threepeat > start_threepeat_limit):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-        log_gui.debug('fails:  %s', fails)
-        log_gui.debug('threepeat:  %s', start_threepeat)
-        log_gui.debug('threepeat loc:  %s', start_repeat_loc)
-        return sg_pairs
-
-    def generate_sg_fixed_cue_2b(list_size, ort):
-        # NE:0, SE:1, SW:2, NW:3
-        goal_loc = random.randint(0, 3)
-        # LL:0, RR:1, RL:2, LR:3
-        if ort == 'N/NE':
-            sg_pairs_list = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc - 1) % 4, goal_loc, 3),
-                             ((goal_loc - 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SE':
-            sg_pairs_list = [(goal_loc, goal_loc, 0), ((goal_loc + 2) % 4, goal_loc, 2),
-                             ((goal_loc + 1) % 4, goal_loc, 1)]
-        elif ort == 'N/SW':
-            sg_pairs_list = [((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc + 1) % 4, goal_loc, 1),
-                             (goal_loc, goal_loc, 0)]
-        elif ort == 'N/NW':
-            sg_pairs_list = [((goal_loc + 2) % 4, goal_loc, 2), (goal_loc, goal_loc, 0),
-                             ((goal_loc - 1) % 4, goal_loc, 3)]
-        sg_pairs_temp = sg_pairs_list * 4
-
-        start_repeat_limit = 3
-        start_threepeat = 0
-        start_fourpeat = 0
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_temp)
-                sg_pairs += sg_pairs_temp.copy()
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (start_fourpeat > 0 or start_threepeat > start_repeat_limit):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 16) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 16)):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        return sg_pairs
-
-    def generate_sg_fixed_cue_3(list_size, ort):
-        # NE:0, SE:1, SW:2, NW:3
-        goal_loc = random.randint(0, 3)
-        # LL:0, RR:1, RL:2, LR:3
-        if goal_loc == 0:
-            sg_pairs_list = [(0, goal_loc, 0), (1, goal_loc, 1), (2, goal_loc, 2), (3, goal_loc, 3)]
-        elif goal_loc == 1:
-            sg_pairs_list = [(0, goal_loc, 3), (1, goal_loc, 0), (2, goal_loc, 1), (3, goal_loc, 2)]
-        elif goal_loc == 2:
-            sg_pairs_list = [(0, goal_loc, 2), (1, goal_loc, 3), (2, goal_loc, 0), (3, goal_loc, 1)]
-        elif goal_loc == 3:
-            sg_pairs_list = [(0, goal_loc, 1), (1, goal_loc, 2), (2, goal_loc, 3), (3, goal_loc, 0)]
-
-        sg_pairs_temp = sg_pairs_list * 4
-
-        start_repeat_limit = 3
-        start_threepeat = 0
-        start_fourpeat = 0
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            for _ in range(list_size):
-                random.shuffle(sg_pairs_temp)
-                sg_pairs += sg_pairs_temp.copy()
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (start_fourpeat > 0 or start_threepeat > start_repeat_limit):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 16) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 16)):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-        return sg_pairs
-
     # This function just use the training from the first two routes and the a detour with the cue above the startarm
-    def generate_sg_fixed_cue_3a(list_size, ort):
-        # NE:0, SE:1, SW:2, NW:3
-        goal_loc = random.randint(0, 3)
-        # LL:0, RR:1, RL:2, LR:3
-        if ort == 'N/NE':
-            sg_pairs_temp = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc - 1) % 4, goal_loc, 3)]
-        elif ort == 'N/SE':
-            sg_pairs_temp = [(goal_loc, goal_loc, 0), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/SW':
-            sg_pairs_temp = [((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc + 1) % 4, goal_loc, 1)]
-        elif ort == 'N/NW':
-            sg_pairs_temp = [((goal_loc + 2) % 4, goal_loc, 2), (goal_loc, goal_loc, 0)]
-        sg_pairs_warmup = sg_pairs_temp * 4
-        if ort == 'N/NE':
-            sg_pairs_detour = [((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc - 1) % 4, goal_loc, 3),
-                               (goal_loc, goal_loc, 0), (goal_loc, goal_loc, 0),
-                               (goal_loc, goal_loc, 0), (goal_loc, goal_loc, 0)]
-        elif ort == 'N/SE':
-            sg_pairs_detour = [(goal_loc, goal_loc, 0), ((goal_loc + 2) % 4, goal_loc, 2),
-                               ((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc - 1) % 4, goal_loc, 3),
-                               ((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc - 1) % 4, goal_loc, 3)]
-        elif ort == 'N/SW':
-            sg_pairs_detour = [((goal_loc - 1) % 4, goal_loc, 3), ((goal_loc + 1) % 4, goal_loc, 1),
-                               ((goal_loc + 2) % 4, goal_loc, 2), ((goal_loc + 2) % 4, goal_loc, 2),
-                               ((goal_loc + 2) % 4, goal_loc, 2), ((goal_loc + 2) % 4, goal_loc, 2)]
-        elif ort == 'N/NW':
-            sg_pairs_detour = [((goal_loc + 2) % 4, goal_loc, 2), (goal_loc, goal_loc, 0),
-                               ((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 1) % 4, goal_loc, 1),
-                               ((goal_loc + 1) % 4, goal_loc, 1), ((goal_loc + 1) % 4, goal_loc, 1)]
-
-        start_repeat_limit = 3
-        start_threepeat = 0
-        start_fourpeat = 0
-        start_repeat_loc = []
-        sg_pairs = []
-        passed = False
-        fails = 0
-        while not passed:
-            passed = True
-            sg_pairs.clear()
-            # Create Full List
-            for i in range(list_size):
-                if i < 2:
-                    random.shuffle(sg_pairs_warmup)
-                    sg_pairs += sg_pairs_warmup.copy()
-                elif i >= 2:
-                    random.shuffle(sg_pairs_detour)
-                    sg_pairs += sg_pairs_detour.copy()
-
-            # Check list for unwanted repeats
-            for i, sgp in enumerate(sg_pairs[0:-3]):
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0] and sgp[0] == sg_pairs[i + 3][0]:
-                    start_fourpeat += 1
-                if sgp[0] == sg_pairs[i + 1][0] and sgp[0] == sg_pairs[i + 2][0]:
-                    start_threepeat += 1
-                    start_repeat_loc.append(i)
-            # Catch four repeats or over threepeat limit
-            if (start_fourpeat > 0 or start_threepeat > start_repeat_limit):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-            # Catch route threepeats that are too close together for first occurance
-            if (len(start_repeat_loc) == 3 and (start_repeat_loc[1] - start_repeat_loc[0] < 16) or
-                    (len(start_repeat_loc) == 2 and start_repeat_loc[1] - start_repeat_loc[0] < 16)):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-            if len(start_repeat_loc) == 3 and (start_repeat_loc[2] - start_repeat_loc[1] < 16):
-                start_threepeat = 0
-                start_fourpeat = 0
-                start_repeat_loc = []
-                fails += 1
-                passed = False
-                continue
-
-        return sg_pairs
 
     def generate_sg_rotate_detour_1a(list_size, ort):
         if ort == 'N/NE' or ort == 'N/SW':
@@ -3836,7 +3383,7 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
         sg_pairs_3 = generate_sg_pairs_3(sg_idx)
         sg_pairs = sg_pairs_1 + sg_pairs_2 + sg_pairs_3
     elif pair_type == 'Diff LGT 1' or pair_type == 'Diff LGT Cue ITI 1':
-        sg_pairs = generate_sg_differentiate_1(4, cue_goal_index)
+        sg_pairs = differentiate_1(4, cue_goal_index)
     elif pair_type == 'Diff LGT 2a':
         sg_pairs = generate_sg_differentiate_2a(6, cue_goal_index)
     elif pair_type == 'Diff LGT 2b':
@@ -3861,47 +3408,47 @@ def generate(_seed, pair_type=None, cue_goal_index=None, goal_location=None):
         sg_pairs = generate_sg_differentiate_cue_delay_1b(4, cue_goal_index)
     elif pair_type in ['Fixed Cue 1', 'Fixed Cue 1 Imaging',
                        'Fixed Cue On 1 Imaging']:  # Add new detour name here for beggining of detour trials
-        sg_pairs = generate_sg_fixed_cue_1(4, cue_goal_index)
+        sg_pairs = fixed_cue_1(4, cue_goal_index)
     elif pair_type in ['Fixed Cue On-Off Imaging']:
-        sg_pairs = generate_sg_fixed_cue_1(10, cue_goal_index)
+        sg_pairs = fixed_cue_1(10, cue_goal_index)
     elif pair_type in ['Fixed Cue 1 Twist', 'Fixed No Cue Twist']:
-        sg_pairs = generate_sg_fixed_cue_1_twist(4, cue_goal_index)
+        sg_pairs = fixed_cue_1(4, cue_goal_index, TRAINED_TWIST)
     elif pair_type in ['Fixed Cue Novel Route Twist']:
-        sg_pairs = generate_sg_fixed_cue_2a_twist(5, cue_goal_index)
+        sg_pairs = fixed_cue_2a(5, cue_goal_index, trained=TRAINED_TWIST, novel=NOVEL_TWIST, log_each_try=True)
     elif pair_type == 'Fixed Cue 2b':
-        sg_pairs = generate_sg_fixed_cue_2b(4, cue_goal_index)
+        sg_pairs = fixed_cue_2b(4, cue_goal_index)
     elif pair_type in ['Fixed Cue 2a']:  # These are novel foute/detour sessions
-        sg_pairs = generate_sg_fixed_cue_2a(5, cue_goal_index)
+        sg_pairs = fixed_cue_2a(5, cue_goal_index)
     elif pair_type == 'Fixed Cue 3':
-        sg_pairs = generate_sg_fixed_cue_3(3, cue_goal_index)
+        sg_pairs = fixed_cue_3(3)
     elif pair_type in ['Fixed Cue 3a', 'Fixed Cue 3a Imaging']:
-        sg_pairs = generate_sg_fixed_cue_3a(6, cue_goal_index)
+        sg_pairs = fixed_cue_3a(6, cue_goal_index)
     elif pair_type in ['Fixed Cue Switch', 'Fixed Cue Switch Imaging', 'Fixed Cue On Switch Imaging']:
-        sg_pairs = generate_sg_fixed_cue_1(10, cue_goal_index)
+        sg_pairs = fixed_cue_1(10, cue_goal_index)
     elif pair_type in ['Fixed Cue Switch Twist']:
-        sg_pairs = generate_sg_fixed_cue_1_twist(10, cue_goal_index)
+        sg_pairs = fixed_cue_1(10, cue_goal_index, TRAINED_TWIST)
     elif pair_type in ['Dark Train', 'Fixed No Cue', 'Fixed No Cue Imaging']:
-        sg_pairs = generate_sg_fixed_cue_1(4, cue_goal_index)
+        sg_pairs = fixed_cue_1(4, cue_goal_index)
     elif pair_type in ['Fixed Cue Rotate', 'Fixed Cue Rotate Imaging']:
-        sg_pairs = generate_sg_differentiate_1(2, cue_goal_index)
+        sg_pairs = differentiate_1(2, cue_goal_index)
     elif pair_type in ['Fixed Cue Rotate Twist']:
-        sg_pairs = generate_sg_differentiate_1_twist(2, cue_goal_index)
+        sg_pairs = differentiate_1(2, cue_goal_index, twist=True)
     elif pair_type in ['Dark Detour', 'Dark Detour No Cue', 'Fixed No Cue Detour']:
-        sg_pairs = generate_sg_fixed_cue_2a(5, cue_goal_index)
+        sg_pairs = fixed_cue_2a(5, cue_goal_index)
     elif pair_type in ['Fixed No Cue Detour Imaging','Fixed Cue 2a Imaging','Fixed Cue On 2a Imaging']:
-        sg_pairs = generate_sg_detour_32PLUS24(5, cue_goal_index)
+        sg_pairs = fixed_cue_2a(5, cue_goal_index, trained_blocks=16)
     elif pair_type in ['Dark Reverse', 'Fixed No Cue Switch', 'Fixed No Cue Switch Imaging']:
-        sg_pairs = generate_sg_fixed_cue_1(10, cue_goal_index)
+        sg_pairs = fixed_cue_1(10, cue_goal_index)
     elif pair_type in ['Rotate Train', 'Rotate Train Imaging']:
-        sg_pairs = generate_sg_differentiate_1(4, cue_goal_index)
+        sg_pairs = differentiate_1(4, cue_goal_index)
     elif pair_type in ['Rotate Detour', 'Rotate Detour Imaging']:
-        sg_pairs = generate_sg_fixed_cue_2a(5, cue_goal_index)
+        sg_pairs = fixed_cue_2a(5, cue_goal_index)
     elif pair_type in ['Rotate Detour Moving', 'Rotate Detour Moving Imaging']:
         sg_pairs = generate_sg_rotate_detour_1a(6, cue_goal_index)
     elif pair_type in ['Rotate Detour 1b Moving', 'Rotate Detour 1b Moving Imaging']:
         sg_pairs = generate_sg_rotate_detour_1b(4, cue_goal_index)
     elif pair_type in ['Rotate Reverse', 'Rotate Reverse Imaging']:
-        sg_pairs = generate_sg_differentiate_1(10, cue_goal_index)
+        sg_pairs = differentiate_1(10, cue_goal_index)
     elif pair_type == 'predetour':
         sg_pairs = generate_sg_predetour(cue_goal_index, goal_location=goal_location)
     elif pair_type == 'None':
