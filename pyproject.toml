@@ -13,6 +13,7 @@ extend-exclude = [
     "Ubuntu/main_2s2c_v2.py",
     "Ubuntu/MazeControl_ZMQ.py",
     "Ubuntu/mazecontrol/devices.py",  # a straight copy of MazeControl_ZMQ.py, not yet reworked
+    "Ubuntu/mazecontrol/pairs.py",  # moved unchanged from main_2s2c_v2.py, being reworked (T83)
     "Ubuntu/local_config.py",
     "Ubuntu/zone_overlay_viewer.py",
     "Raspberry-Pi/MotionTrack_*.py",  # the trackers motion_tracker.py replaces, kept as they ran
@@ -78,7 +79,7 @@ exclude = ["Ubuntu/sim/pi_zones.py"]  # kept in the Pi script's layout
 python_version = "3.11"
 files = ["Ubuntu/sim", "Ubuntu/mazecontrol", "Ubuntu/pi_cards", "Raspberry-Pi/motion_tracker.py", "Raspberry-Pi/tracker_check.py",
          "Raspberry-Pi/cue_display.py", "Raspberry-Pi/cue_display_check.py"]
-exclude = ["Ubuntu/mazecontrol/devices\\.py$"]  # a straight copy of MazeControl_ZMQ.py, not yet reworked
+exclude = ["Ubuntu/mazecontrol/devices\\.py$", "Ubuntu/mazecontrol/pairs\\.py$"]  # a straight copy of MazeControl_ZMQ.py, not yet reworked
 mypy_path = "Ubuntu"
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
@@ -88,6 +89,7 @@ warn_return_any = false
 [[tool.mypy.overrides]]
 module = ["cv2.*", "zmq.*", "msgpack.*", "msgpack_numpy.*", "pyaudio.*", "minimalmodbus.*", "serial.*",
           "picamera2.*", "libcamera.*",
-          "main_ryan", "main_2s2c_v2", "MazeControl_ZMQ", "local_config", "mazecontrol.devices"]
+          "main_ryan", "main_2s2c_v2", "MazeControl_ZMQ", "local_config", "mazecontrol.devices",
+          "mazecontrol.pairs"]
 ignore_missing_imports = true
 follow_imports = "skip"

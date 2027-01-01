@@ -69,6 +69,7 @@ run log main_2s2c_v2 log_check  # only the program that logs through mazecontrol
 run traffic main_2s2c_v2 traffic_check
 run bus main_2s2c_v2 bus_check
 run post main_2s2c_v2 post_check  # posted commands under the frame-locked clock
+run pairs main_2s2c_v2 pairs_check  # every session type's start-and-goal pairs, against the recorded digest
 run storage main_2s2c_v2 storage_check  # only the program that reads mazecontrol/storage.py
 run upload main_2s2c_v2 upload_check  # the nightly upload, with a local folder standing in for Box
 run pi_cards main_2s2c_v2 pi_cards_check  # the Pi backups and the card writer's window, with no Pi and no card
