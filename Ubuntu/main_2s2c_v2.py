@@ -2309,7 +2309,7 @@ class MainWindow(QMainWindow):
     # noinspection PyArgumentList
     def device_control_UI(self):
         # WIDGETS
-        button_sz = 50
+        button_sz = plot.BUTTON_SIZE
         # syringe pump buttons
         button_reward_list = []
         button_reward_label = ['R1', 'R4', 'R3', 'R2']
@@ -2431,10 +2431,11 @@ class MainWindow(QMainWindow):
         # LAYOUT
         button_grid = QGridLayout()
         # Each cue button sits on the plot's edge, between the three barriers of its arm. The rows
-        # and columns the cue buttons used to fill keep their size, so the plot keeps its shape.
+        # and columns the cue buttons used to fill stay as empty space between the arms.
+        button_grid.setSpacing(plot.SPACING)
         for empty in (2, 6):
-            button_grid.setRowMinimumHeight(empty, button_sz)
-            button_grid.setColumnMinimumWidth(empty, button_sz)
+            button_grid.setRowMinimumHeight(empty, plot.BLOCK_GAP)
+            button_grid.setColumnMinimumWidth(empty, plot.BLOCK_GAP)
         # first row
         button_grid.addWidget(button_reward_list[3], 0, 0)
         button_grid.addWidget(self.button_barrier_list[5], 0, 3)
