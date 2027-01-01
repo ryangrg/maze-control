@@ -2430,37 +2430,40 @@ class MainWindow(QMainWindow):
 
         # LAYOUT
         button_grid = QGridLayout()
+        # Each cue button sits on the plot's edge, between the three barriers of its arm. The rows
+        # and columns the cue buttons used to fill keep their size, so the plot keeps its shape.
+        for empty in (2, 6):
+            button_grid.setRowMinimumHeight(empty, button_sz)
+            button_grid.setColumnMinimumWidth(empty, button_sz)
         # first row
         button_grid.addWidget(button_reward_list[3], 0, 0)
         button_grid.addWidget(self.button_barrier_list[5], 0, 3)
+        button_grid.addWidget(self.button_cue_list[0], 0, 4)
         button_grid.addWidget(self.button_barrier_list[3], 0, 5)
         button_grid.addWidget(button_reward_list[0], 0, 8)
         # second row
         button_grid.addWidget(self.button_barrier_list[4], 1, 4)
-        # third row
-        button_grid.addWidget(self.button_cue_list[0], 2, 4)
         # fourth row
         button_grid.addWidget(self.button_barrier_list[6], 3, 0)
         button_grid.addWidget(self.button_barrier_list[13], 3, 4)
         button_grid.addWidget(self.button_barrier_list[2], 3, 8)
         # fifth row
+        button_grid.addWidget(self.button_cue_list[3], 4, 0)
         button_grid.addWidget(self.button_barrier_list[7], 4, 1)
-        button_grid.addWidget(self.button_cue_list[3], 4, 2)
         button_grid.addWidget(self.button_barrier_list[14], 4, 3)
         button_grid.addWidget(self.button_barrier_list[12], 4, 5)
-        button_grid.addWidget(self.button_cue_list[1], 4, 6)
         button_grid.addWidget(self.button_barrier_list[1], 4, 7)
+        button_grid.addWidget(self.button_cue_list[1], 4, 8)
         # sixth row
         button_grid.addWidget(self.button_barrier_list[8], 5, 0)
         button_grid.addWidget(self.button_barrier_list[15], 5, 4)
         button_grid.addWidget(self.button_barrier_list[0], 5, 8)
-        # seventh row
-        button_grid.addWidget(self.button_cue_list[2], 6, 4)
         # eigth row
         button_grid.addWidget(self.button_barrier_list[10], 7, 4)
         # ninth row
         button_grid.addWidget(button_reward_list[2], 8, 0)
         button_grid.addWidget(self.button_barrier_list[9], 8, 3)
+        button_grid.addWidget(self.button_cue_list[2], 8, 4)
         button_grid.addWidget(self.button_barrier_list[11], 8, 5)
         button_grid.addWidget(button_reward_list[1], 8, 8)
         button_grid_frame = QFrame()
