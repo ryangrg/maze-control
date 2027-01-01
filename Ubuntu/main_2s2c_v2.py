@@ -10,7 +10,7 @@ import zmq
 from mazecontrol import devices as mzc
 import local_config
 import sim
-from mazecontrol import frames, log, modbus, posting, storage, values
+from mazecontrol import frames, log, modbus, plot, posting, storage, values
 
 # One logger for each part of the program (see mazecontrol/log.py).
 log_gui = log.get('gui')
@@ -2466,7 +2466,7 @@ class MainWindow(QMainWindow):
         button_grid.addWidget(self.button_cue_list[2], 8, 4)
         button_grid.addWidget(self.button_barrier_list[11], 8, 5)
         button_grid.addWidget(button_reward_list[1], 8, 8)
-        button_grid_frame = QFrame()
+        button_grid_frame = plot.TrackFrame(self.button_barrier_list)  # draws the maze's track
         button_grid_frame.setFixedSize(500, 500)
         button_grid_frame.setStyleSheet('QFrame{border: 1px solid rgb(150,150,150);}')
         button_grid_frame.setLayout(button_grid)
