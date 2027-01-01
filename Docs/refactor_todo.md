@@ -69,7 +69,7 @@ in the sections below.
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
-| T46 | Remove the subject's behavior and the Path Integration types. Every Landmark session type stays | Not started, plan recorded 2027-01-01 | After T6 |
+| T46 | Remove the subject's behavior and the Path Integration types. Every Landmark session type stays | Steps 1 and 3 done 2027-01-01 (`c921a4f`). Open: the Add Subject list of session types, the final checks | After T6 |
 | T47 | Replay 19 sessions against their recordings | Partly | Explain the time differences in five sessions |
 | T48 | Trial file repeats the last trial's wells | Not started |  |
 | T49 | Saved session and uptime logs | **Done** |  |
@@ -1426,6 +1426,23 @@ serial timing).
   - Not done under this plan: removing Landmark types that no rat has run since the first CM
     rat (about 3,100 lines of pair builders serve only those types). That removal needs a
     separate decision by Ryan.
+  - Done 2027-01-01 (`c921a4f`), steps 1 and 3 in one commit. The program has one name,
+    `BEHAVIOR = 'Landmark Guided Task'`, which it writes to the subjects and session tables.
+    The behavior column of the subject table and of the past-sessions table is hidden, and
+    the session type column has its width. On the Session Control tab the cue configuration
+    and the session type start at the left, where behavior was. The Add Subject dialog has
+    no behavior field. Deleted: the Path Integration branch of the session set-up (125
+    lines), the rules for Fixed Switch 1 and Fixed Switch N (26 lines), their two checks at
+    the session's start, the three-way choice of data folder and the "Enter behavior" check.
+    `main_2s2c_v2.py` went from 4,823 to 4,614 lines. Checked on a scratch copy on the rig
+    computer: smoke, session, button and storage checks pass for `main_2s2c_v2`, and smoke,
+    session and button checks pass for `main_ryan`. The button check and the simulation
+    helpers work with a program that has a behavior field (`main_ryan`) and with one that
+    has none.
+  - Open, step 2: the Add Subject list of session types. To decide by Ryan: which types the
+    list offers. Today it offers two that the session set-up does not accept
+    ('Rotating LGT 4', 'RDT Task') and 'None', which the dialog refuses (T70).
+  - Open, step 4: the 16 simulation checks and the 64-session comparison.
 - **T42 Device commands off the GUI thread, with the stagger made explicit.** Decision
   (Ryan, 2026-12-09): every networked device (the Modbus actuators, pumps and lights, the
   display Pis, the tracker Pi) is driven from its own thread or process, never from the GUI
