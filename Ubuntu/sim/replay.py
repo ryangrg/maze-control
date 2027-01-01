@@ -262,7 +262,8 @@ def main(case_dir: str) -> None:
     window.label_subject_id_data.setText('1')
     window.label_subject_name_data.setText(case['subject_name'])
     window.label_sex_data.setText(case['sex'])
-    window.label_behavior_data.setText(case['behavior'])
+    if hasattr(window, 'label_behavior_data'):  # main_2s2c_v2 has no behavior to set (T46)
+        window.label_behavior_data.setText(case['behavior'])
     # the inverse of the program's session-number rule (Exposure sessions are '1e' and '2e')
     window.label_last_session_data.setText(
         {'1': 'None', '1e': 'None', '2e': '1e'}.get(number) or str(int(number) - 1)

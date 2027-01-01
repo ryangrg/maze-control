@@ -117,6 +117,8 @@ CHECKED = hasattr(program, 'values')
 # program has the row of the box (100 ul), main_ryan the row of 150 ul
 START_ROW = 1 if CHECKED else 2
 DELAY_NOTE = 'not read from the subject' if CHECKED else 'typed, T67'
+# T46: main_2s2c_v2 neither shows nor asks for a behavior. It writes its BEHAVIOR to the database.
+BEHAVIOR_ASKED = not hasattr(program, 'BEHAVIOR')
 CUE_OFF_LETTER = CUE_LETTERS if CHECKED else 'NSSS'
 REFUSAL = 'Invalid value'
 
@@ -545,6 +547,8 @@ def add_one(window: Any, dialogs: Dialogs, name: str, item: int) -> None:
         'FROM subjects WHERE name = ?',
         name,
     )
+    if not BEHAVIOR_ASKED:
+        picked.insert(1, program.BEHAVIOR)  # what the program stores for the field it no longer has
     if picked[3] == REFUSED_SESSION_TYPE_TODAY:  # T70
         assert 'Error!' in dialogs.titles(seen) and stored == [], (picked, stored)
     else:
@@ -658,8 +662,9 @@ def check_subject(window: Any, dialogs: Dialogs) -> None:
             return  # filled by an earlier click that has not closed the dialog yet
         QTest.keyClicks(dialog.name_field, SUBJECT[0])
         boxes = dialog.findChildren(QComboBox)
-        assert len(boxes) == len(SUBJECT) - 1, len(boxes)
-        for box, value in zip(boxes, SUBJECT[1:], strict=True):
+        wanted = SUBJECT[1:] if BEHAVIOR_ASKED else [SUBJECT[1], *SUBJECT[3:]]
+        assert len(boxes) == len(wanted), len(boxes)
+        for box, value in zip(boxes, wanted, strict=True):
             index = box.findText(value)
             assert index >= 0, value
             box.setCurrentIndex(index)
@@ -720,7 +725,8 @@ def check_subject(window: Any, dialogs: Dialogs) -> None:
     assert window.label_subject_id_data.text() == str(subject_id)
     assert window.label_subject_name_data.text() == SUBJECT[0]
     assert window.label_sex_data.text() == SUBJECT[1]
-    assert window.label_behavior_data.text() == SUBJECT[2]
+    if BEHAVIOR_ASKED:
+        assert window.label_behavior_data.text() == SUBJECT[2]
     assert window.label_cue_conf_data.text() == SUBJECT[3]
     assert window.label_session_type_data.text() == SESSION_TYPE
     assert window.line_edit_reward_volume.text() == SUBJECT[5]

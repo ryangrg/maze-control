@@ -19,6 +19,10 @@ log_devices = log.get('devices')
 log_video = log.get('video')
 log_sound = log.get('sound')
 
+# Every subject runs the Landmark Guided Task. The window no longer shows or asks for a
+# behavior, and this name is still written to the subjects and session tables (T46).
+BEHAVIOR = 'Landmark Guided Task'
+
 import copy
 import csv
 import cv2
@@ -317,13 +321,7 @@ class WorkerSessionControlThread(QObject):
         rule = SimpleNamespace(goal_location=goal_location, new_goal=None,
                                goal_list=['NE', 'SE', 'SW', 'NW'], switch_1=False,
                                switch_2=False, total_switches=0)
-        if self.action_vector_read[self.action_idx - 1][9] == 'Fixed Switch 1':
-            rule.check = 23  # random.randint(21,28)
-            log_session.debug('switch check:  %s', rule.check)
-        elif self.action_vector_read[self.action_idx - 1][9] == 'Fixed Switch N':
-            rule.check = 8  # random.randint(9,12)
-            log_session.debug('switch check:  %s', rule.check)
-        elif self.action_vector_read[self.action_idx - 1][9] == 'Diff LGT Switch':
+        if self.action_vector_read[self.action_idx - 1][9] == 'Diff LGT Switch':
             rule.check = 16
             log_session.debug('switch check:  %s', rule.check)
         elif self.action_vector_read[self.action_idx - 1][9] in ['Fixed Cue Switch', 'Dark Reverse', 'Rotate Reverse',
@@ -495,11 +493,7 @@ class WorkerSessionControlThread(QObject):
         if self.action_vector_list[self.action_idx][0] != 1:
             return
         session_type = self.action_vector_read[self.action_idx - 1][9]
-        if session_type == 'Fixed Switch 1':
-            self.rule_random_goal_once(rule, trial_number, trials_perfect)
-        elif session_type == 'Fixed Switch N':
-            self.rule_random_goal_repeated(rule, trial_number)
-        elif session_type in ['Fixed Cue Switch', 'Dark Reverse', 'Fixed Cue Switch Twist']:
+        if session_type in ['Fixed Cue Switch', 'Dark Reverse', 'Fixed Cue Switch Twist']:
             self.rule_opposite_goal_at_trial(rule, trial_number)
         elif session_type == 'Fixed Cue On-Off Imaging':
             self.rule_cue_off(rule, trial_number)
@@ -520,32 +514,6 @@ class WorkerSessionControlThread(QObject):
                 act_vec[1] = trig_zone
                 act_vec[23:27] = goal_vector_list
         self.update_vector_lists.emit(self.action_vector_list, self.action_vector_read)
-
-    def rule_random_goal_once(self, rule, trial_number, trials_perfect):
-        # Fixed Switch 1: once, from trial `check` on with 58 % of trials perfect, the goal
-        # moves to one of the other three corners, chosen at random
-        if (not rule.switch_1 and trial_number >= rule.check
-                and trials_perfect / trial_number >= 0.58):
-            rule.goal_list.remove(rule.goal_location)
-            rule.new_goal = random.choice(rule.goal_list)
-            log_session.debug('%s', rule.new_goal)
-            self.set_goal(rule.new_goal)
-            rule.total_switches += 1
-            rule.switch_1 = True
-
-    def rule_random_goal_repeated(self, rule, trial_number):
-        # Fixed Switch N: every time 7 of the last 8 trials were perfect, and at least 8
-        # trials after the switch before, the goal moves to another corner chosen at random
-        if trial_number >= rule.check and sum(self.score_last_eight) >= 7:
-            log_session.debug('switch code start')
-            temp_goal = rule.goal_location
-            while rule.goal_location == temp_goal:
-                temp_goal = random.choice(rule.goal_list)
-            log_session.debug('%s', temp_goal)
-            rule.goal_location = temp_goal
-            self.set_goal(rule.goal_location)
-            rule.check = trial_number + 8
-            rule.total_switches += 1
 
     def rule_opposite_goal_at_trial(self, rule, trial_number):
         # Fixed Cue Switch, Dark Reverse, Fixed Cue Switch Twist: once, at trial `check`
@@ -1541,16 +1509,6 @@ class AddSubjectDialog(QDialog):
         self.sex_field.setObjectName('sex')
         combo_box_sex.setLineEdit(self.sex_field)
 
-        self.list_behavior = ['Landmark Guided Task',
-                              'Discriminative Stimulus Guided Task',
-                              'Path Integration Guided Task',
-                              'Path Discrimination Guided Task']
-        combo_box_behavior = QComboBox()
-        combo_box_behavior.addItems(self.list_behavior)
-        self.behavior_field = QLineEdit()
-        self.behavior_field.setObjectName('behavior')
-        combo_box_behavior.setLineEdit(self.behavior_field)
-
         self.list_cue_reward_orientation = ['N/NE',
                                             'N/SE',
                                             'N/SW',
@@ -1580,7 +1538,6 @@ class AddSubjectDialog(QDialog):
         layout = QFormLayout()
         layout.addRow('Name:', self.name_field)
         layout.addRow('Sex:', combo_box_sex)
-        layout.addRow('Behavior:', combo_box_behavior)
         layout.addRow('Cue/Goal:', combo_box_cue_reward_orientation)
         layout.addRow('Session Type:', combo_box_session_type)
         layout.addRow('Reward Volume:', combo_box_reward_volume)
@@ -1620,19 +1577,7 @@ class AddSubjectDialog(QDialog):
             self.data = None
             return
 
-        if (self.behavior_field.text() == self.list_behavior[0] or
-                self.behavior_field.text() == self.list_behavior[1] or
-                self.behavior_field.text() == self.list_behavior[2] or
-                self.behavior_field.text() == self.list_behavior[3]):
-            self.data.append(self.behavior_field.text())
-        else:
-            QMessageBox.critical(
-                self,
-                'Error!',
-                f'Subject\'s behavior empty or improperly entered',
-            )
-            self.data = None
-            return
+        self.data.append(BEHAVIOR)  # the subjects table still has its behavior column
 
         # Insert last session of none here
         self.data.append('None')
@@ -2701,11 +2646,6 @@ class MainWindow(QMainWindow):
         self.label_delay_data = QLabel('')
         self.label_delay_data.setFont(QFont('Sans Serif', weight=QFont.Normal))
 
-        label_behavior = QLabel('Behavior:')
-        label_behavior.setAlignment(Qt.AlignLeft | Qt.AlignCenter)
-        label_behavior.setFont(QFont('Sans Serif', weight=QFont.Medium))
-        self.label_behavior_data = QLabel('')
-        self.label_behavior_data.setFont(QFont('Sans Serif', weight=QFont.Normal))
         label_cue_conf = QLabel('Cue Conf:')
         label_cue_conf.setAlignment(Qt.AlignRight | Qt.AlignCenter)
         label_cue_conf.setFont(QFont('Sans Serif', weight=QFont.Medium))
@@ -2740,11 +2680,6 @@ class MainWindow(QMainWindow):
         label_session_seed.setFont(QFont('Sans Serif', weight=QFont.Medium))
         self.label_session_seed_data = QLabel('')
         self.label_session_seed_data.setFont(QFont('Sans Serif', weight=QFont.Normal))
-        label_session_behavior = QLabel('Behavior:')
-        label_session_behavior.setAlignment(Qt.AlignLeft | Qt.AlignCenter)
-        label_session_behavior.setFont(QFont('Sans Serif', weight=QFont.Medium))
-        self.label_session_behavior_data = QLabel('')
-        self.label_session_behavior_data.setFont(QFont('Sans Serif', weight=QFont.Normal))
         label_session_cue_conf = QLabel('Cue Conf:')
         label_session_cue_conf.setAlignment(Qt.AlignRight | Qt.AlignCenter)
         label_session_cue_conf.setFont(QFont('Sans Serif', weight=QFont.Medium))
@@ -2839,12 +2774,11 @@ class MainWindow(QMainWindow):
         data_session_grid.addWidget(label_delay, 1, 70, 1, 10)
         data_session_grid.addWidget(self.label_delay_data, 1, 80, 1, 20)
         # Row 2
-        data_session_grid.addWidget(label_behavior, 2, 0, 1, 10)
-        data_session_grid.addWidget(self.label_behavior_data, 2, 10, 1, 30)
-        data_session_grid.addWidget(label_cue_conf, 2, 40, 1, 12)
-        data_session_grid.addWidget(self.label_cue_conf_data, 2, 52, 1, 10)
-        data_session_grid.addWidget(label_session_type, 2, 62, 1, 10)
-        data_session_grid.addWidget(self.label_session_type_data, 2, 72, 1, 28)
+        # the cue configuration and the session type start at the left, where behavior was (T46)
+        data_session_grid.addWidget(label_cue_conf, 2, 0, 1, 12)
+        data_session_grid.addWidget(self.label_cue_conf_data, 2, 12, 1, 10)
+        data_session_grid.addWidget(label_session_type, 2, 22, 1, 14)
+        data_session_grid.addWidget(self.label_session_type_data, 2, 36, 1, 64)
         # Row 3
         H_line_light = QHLine()
         H_line_light.setFrameShadow(QFrame.Sunken)
@@ -2862,12 +2796,10 @@ class MainWindow(QMainWindow):
         data_session_grid.addWidget(label_session_seed, 5, 47, 1, 10)
         data_session_grid.addWidget(self.label_session_seed_data, 5, 57, 1, 43)
         # Row 6
-        data_session_grid.addWidget(label_session_behavior, 6, 0, 1, 10)
-        data_session_grid.addWidget(self.label_session_behavior_data, 6, 10, 1, 35)
-        data_session_grid.addWidget(label_session_cue_conf, 6, 45, 1, 10)
-        data_session_grid.addWidget(self.label_session_cue_conf_data, 6, 55, 1, 10)
-        data_session_grid.addWidget(label_session_session_type, 6, 65, 1, 15)
-        data_session_grid.addWidget(self.label_session_type, 6, 80, 1, 20)
+        data_session_grid.addWidget(label_session_cue_conf, 6, 0, 1, 12)
+        data_session_grid.addWidget(self.label_session_cue_conf_data, 6, 12, 1, 10)
+        data_session_grid.addWidget(label_session_session_type, 6, 22, 1, 14)
+        data_session_grid.addWidget(self.label_session_type, 6, 36, 1, 64)
         # Row 7
         H_line_light = QHLine()
         H_line_light.setFrameShadow(QFrame.Sunken)
@@ -2943,7 +2875,8 @@ class MainWindow(QMainWindow):
         delegate_align_center = AlignCenterDelegate(self.subjects_table)
         for i in range(10):
             self.subjects_table.setItemDelegateForColumn(i, delegate_align_center)
-        column_widths = (30, 60, 40, 230, 40, 50, 100)
+        self.subjects_table.setColumnHidden(3, True)  # behavior: always BEHAVIOR, not shown (T46)
+        column_widths = (30, 60, 40, 0, 40, 50, 330)  # the session type has behavior's room
         for idx, column_widths in enumerate(column_widths[:7]):
             self.subjects_table.setColumnWidth(idx, column_widths)
         # list_session_type_cue = ['Exposure', 'Fixed LGT', 'Rotating LGT 2', 'None']
@@ -2985,8 +2918,8 @@ class MainWindow(QMainWindow):
         self.session_subject_table.resizeRowsToContents()
         self.session_subject_table.setColumnWidth(0, 30)
         self.session_subject_table.setColumnWidth(1, 90)
-        self.session_subject_table.setColumnWidth(2, 150)
-        self.session_subject_table.setColumnWidth(3, 90)
+        self.session_subject_table.setColumnHidden(2, True)  # behavior: always BEHAVIOR (T46)
+        self.session_subject_table.setColumnWidth(3, 240)  # the session type has behavior's room
         self.session_subject_table.setColumnWidth(4, 60)
         self.session_subject_table.setColumnWidth(5, 50)
         self.session_subject_table.setColumnWidth(6, 50)
@@ -3050,6 +2983,7 @@ class MainWindow(QMainWindow):
                 self.session_subject_header,
                 session_subject_data)
             self.session_subject_table.setModel(self.session_subject_table_model)
+            self.session_subject_table.setColumnHidden(2, True)  # behavior: always BEHAVIOR (T46)
             # self.session_subject_table.selectionModel().selectionChanged.connect(self.get_action_vector_idx)
             self.session_subject_table.horizontalHeader().setStretchLastSection(True)
             self.session_subject_table.verticalHeader().hide()
@@ -3093,7 +3027,6 @@ class MainWindow(QMainWindow):
         self.label_subject_id_data.setText(str(data[0]))
         self.label_subject_name_data.setText(data[1])
         self.label_sex_data.setText(data[2])
-        self.label_behavior_data.setText(data[3])
         self.label_last_session_data.setText(str(data[4]))
         self.label_cue_conf_data.setText(data[5])
         self.label_session_type_data.setText(data[6])
@@ -3123,7 +3056,6 @@ class MainWindow(QMainWindow):
         self.label_subject_id_data.setText(str(data[0]))
         self.label_subject_name_data.setText(data[1])
         self.label_sex_data.setText(data[2])
-        self.label_behavior_data.setText(data[3])
         sess_num = None
         if data[4] == 'None':
             sess_num = '0'
@@ -3346,9 +3278,6 @@ class MainWindow(QMainWindow):
         if self.label_last_session_data.text() == '':
             warning_message.append('Enter last session number')
             warning_raise = True
-        if self.label_behavior_data.text() == '':
-            warning_message.append('Enter behavior')
-            warning_raise = True
         if self.label_cue_conf_data.text() == '':
             warning_message.append('Enter cue configuration')
             warning_raise = True
@@ -3397,7 +3326,6 @@ class MainWindow(QMainWindow):
         else:
             self.label_session_seed_data.setText(self.add_seed(session_number, current_date))
 
-        self.label_session_behavior_data.setText(self.label_behavior_data.text())
         self.label_session_cue_conf_data.setText(self.label_cue_conf_data.text())
         self.label_session_type.setText(self.label_session_type_data.text())
         # clear general info
@@ -3408,7 +3336,7 @@ class MainWindow(QMainWindow):
         self.session_general_info['session_number'] = self.label_session_number_data.text()
         self.session_general_info['date'] = self.label_session_date_data.text()
         self.session_general_info['time'] = self.label_session_time_data.text()
-        self.session_general_info['behavior'] = self.label_behavior_data.text()
+        self.session_general_info['behavior'] = BEHAVIOR
         self.session_general_info['cue_conf'] = self.label_cue_conf_data.text()
         self.session_general_info['session_type'] = self.label_session_type.text()
         self.session_general_info['delay'] = self.label_delay_data.text()
@@ -3421,311 +3349,185 @@ class MainWindow(QMainWindow):
         # Generate list of start arm and goal locations to be used
         # for each trial
         session_type = self.label_session_type.text()
-        if self.label_behavior_data.text() == 'Landmark Guided Task':
-            # Set varThreshold for motion tracking given that particular lighting of the landmark guided task
-            self.line_edit_varThreshold.setText('200')
-            self.line_edit_IR_lights.setText('255')
-            if session_type in ['Fixed LGT', 'Rotating LGT 2', 'Rotating LGT 4A', 'Rotating LGT 4B', 'Fixed Cue 1',
-                                'Fixed Cue 2a', 'Fixed Cue 2b', 'Fixed Cue 3', 'Fixed Cue Switch', 'Fixed No Cue',
-                                'Fixed Cue Rotate',
-                                'Fixed Cue 1 Twist', 'Fixed Cue Novel Route Twist', 'Fixed No Cue Twist',
-                                'Fixed Cue Rotate Twist', 'Fixed Cue Switch Twist',
-                                'Diff LGT 1', 'Diff LGT 2a', 'Diff LGT 2b', 'Diff LGT 3a',
-                                'Diff LGT 3b', 'Diff LGT 4', 'Diff LGT Cue Delay', 'Diff LGT Cue Delay 1a',
-                                'Diff LGT Cue Delay 1b', 'Diff LGT All Cue Delay', 'Diff LGT Split Cue Delay',
-                                'Diff LGT Switch', 'Diff LGT Cue ITI 1', 'Dark Train', 'Dark Detour',
-                                'Dark Detour No Cue', 'Fixed No Cue Detour Imaging', 'Fixed No Cue Detour',
-                                'Dark Reverse', 'Rotate Train', 'Rotate Detour', 'Rotate Reverse',
-                                'Rotate Detour Moving', 'Fixed Cue 1 Imaging', 'Fixed Cue On 1 Imaging',
-                                'Fixed Cue 2a Imaging',
-                                'Fixed No Cue Imaging', 'Fixed Cue Rotate Imaging', 'Fixed Cue Switch Imaging',
-                                'Fixed Cue On Switch Imaging',
-                                'Rotate Train Imaging', 'Rotate Detour Imaging', 'Rotate Detour Moving Imaging',
-                                'Rotate Reverse Imaging', 'Rotate Detour 1b Moving', 'Rotate Detour 1b Moving Imaging',
-                                'Fixed Cue 3a', 'Fixed Cue 3a Imaging', 'Fixed No Cue Switch Imaging',
-                                'Fixed Cue On 2a Imaging', 'Fixed Cue On-Off Imaging']:
+        # Set varThreshold for motion tracking given that particular lighting of the landmark guided task
+        self.line_edit_varThreshold.setText('200')
+        self.line_edit_IR_lights.setText('255')
+        if session_type in ['Fixed LGT', 'Rotating LGT 2', 'Rotating LGT 4A', 'Rotating LGT 4B', 'Fixed Cue 1',
+                            'Fixed Cue 2a', 'Fixed Cue 2b', 'Fixed Cue 3', 'Fixed Cue Switch', 'Fixed No Cue',
+                            'Fixed Cue Rotate',
+                            'Fixed Cue 1 Twist', 'Fixed Cue Novel Route Twist', 'Fixed No Cue Twist',
+                            'Fixed Cue Rotate Twist', 'Fixed Cue Switch Twist',
+                            'Diff LGT 1', 'Diff LGT 2a', 'Diff LGT 2b', 'Diff LGT 3a',
+                            'Diff LGT 3b', 'Diff LGT 4', 'Diff LGT Cue Delay', 'Diff LGT Cue Delay 1a',
+                            'Diff LGT Cue Delay 1b', 'Diff LGT All Cue Delay', 'Diff LGT Split Cue Delay',
+                            'Diff LGT Switch', 'Diff LGT Cue ITI 1', 'Dark Train', 'Dark Detour',
+                            'Dark Detour No Cue', 'Fixed No Cue Detour Imaging', 'Fixed No Cue Detour',
+                            'Dark Reverse', 'Rotate Train', 'Rotate Detour', 'Rotate Reverse',
+                            'Rotate Detour Moving', 'Fixed Cue 1 Imaging', 'Fixed Cue On 1 Imaging',
+                            'Fixed Cue 2a Imaging',
+                            'Fixed No Cue Imaging', 'Fixed Cue Rotate Imaging', 'Fixed Cue Switch Imaging',
+                            'Fixed Cue On Switch Imaging',
+                            'Rotate Train Imaging', 'Rotate Detour Imaging', 'Rotate Detour Moving Imaging',
+                            'Rotate Reverse Imaging', 'Rotate Detour 1b Moving', 'Rotate Detour 1b Moving Imaging',
+                            'Fixed Cue 3a', 'Fixed Cue 3a Imaging', 'Fixed No Cue Switch Imaging',
+                            'Fixed Cue On 2a Imaging', 'Fixed Cue On-Off Imaging']:
 
-                self.start_goal_pairs = self.generate_start_goal_pairs(session_seed, session_type,
-                                                                       self.label_session_cue_conf_data.text())
+            self.start_goal_pairs = self.generate_start_goal_pairs(session_seed, session_type,
+                                                                   self.label_session_cue_conf_data.text())
+            self.session_general_info['start_goal_pairs'] = self.start_goal_pairs
+
+            # cue_goal_index coresponds to [N/NE:0, N/SE:1, N/SW:2, N/NW:3] where
+            # the above key is cue/reward associations if cue was set to north.
+            cue_goal_index = self.set_cue_goal_index(self.label_cue_conf_data.text())
+            self.session_general_info['cue_goal_index'] = cue_goal_index
+
+            # cue_index gives the cue location given the reward location based
+            # on the animals cue_goal_orientation
+            cue_index = self.cue_trial_index(cue_goal_index, self.start_goal_pairs[0][1])
+            self.session_general_info['cue_index'] = cue_index
+
+            # clear action vector list
+            self.action_vector_list.clear()
+
+            # START ADDING ACTION VECTORS TO ACTION VECTOR LIST:
+            # Presession and first trial
+            # First trial starts with presession rather than ITI
+            # append presession state to action vector list
+            self.action_vector_list.append(self.action_states_matrix_LMGT[0][self.start_goal_pairs[0][0]].copy())
+            # append pretrial state to action vector list
+            self.action_vector_list.append(
+                self.action_states_matrix_LMGT[2][self.start_goal_pairs[0][0]][cue_index].copy())
+            # append trial start state to action vector list
+            self.action_vector_list.append(
+                self.action_states_matrix_LMGT[3][self.start_goal_pairs[0][0]][cue_index].copy())
+            # append trial end state to action vector list
+            self.action_vector_list.append(
+                self.action_states_matrix_LMGT[4][self.start_goal_pairs[0][1]][cue_index].copy())
+
+            # factory add the remainder of action vectors to action vector matrix
+            # sgp: start goal pairs
+            for i, sgp in enumerate(self.start_goal_pairs[1:]):
+                cue_index = self.cue_trial_index(cue_goal_index, sgp[1])
+                self.action_vector_list.append(self.action_states_matrix_LMGT[1][sgp[0]].copy())
+                self.action_vector_list.append(self.action_states_matrix_LMGT[2][sgp[0]][cue_index].copy())
+                self.action_vector_list.append(self.action_states_matrix_LMGT[3][sgp[0]][cue_index].copy())
+                self.action_vector_list.append(self.action_states_matrix_LMGT[4][sgp[1]][cue_index].copy())
+            # Assign appropriate index values to each list
+            for i, avl in enumerate(self.action_vector_list):
+                avl[31] = i
+
+            self.session_general_info['action_vector_list'] = self.action_vector_list
+
+            # create readable action value list
+            self.action_vector_list_readable.clear()
+            sgp_index = -1
+            for i, avl in enumerate(self.action_vector_list):
+                if i % 4 == 0:
+                    sgp_index += 1
+                self.action_vector_list_readable.append(
+                    self.action_vector_list_to_readable(avl, self.start_goal_pairs[sgp_index]))
+
+            self.session_general_info['readable_action_vector_list'] = self.action_vector_list_readable
+
+            # Display Action Vector in GUI
+            del self.action_vec_table_model
+            self.action_vec_table_model = TableStaticModel(
+                self.action_vector_list_readable_header,
+                self.action_vector_list_readable)
+            self.action_vec_table.setModel(self.action_vec_table_model)
+            self.action_vec_table.selectionModel().selectionChanged.connect(self.get_action_vector_idx)
+            self.action_vec_table.resizeRowsToContents()
+            self.action_vec_table.setColumnHidden(9, True)
+
+        elif session_type == 'Exposure' or session_type == 'None':
+            # Seed the generator from the session's seed, so that the seed reproduces the
+            # time-outs drawn below. The other session types are seeded in
+            # generate_start_goal_pairs(), which this branch does not call. (T51)
+            random.seed(session_seed)
+            if session_number == 'None' or session_number == '1e':
+                self.start_goal_pairs = []
+                for _ in range(33):
+                    self.start_goal_pairs.append((4, 4))
                 self.session_general_info['start_goal_pairs'] = self.start_goal_pairs
-
-                # cue_goal_index coresponds to [N/NE:0, N/SE:1, N/SW:2, N/NW:3] where
-                # the above key is cue/reward associations if cue was set to north.
-                cue_goal_index = self.set_cue_goal_index(self.label_cue_conf_data.text())
-                self.session_general_info['cue_goal_index'] = cue_goal_index
-
-                # cue_index gives the cue location given the reward location based
-                # on the animals cue_goal_orientation
-                cue_index = self.cue_trial_index(cue_goal_index, self.start_goal_pairs[0][1])
-                self.session_general_info['cue_index'] = cue_index
-
-                # clear action vector list
-                self.action_vector_list.clear()
-
-                # START ADDING ACTION VECTORS TO ACTION VECTOR LIST:
-                # Presession and first trial
-                # First trial starts with presession rather than ITI
-                # append presession state to action vector list
-                self.action_vector_list.append(self.action_states_matrix_LMGT[0][self.start_goal_pairs[0][0]].copy())
-                # append pretrial state to action vector list
-                self.action_vector_list.append(
-                    self.action_states_matrix_LMGT[2][self.start_goal_pairs[0][0]][cue_index].copy())
-                # append trial start state to action vector list
-                self.action_vector_list.append(
-                    self.action_states_matrix_LMGT[3][self.start_goal_pairs[0][0]][cue_index].copy())
-                # append trial end state to action vector list
-                self.action_vector_list.append(
-                    self.action_states_matrix_LMGT[4][self.start_goal_pairs[0][1]][cue_index].copy())
-
-                # factory add the remainder of action vectors to action vector matrix
-                # sgp: start goal pairs
-                for i, sgp in enumerate(self.start_goal_pairs[1:]):
-                    cue_index = self.cue_trial_index(cue_goal_index, sgp[1])
-                    self.action_vector_list.append(self.action_states_matrix_LMGT[1][sgp[0]].copy())
-                    self.action_vector_list.append(self.action_states_matrix_LMGT[2][sgp[0]][cue_index].copy())
-                    self.action_vector_list.append(self.action_states_matrix_LMGT[3][sgp[0]][cue_index].copy())
-                    self.action_vector_list.append(self.action_states_matrix_LMGT[4][sgp[1]][cue_index].copy())
-                # Assign appropriate index values to each list
-                for i, avl in enumerate(self.action_vector_list):
-                    avl[31] = i
-
-                self.session_general_info['action_vector_list'] = self.action_vector_list
-
-                # create readable action value list
-                self.action_vector_list_readable.clear()
-                sgp_index = -1
-                for i, avl in enumerate(self.action_vector_list):
-                    if i % 4 == 0:
-                        sgp_index += 1
-                    self.action_vector_list_readable.append(
-                        self.action_vector_list_to_readable(avl, self.start_goal_pairs[sgp_index]))
-
-                self.session_general_info['readable_action_vector_list'] = self.action_vector_list_readable
-
-                # Display Action Vector in GUI
-                del self.action_vec_table_model
-                self.action_vec_table_model = TableStaticModel(
-                    self.action_vector_list_readable_header,
-                    self.action_vector_list_readable)
-                self.action_vec_table.setModel(self.action_vec_table_model)
-                self.action_vec_table.selectionModel().selectionChanged.connect(self.get_action_vector_idx)
-                self.action_vec_table.resizeRowsToContents()
-                self.action_vec_table.setColumnHidden(9, True)
-
-            elif session_type == 'Exposure' or session_type == 'None':
-                # Seed the generator from the session's seed, so that the seed reproduces the
-                # time-outs drawn below. The other session types are seeded in
-                # generate_start_goal_pairs(), which this branch does not call. (T51)
-                random.seed(session_seed)
-                if session_number == 'None' or session_number == '1e':
-                    self.start_goal_pairs = []
-                    for _ in range(33):
-                        self.start_goal_pairs.append((4, 4))
-                    self.session_general_info['start_goal_pairs'] = self.start_goal_pairs
-                elif session_number == '2e':
-                    self.start_goal_pairs = []
-                    for _ in range(41):
-                        self.start_goal_pairs.append((4, 4))
-                    self.session_general_info['start_goal_pairs'] = self.start_goal_pairs
-                # cue_goal_index coresponds to [N/NE:0, N/SE:1, N/SW:2, N/NW:3] where
-                # the above key is cue/reward associations if cue was set to north.
-                cue_goal_index = self.set_cue_goal_index(self.label_cue_conf_data.text())
-                self.session_general_info['cue_goal_index'] = cue_goal_index
-                # cue_index gives the cue location given the reward location based
-                # on the animals cue_goal_orientation
-                cue_index = self.cue_trial_index(cue_goal_index, self.start_goal_pairs[0][1])
-                self.session_general_info['cue_index'] = cue_index
-                # clear action vector list
-                self.action_vector_list.clear()
-
-                # START ADDING ACTION VECTORS TO ACTION VECTOR LIST:
-                # Presession and first trial
-                # First trial starts with presession rather than ITI
-                # append presession state to action vector list
-                # Make a shuffle vector to randomly pick where cue displays
-                if session_number == '1e' or session_number == 'None':
-                    self.action_vector_list = [
-                        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         0],
-                    ]
-                    for i in range(1, 33):
-                        delay_interval = int(random.gauss(45, 10))
-                        action_vector = [5, 0, delay_interval, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                         0, 0, 0, 0, 0, 0, 0, 0, 0, i]
-                        self.action_vector_list.append(action_vector)
-
-                elif session_number == '2e':
-                    self.action_vector_list = [
-                        [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         0],
-                        [6, 0, 60, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         1],
-                        [6, 0, 30, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         2],
-                        [6, 15, 30, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         3],
-                        [6, 12, 30, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         4],
-                        [6, 7, 30, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         5],
-                        [6, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         6],
-                    ]
-                    for i in range(7, 40):
-                        delay_interval = int(random.gauss(45, 10))
-                        action_vector = [5, 0, delay_interval, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                         0, 0, 0, 0, 0, 0, 0, 0, 0, i]
-                        self.action_vector_list.append(action_vector)
-
-                # append pretrial state to action vector list
-
-                self.session_general_info['action_vector_list'] = self.action_vector_list
-
-                self.action_vector_list_readable.clear()
-                # create readable action value list
-                sgp_index = -1
-                for i, avl in enumerate(self.action_vector_list):
-                    if i % 4 == 0:
-                        sgp_index += 1
-                    self.action_vector_list_readable.append(
-                        self.action_vector_list_to_readable(avl, self.start_goal_pairs[sgp_index]))
-
-                self.session_general_info['readable_action_vector_list'] = self.action_vector_list_readable
-                del self.action_vec_table_model
-                self.action_vec_table_model = TableStaticModel(
-                    self.action_vector_list_readable_header,
-                    self.action_vector_list_readable)
-                self.action_vec_table.setModel(self.action_vec_table_model)
-                self.action_vec_table.selectionModel().selectionChanged.connect(self.get_action_vector_idx)
-                self.action_vec_table.resizeRowsToContents()
-                self.action_vec_table.setColumnHidden(9, True)
-            else:
-                pass
-
-        elif self.label_behavior_data.text() == 'Path Integration Guided Task':
-            self.line_edit_varThreshold.setText('200')
-            self.line_edit_IR_lights.setText('20')
-            if session_type == 'Fixed' or session_type == 'Fixed Switch 1' or session_type == 'Fixed Switch N':
-                self.start_goal_pairs = self.generate_start_goal_pairs(session_seed, session_type)
-                # Save list to general info
+            elif session_number == '2e':
+                self.start_goal_pairs = []
+                for _ in range(41):
+                    self.start_goal_pairs.append((4, 4))
                 self.session_general_info['start_goal_pairs'] = self.start_goal_pairs
-                # cue_goal_index coresponds to [N/NE:0, N/SE:1, N/SW:2, N/NW:3] where
-                # the above key is cue/reward associations if cue was set to north.
-                cue_goal_index = self.set_cue_goal_index(self.label_cue_conf_data.text())
-                self.session_general_info['cue_goal_index'] = cue_goal_index
-                # cue_index gives the cue location given the reward location based
-                # on the animals cue_goal_orientation
-                cue_index = self.cue_trial_index(cue_goal_index, self.start_goal_pairs[0][1])
-                self.session_general_info['cue_index'] = cue_index
-                # clear action vector list
-                self.action_vector_list.clear()
-                # START ADDING ACTION VECTORS TO ACTION VECTOR LIST:
-                # Presession and first trial
-                # First trial starts with presession rather than ITI
-                # append presession state to action vector list
-                self.action_vector_list.append(self.action_states_matrix_PIGT[0][self.start_goal_pairs[0][0]].copy())
-                # append pretrial state to action vector list
-                self.action_vector_list.append(
-                    self.action_states_matrix_PIGT[2][self.start_goal_pairs[0][0]][cue_index].copy())
-                # append trial start state to action vector list
-                self.action_vector_list.append(
-                    self.action_states_matrix_PIGT[3][self.start_goal_pairs[0][0]][cue_index].copy())
-                # append trial end state to action vector list
-                self.action_vector_list.append(
-                    self.action_states_matrix_PIGT[4][self.start_goal_pairs[0][1]][cue_index].copy())
+            # cue_goal_index coresponds to [N/NE:0, N/SE:1, N/SW:2, N/NW:3] where
+            # the above key is cue/reward associations if cue was set to north.
+            cue_goal_index = self.set_cue_goal_index(self.label_cue_conf_data.text())
+            self.session_general_info['cue_goal_index'] = cue_goal_index
+            # cue_index gives the cue location given the reward location based
+            # on the animals cue_goal_orientation
+            cue_index = self.cue_trial_index(cue_goal_index, self.start_goal_pairs[0][1])
+            self.session_general_info['cue_index'] = cue_index
+            # clear action vector list
+            self.action_vector_list.clear()
 
-                # factory add the remainder of action vectors to action vector matrix
-                # sgp: start goal pairs
-                for sgp in self.start_goal_pairs[1:]:
-                    cue_index = self.cue_trial_index(cue_goal_index, sgp[1])
-                    self.action_vector_list.append(self.action_states_matrix_PIGT[1][sgp[0]].copy())
-                    self.action_vector_list.append(self.action_states_matrix_PIGT[2][sgp[0]][cue_index].copy())
-                    self.action_vector_list.append(self.action_states_matrix_PIGT[3][sgp[0]][cue_index].copy())
-                    self.action_vector_list.append(self.action_states_matrix_PIGT[4][sgp[1]][cue_index].copy())
+            # START ADDING ACTION VECTORS TO ACTION VECTOR LIST:
+            # Presession and first trial
+            # First trial starts with presession rather than ITI
+            # append presession state to action vector list
+            # Make a shuffle vector to randomly pick where cue displays
+            if session_number == '1e' or session_number == 'None':
+                self.action_vector_list = [
+                    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                     0],
+                ]
+                for i in range(1, 33):
+                    delay_interval = int(random.gauss(45, 10))
+                    action_vector = [5, 0, delay_interval, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                     0, 0, 0, 0, 0, 0, 0, 0, 0, i]
+                    self.action_vector_list.append(action_vector)
 
-                # Assign appropriate index values to each list
-                for i, avl in enumerate(self.action_vector_list):
-                    avl[31] = i
+            elif session_number == '2e':
+                self.action_vector_list = [
+                    [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                     0],
+                    [6, 0, 60, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                     1],
+                    [6, 0, 30, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                     2],
+                    [6, 15, 30, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                     3],
+                    [6, 12, 30, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                     4],
+                    [6, 7, 30, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                     5],
+                    [6, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                     6],
+                ]
+                for i in range(7, 40):
+                    delay_interval = int(random.gauss(45, 10))
+                    action_vector = [5, 0, delay_interval, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                     0, 0, 0, 0, 0, 0, 0, 0, 0, i]
+                    self.action_vector_list.append(action_vector)
 
-                self.session_general_info['action_vector_list'] = self.action_vector_list
+            # append pretrial state to action vector list
 
-                self.action_vector_list_readable.clear()
-                # create readable action value list
-                sgp_index = -1
-                for i, avl in enumerate(self.action_vector_list):
-                    if i % 4 == 0:
-                        sgp_index += 1
-                    self.action_vector_list_readable.append(
-                        self.action_vector_list_to_readable(avl, self.start_goal_pairs[sgp_index]))
+            self.session_general_info['action_vector_list'] = self.action_vector_list
 
-                self.session_general_info['readable_action_vector_list'] = self.action_vector_list_readable
-                del self.action_vec_table_model
-                self.action_vec_table_model = TableStaticModel(
-                    self.action_vector_list_readable_header,
-                    self.action_vector_list_readable)
-                self.action_vec_table.setModel(self.action_vec_table_model)
-                self.action_vec_table.selectionModel().selectionChanged.connect(self.get_action_vector_idx)
-                self.action_vec_table.resizeRowsToContents()
-                self.action_vec_table.setColumnHidden(9, True)
+            self.action_vector_list_readable.clear()
+            # create readable action value list
+            sgp_index = -1
+            for i, avl in enumerate(self.action_vector_list):
+                if i % 4 == 0:
+                    sgp_index += 1
+                self.action_vector_list_readable.append(
+                    self.action_vector_list_to_readable(avl, self.start_goal_pairs[sgp_index]))
 
-            elif session_type == 'Exposure' or session_type == 'None':
-                self.start_goal_pairs = [(0, 0)]
-                self.session_general_info['start_goal_pairs'] = self.start_goal_pairs
-
-                # cue_goal_index coresponds to [N/NE:0, N/SE:1, N/SW:2, N/NW:3] where
-                # the above key is cue/reward associations if cue was set to north.
-                cue_goal_index = self.set_cue_goal_index(self.label_cue_conf_data.text())
-                self.session_general_info['cue_goal_index'] = cue_goal_index
-                # cue_index gives the cue location given the reward location based
-                # on the animals cue_goal_orientation
-                cue_index = self.cue_trial_index(cue_goal_index, self.start_goal_pairs[0][1])
-                self.session_general_info['cue_index'] = cue_index
-                # clear action vector list
-                self.action_vector_list.clear()
-
-                # START ADDING ACTION VECTORS TO ACTION VECTOR LIST:
-                # Presession and first trial
-                # First trial starts with presession rather than ITI
-                # append presession state to action vector list
-                if session_number == '1e' or session_number == 'None':
-                    self.action_vector_list = [
-                        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         0],
-                        [0, 0, 900, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         1]
-                    ]
-                elif session_number == '2e':
-                    self.action_vector_list = [
-                        [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         0],
-                        [0, 0, 900, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                         1]
-                    ]
-                # append pretrial state to action vector list
-
-                self.session_general_info['action_vector_list'] = self.action_vector_list
-
-                self.action_vector_list_readable.clear()
-                # create readable action value list
-                sgp_index = -1
-                for i, avl in enumerate(self.action_vector_list):
-                    if i % 4 == 0:
-                        sgp_index += 1
-                    self.action_vector_list_readable.append(
-                        self.action_vector_list_to_readable(avl, self.start_goal_pairs[sgp_index]))
-
-                self.session_general_info['readable_action_vector_list'] = self.action_vector_list_readable
-                del self.action_vec_table_model
-                self.action_vec_table_model = TableStaticModel(
-                    self.action_vector_list_readable_header,
-                    self.action_vector_list_readable)
-                self.action_vec_table.setModel(self.action_vec_table_model)
-                self.action_vec_table.selectionModel().selectionChanged.connect(self.get_action_vector_idx)
-                self.action_vec_table.resizeRowsToContents()
-                self.action_vec_table.setColumnHidden(9, True)
-
-            else:
-                pass
+            self.session_general_info['readable_action_vector_list'] = self.action_vector_list_readable
+            del self.action_vec_table_model
+            self.action_vec_table_model = TableStaticModel(
+                self.action_vector_list_readable_header,
+                self.action_vector_list_readable)
+            self.action_vec_table.setModel(self.action_vec_table_model)
+            self.action_vec_table.selectionModel().selectionChanged.connect(self.get_action_vector_idx)
+            self.action_vec_table.resizeRowsToContents()
+            self.action_vec_table.setColumnHidden(9, True)
+        else:
+            pass
 
         self.button_test_action_vector.setEnabled(True)
         self.button_open_stream_session.setEnabled(True)
@@ -4053,7 +3855,8 @@ class MainWindow(QMainWindow):
         delegate_align_center = AlignCenterDelegate(self.subjects_table)
         for i in range(7):
             self.subjects_table.setItemDelegateForColumn(i, delegate_align_center)
-        column_widths = (30, 60, 40, 230, 70, 50, 50)
+        self.subjects_table.setColumnHidden(3, True)  # behavior: always BEHAVIOR, not shown (T46)
+        column_widths = (30, 60, 40, 0, 70, 50, 280)  # the session type has behavior's room
         for idx, column_widths in enumerate(column_widths[:7]):
             self.subjects_table.setColumnWidth(idx, column_widths)
 
@@ -4172,21 +3975,10 @@ class MainWindow(QMainWindow):
             sess_type = self.session_general_info['readable_action_vector_list'][0][9]
             dt_date = datetime.datetime.today()
             sess_time = str(dt_date.hour).zfill(2) + str(dt_date.minute).zfill(2) + str(dt_date.second).zfill(2)
-            if behavior == 'Landmark Guided Task':
-                dir_name = (name + '_' + sess_type + '_' + session_num +
-                            '_' + sess_date + '_' + sess_time)
-                dir_parent = storage.session_parent(local_config.load(), behavior, self.session_data_root)
-                path_to_dir = os.path.join(dir_parent, dir_name)
-            elif behavior == 'Path Integration Guided Task':
-                dir_name = (name + '_' + sess_type + '_' + session_num +
-                            '_' + sess_date + '_' + sess_time)
-                dir_parent = storage.session_parent(local_config.load(), behavior, self.session_data_root)
-                path_to_dir = os.path.join(dir_parent, dir_name)
-            else:
-                dir_name = (name + '_' + 'Test' + '_' + session_num +
-                            '_' + sess_date + '_' + sess_time)
-                dir_parent = storage.session_parent(local_config.load(), behavior, self.session_data_root)
-                path_to_dir = os.path.join(dir_parent, dir_name)
+            dir_name = (name + '_' + sess_type + '_' + session_num +
+                        '_' + sess_date + '_' + sess_time)
+            dir_parent = storage.session_parent(local_config.load(), behavior, self.session_data_root)
+            path_to_dir = os.path.join(dir_parent, dir_name)
 
             if sim.enabled():
                 # SIL mode: session files go to the scratch folder
@@ -4203,7 +3995,7 @@ class MainWindow(QMainWindow):
                     VALUES('{self.label_session_number_data.text()}',
                            '{self.label_session_date_data.text()}',
                            '{self.label_session_time_data.text()}',
-                           '{self.label_behavior_data.text()}',
+                           '{BEHAVIOR}',
                            '{self.label_cue_conf_data.text()}',
                            '{self.label_session_type.text()}',
                            {int(self.label_session_seed_data.text())},
