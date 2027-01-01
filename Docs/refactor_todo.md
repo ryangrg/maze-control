@@ -69,7 +69,7 @@ in the sections below.
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
-| T46 | Remove legacy special cases from the session thread, and the subject's behavior | Not started, plan recorded 2027-01-01 | After T6 |
+| T46 | Remove the subject's behavior and the Path Integration types. Every Landmark session type stays | Not started, plan recorded 2027-01-01 | After T6 |
 | T47 | Replay 19 sessions against their recordings | Partly | Explain the time differences in five sessions |
 | T48 | Trial file repeats the last trial's wells | Not started |  |
 | T49 | Saved session and uptime logs | **Done** |  |
@@ -106,6 +106,7 @@ in the sections below.
 | T80 | Save the session's data during the session | Not started | Today the event and trial rows are written only when the session ends, so a crash loses them |
 | T81 | The session-type checks of the main loop as named functions | Done in v2 2026-12-30 | `session_type_rules` and one function for each rule; 64 of 64 reference sessions equal before and after. The detour check after a step is left |
 | T82 | Backups of the Pis' SD cards, and a window that writes one onto a card | On the rig, first backups made (2026-12-30) | A second copy, and one spare card for each Pi started in its own Pi |
+| T83 | The start-and-goal pair builders in their own module, with the repeated parts shared | Started 2027-01-01 | Every session type must get the same pairs for the same seed as before |
 
 ## Order of work
 
@@ -1393,40 +1394,38 @@ serial timing).
   manuscript types are unaffected. Exception (Ryan, 2026-12-16): `Fixed Cue On-Off Imaging`
   stays, and `sim.rat_batch` tests it. Do after T6, so the as-run tag still holds the old
   code. Each feature comes back as rows and columns of the action vector table.
-  Plan (Ryan, 2027-01-01), which also takes the subject's behavior out of the program. Not
-  started. Measured by reading `main_2s2c_v2.py` (8,704 lines): about 3,400 lines go.
-  - Keep list: the 20 session types of `checks/reference_runs.txt` (Exposure, Fixed Cue 1,
-    Fixed Cue 2a, Fixed Cue Switch, Fixed Cue Rotate, Fixed No Cue, Rotate Train, Rotate
-    Detour, Rotate Detour Moving, Rotate Reverse, Dark Train, Dark Detour, Dark Detour No Cue,
-    Dark Reverse, Fixed Cue On-Off Imaging, and the five Twist types) plus `None`. The other
-    41 names in the code are dropped: the Diff LGT family, the Rotating LGT types, the other
-    Imaging types, Fixed Cue 2b, 3 and 3a, Fixed No Cue Detour, Fixed No Cue Switch, Rotate
-    Detour 1b Moving, and the Path Integration types (Fixed, Fixed Switch 1, Fixed Switch N).
-    Ryan checks this list before anything is deleted.
-  - Where the lines are: `generate_start_goal_pairs` holds 37 nested pair builders (3,787
-    lines). The kept types need 8 of them (about 645 lines). 24 are reached only by dropped
-    types and 5 by nothing (about 3,140 lines). The Path Integration session builder and the
-    other behavior code are about 200 lines. Branches of the session thread and of
-    `connect_run_action_vector` that name only dropped types are about 130 lines.
-  - Step 1: run the 64 reference sessions with line counting on a scratch copy on the rig, to
-    confirm by execution which lines the kept types never reach. The run loads the rig for a
-    few hours and needs Ryan's go-ahead.
-  - Step 2: menus first. The session type lists offer only the kept types, and the Add
-    Subject dialog's list (today Exposure, Fixed LGT, Rotating LGT 2, Rotating LGT 4, RDT
-    Task, None) is brought up to date.
-  - Step 3: behavior. It leaves the subject table, the Session Control tab, the past-sessions
+  Plan (Ryan, 2027-01-01, revised the same day), which takes the subject's behavior out of
+  the program. Not started. Decision: every session type that the Landmark Guided Task
+  accepts stays in the program, including the Diff LGT, Rotating LGT and Imaging types. Only
+  what the Landmark Guided Task does not use goes.
+  - Facts, from reading `main_2s2c_v2.py` (8,704 lines): the Landmark branch of the session
+    set-up accepts 57 session types plus `None`. The Path Integration branch accepts
+    Exposure, Fixed, Fixed Switch 1, Fixed Switch N and `None`. The other two behaviors in
+    the list start nothing. Rats have run 19 of the Landmark types since the first CM rat
+    (the types of `checks/reference_runs.txt` without Fixed Cue On-Off Imaging). The other
+    Landmark types stay untested by the reference set, as agreed on 2026-12-09.
+  - What goes, about 200 lines: the Path Integration session builder (about 172 lines), the
+    two rules for Fixed Switch 1 and Fixed Switch N in the session thread, the three-way
+    choice of data folder, the "Enter behavior" check, and the behavior field of the Add
+    Subject dialog. One nested pair builder that nothing calls
+    (`generate_sg_pairs_retained_3`, 17 lines) can go with them.
+  - Step 1: behavior leaves the subject table, the Session Control tab, the past-sessions
     table and the Add Subject dialog. Every subject is treated as "Landmark Guided Task",
     which is still written to the subjects and session tables, so the database columns stay
     filled and session data keeps going to `LGT Data`. The session type column gets the room
     (230 pixels in the subject table, 150 in the past-sessions table).
-  - Step 4: delete, one group per commit, with the quick checks after each: the Path
-    Integration builder, then the unused pair builders, then the dropped-type branches of the
-    session thread.
-  - Step 5: the simulation checks and the 64-session comparison run once at the end. The
+  - Step 2: the Add Subject dialog's list of session types (today Exposure, Fixed LGT,
+    Rotating LGT 2, Rotating LGT 4, RDT Task, None) is brought up to date.
+  - Step 3: delete the Path Integration code, one group per commit, with the quick checks
+    after each.
+  - Step 4: the simulation checks and the 64-session comparison run once at the end. The
     comparison must equal the stored reference with no remake. Any difference is a bug in the
     cleanup.
   - Unchanged: old rows in the database keep their behavior and type names, so a subject's
     history still displays. Delays, time limits and probe triggers are not part of this plan.
+  - Not done under this plan: removing Landmark types that no rat has run since the first CM
+    rat (about 3,100 lines of pair builders serve only those types). That removal needs a
+    separate decision by Ryan.
 - **T42 Device commands off the GUI thread, with the stagger made explicit.** Decision
   (Ryan, 2026-12-09): every networked device (the Modbus actuators, pumps and lights, the
   display Pis, the tracker Pi) is driven from its own thread or process, never from the GUI
@@ -1811,6 +1810,24 @@ serial timing).
   *Left.* A second copy on another drive or Box, and the proof: a spare card for each Pi,
   started in that Pi, with the tracker or display check run on it. No card has been written
   with a real reader yet.
+- **T83 The start-and-goal pair builders in their own module, with the repeated parts shared
+  (asked by Ryan, 2027-01-01).** `generate_start_goal_pairs` in `main_2s2c_v2.py` holds 37
+  builders in 3,787 lines. Each builder writes out the same two parts again: the four-way
+  block that turns the rat's cue and goal orientation into its base pairs, and a shuffle loop
+  with its own copy of the checks for repeated starts, routes and goals. The builders use only
+  the seed, their arguments and Python's `random`, and nothing of the window. Model: the
+  cleanup already done in `corner-maze-rl` (`trial_sequence_gen.py` and
+  `trial_sequence_validation.py`). The code here is derived from the rig's own builders and
+  not copied from there, because it must draw its random numbers in the same order, so that
+  each seed still gives the same session.
+  - Step 1: move the builders unchanged into `Ubuntu/mazecontrol/pairs.py`.
+  - Check: the output of the builders as they were, recorded for every session type, all four
+    orientations and many seeds, is kept as a digest. A check compares the module with the
+    digest. It covers the Diff LGT and Imaging types, which the reference sessions do not.
+  - Step 2: share the repeat checks and the shuffle loops, one family per commit.
+  - Step 3: replace the orientation blocks with tables.
+  - Step 4: the simulation checks and the 64-session comparison, which must equal the stored
+    reference with no remake.
 - **T81 The session-type checks of the main loop as named functions (done in v2
   2026-12-30).** The seven checks at the top of the session worker's main loop, about 260
   lines, are `session_type_rules` and one function for each rule: `rule_random_goal_once`
