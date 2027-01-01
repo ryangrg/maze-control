@@ -2958,7 +2958,7 @@ class MainWindow(QMainWindow):
     # pixels of each one shown, and None for each one hidden. Hidden: behavior (always
     # BEHAVIOR, T46), active, state, and the start delay (no longer used, T73). The date of
     # birth is last and takes the room that is left.
-    SUBJECT_COLUMN_WIDTHS = (30, 60, 40, None, 40, 50, 215, None, None, 50, None, 90)
+    SUBJECT_COLUMN_WIDTHS = (30, 60, 40, None, 40, 50, 260, None, None, 50, None, 45)
 
     def layout_subjects_table(self):
         # Hide, size and centre the subject table's columns. Run again after every new model.
