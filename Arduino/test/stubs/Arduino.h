@@ -1,5 +1,5 @@
 // Stand-in for the Arduino core, for the unit tests on a computer: the clock, the digital
-// pins and Timer1's registers. A test that uses the pins or the timer defines
+// pins and the registers of Timer1 and Timer2. A test that uses the pins or the timer defines
 // stubBoard and the functions declared here. test_pump has a model of Timer1 behind them.
 #ifndef STUB_ARDUINO_H
 #define STUB_ARDUINO_H
@@ -40,6 +40,10 @@ inline uint32_t millis() { return stubMillis; }
 #define WGM13 4
 #define OCIE1A 1
 #define OCF1A 1
+// Bits of Timer2's registers.
+#define WGM21 1
+#define CS22 2
+#define OCIE2A 1
 
 // A flag register: writing a 1 to a bit clears it.
 struct StubFlags {
@@ -63,6 +67,11 @@ struct StubBoard {
   uint16_t icr1 = 0;
   uint16_t tcnt1 = 0;
   StubFlags tifr1;
+  uint8_t tccr2a = 0;
+  uint8_t tccr2b = 0;
+  uint8_t timsk2 = 0;
+  uint8_t ocr2a = 0;
+  uint8_t tcnt2 = 0;
 };
 extern StubBoard stubBoard;
 
@@ -104,6 +113,12 @@ extern StubPortB PORTB;
 #define TCNT1 stubBoard.tcnt1
 #define TIFR1 stubBoard.tifr1
 #define TIMER1_COMPA_vect stubTimer1CompareA
+#define TCCR2A stubBoard.tccr2a
+#define TCCR2B stubBoard.tccr2b
+#define TIMSK2 stubBoard.timsk2
+#define OCR2A stubBoard.ocr2a
+#define TCNT2 stubBoard.tcnt2
+#define TIMER2_COMPA_vect stubTimer2CompareA
 #define ISR(vector) void vector()
 
 #endif

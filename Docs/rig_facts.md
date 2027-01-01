@@ -678,8 +678,110 @@ and one pump. A photo of the light board followed on 2026-12-30.
   guide is gone from the maker's site. The copy is at
   `https://web.archive.org/web/20241106235217/https://www.progressiveautomations.com/blogs/how-to/how-to-repair-your-pa-15-high-speed-linear-actuator`.
 - The motor supply is 12 V (Ryan, 2026-12-27).
-- **Unknown**: whether every barrier uses a PA-15, and whether a
-  barrier's stroke ends at the actuator's limit switch or before it.
+- **Read** (label of the bench actuator, photo of 2026-12-31): Progressive Automations
+  PA-15-12-11, 12 VDC, stroke 12 in, force 11 lb, batch 2206. This is the version of the 2020
+  plan. **Unknown**: whether the 16 on the maze are the same.
+- **Read** (photos of the bench board, 2026-12-31, a board marked "12V Actuator Tester"): the
+  driver module is marked HW-039 and IBT_2, with two BTS7960 chips on a heat sink. Its logic
+  header is printed VCC, GND, R_IS, L_IS, R_EN, L_EN, RPWM, LPWM. A two-lead plug (red, black)
+  and a four-lead group (blue, red, green, black) are on it. **Inferred**: these are VCC and GND
+  and the four control inputs, so R_IS and L_IS are free. Which colour is on which pin cannot
+  be read.
+- **Read** (same photos): the supply cable (white and black cores) and a thin red and black
+  pair share the driver's supply terminals. The actuator's leads were not connected. The
+  converter is marked XY-485 and takes two white bus cables in its A+ and B- terminals.
+- **Read** (photos of a loose module of the same type, both sides, 2026-12-31): the underside
+  is printed M-, M+, B+, B- at the four screw terminals. Seen from above with the capacitor at
+  the left, the order is B-, B+, M+, M-. The header's print puts 1 and 2 at RPWM and LPWM and 7
+  and 8 at VCC and GND, so the pins are 1 RPWM, 2 LPWM, 3 R_EN, 4 L_EN, 5 R_IS, 6 L_IS, 7 VCC,
+  8 GND. A 20-pin chip (U5) sits between the header and the two BTS7960 (U2, U3), with a row of
+  small resistors (R2 to R9) whose markings cannot be read in the photo.
+- **Measured** (the bench barrier board, "12V Actuator Tester", 2026-12-31, over its own USB
+  port): its bootloader answers at 115200 baud, so it is the new one. The firmware it held was
+  read back first and kept as `Arduino/legacy/hex/barrier_tester_before_2026-12-31.hex`. The
+  barrier build, version 1 without current sensing (16,804 bytes), was uploaded with avrdude
+  and verified. The board answered at ID 1 as board type 1, version 1, at 9600 baud.
+- **Measured** (same board and set-up, `bench.py barrier`, nothing sent to the motor driver): a
+  simulated raise of 1000 ms was taken with state 6, a command during it was refused with
+  error 1, and it ended after 1000 ms by the board's own count (939 ms from the computer's
+  first poll). It counted as completed. Command 4 was refused with error 2, a raise with a max
+  PWM of 256 with error 3, and stop was accepted at rest. The cycle count read 65, so the
+  count the old sketch kept in EEPROM cells 0 to 3 outlived the upload. It was not read before
+  the upload. **Not measured**: any stroke with the motor, the signals on D7 to D10, and the
+  board through RS-485.
+- **Measured** (same board, 2026-12-31, through the RS-485 adapter on the Mac, with the 12 V
+  supply on and the PA-15-12-11 plugged in): the board answered at ID 1. One raise with a max
+  PWM of 255, 300 ms of middle time, 1 ms steps and 300 ms of end time was taken and ended
+  after 755 ms by the board's count, the time asked (736 ms from the computer's first poll).
+  The board answered every poll during the stroke, about 20 ms apart. It counted the stroke as
+  completed, with no error, and its restart count did not change. What the rod did is Ryan's
+  to report.
+- **Measured** (same board, 2026-12-31): a raise and a lowering of 5 s each at a max PWM of
+  255 ran their full time by the board's count, with no error and no restart, and the
+  lowering raised the cycle count from 65 to 66. The rod did not move, and Ryan read 0 V
+  across M+ and M- during the raise. On the Nano the leads are black on D10, green on D9, red
+  on D8 and blue on D7 (Ryan). At the driver header he first read red on pin 1, blue on pin 2,
+  black on pin 3 and green on pin 4. **Inferred**: with both readings the PWM pair and the
+  enable pair were swapped at the driver, so D8 and D7 held RPWM and LPWM high together and
+  both motor terminals sat at the same voltage, which gives 0 V across the motor. The wiring
+  that fits the sketch is black on pin 1 (RPWM), green on pin 2 (LPWM), red on pin 3 (R_EN)
+  and blue on pin 4 (L_EN). To be confirmed by a stroke.
+- **Measured** (same board, 2026-12-31, after the driver end was plugged black, green, red,
+  blue on pins 1 to 4 and the supply switched on again): a raise of 755 ms ran and Ryan saw
+  the rod move. A raise of 2955 ms ran its full time by the board's count.
+- **Measured, not explained** (same power-up, first read at 39 s of uptime, before any stroke
+  and with no traffic sent from the Mac since the power-up): registers that should read 0 or
+  their start values held other numbers. Refused (22) was 65,535, the stream time-out (31)
+  was 181, the baud code (35) was 48,498, registers 10 to 12 were 1798, 1285 and 1285,
+  registers 16 to 18 were 3, 768 and 259, and the cycle count (5) was 0 where it was 66
+  before the power-down. The board still answered at ID 1 at 9600 baud, and the restart count
+  had gone from 4 to 5. Written back to 0, registers 10 to 18 stayed at 0 through 50 reads,
+  writes of several registers, four simulated strokes and the long raise. **Unknown**: the
+  cause, and whether EEPROM cells 0 to 3 changed. To be tested by switching the supply off
+  and on and reading all registers at once.
+- **Measured** (same board, 2026-12-31, later in that power-up): a raise of 2955 ms and a
+  lowering of 815 ms ran their full time by the board's count and the rod did not move
+  (Ryan). **Unknown**: why. The lowering took the cycle count to 67, so the EEPROM had kept 66
+  and only register 5 had been wrong.
+- **Measured** (same board, 2026-12-31, after the same build was uploaded again over USB and
+  the supply switched on again): at 26 s of uptime every register read as designed, with the
+  cycle count at 67. A lowering of 2985 ms and two raises of 755 ms each ran their time with
+  no error, and Ryan saw the rod go down and then up twice. A second lowering of 2985 ms ran
+  as well. So a raise extends the rod on this bench and a lowering retracts it, and the
+  wiring black, green, red, blue on driver pins 1 to 4 is right. The registers were clean
+  after the strokes. The bad values and the standstill have not been reproduced.
+- **Measured** (same board through RS-485, 2026-12-31, `bench.py`): the no-motion tests all
+  passed. `barrier`: every check yes, simulated stroke 1000 ms of 1000. `rates`: 0 of 200
+  exchanges failed at 9600, 19200, 38400, 57600 and 115200 baud (38.0, 22.0, 22.0, 19.6 and
+  6.5 ms each). `trial` at 57600 without saving: the board returned to 9600 by itself with
+  last error 10. `cut`: every request answered from 6 ms after a cut frame.
+- **Measured** (same board, 2026-12-31, strokes with the motor and a ramp step of 3 ms, four
+  registers read as fast as the bus allows during each stroke): at each of the five baud
+  rates one lowering (1155 ms) and one raise (1065 ms) ran to the millisecond by the board's
+  count, with 0 failed exchanges of 23 to 51 per stroke. A raise sent during a lowering was
+  refused as busy and the lowering went on. A stop during a lowering ended it at 409 ms of
+  1355, and that lowering was not counted (cycle count 75 after six completed lowerings from
+  69). No restart (count 9 throughout) and the registers were clean afterwards. Not observed
+  from here: the rod's motion during these strokes.
+- **Read** (close-up of that module's resistor row, 2026-12-31): of the eight resistors, seven
+  read 103 (10 kohm), four of them mounted upside down. The fifth from the R2/R3 end reads
+  differently, perhaps 102 or 202, and is not certain. **Inferred**: the two IS resistors are a
+  pair, so both are probably 10 kohm, not the 1 kohm expected below. To be measured from pin 5
+  and pin 6 to pin 8.
+- **Read** (close-up of the bench board's module, 2026-12-31): this board numbers its
+  resistors R1 to R8, where the loose module has R2 to R9, so the two are different versions.
+  Its markings, from the R1 end, are 103, 103, 303, 303, 103, 103, 303, 303: four of 10 kohm
+  and four of 30 kohm. **Unknown**: which serve the IS pins. Either way the resistor from an
+  IS pin to GND is 10 kohm or more, not the 1 kohm first expected. To be measured from pin 5
+  and pin 6 to pin 8.
+- **Inferred**: with 10 kohm the signal is 1.18 V for each ampere and passes 5 V at about 4 A.
+  With 30 kohm it passes 5 V at about 1.4 A. Both are below the actuator's loaded current.
+- **Proposed** (2026-12-31, not wired, `hardware/barrier/schematic.svg`): 2.2 kohm from each
+  IS pin to GND, beside the module's own resistor, which gives 1.8 or 2.05 kohm in all and
+  0.21 to 0.24 V for each ampere. Then R_IS through 10 kohm to A0 and L_IS through 10 kohm to
+  A1, with 100 nF from each analog pin to the Nano's GND. In a fault the chip gives 4 to 7 mA,
+  which reads as full scale. The added resistor makes the scale depend little on the module's
+  version. The scale still needs a calibration, because the chip's ratio is 3000 to 14000.
 
 ## 4. Cue displays
 

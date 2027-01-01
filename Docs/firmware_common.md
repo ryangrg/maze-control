@@ -207,7 +207,7 @@ other than D0, D1 and D2.
 | | Barrier | Pump | Lights |
 |---|---|---|---|
 | Boards | 16 | 4 | 1 |
-| Command registers | 0 to 6 | 0 to 4, 8 and 13, settings in 12, 17 and 18, results in 5 to 7 and 9 to 11, position in 14 and 15, travel in 16, inputs in 19, coils 0 and 1 | 0 and 1, PWM frequency in 2 |
+| Command registers | 0 to 6, the last stroke's time in 7 | 0 to 4, 8 and 13, settings in 12, 17 and 18, results in 5 to 7 and 9 to 11, position in 14 and 15, travel in 16, inputs in 19, coils 0 and 1 | 0 and 1, PWM frequency in 2 |
 | Timer0 | `millis()` | `millis()` | `millis()` |
 | Timer1 | PWM on D9 and D10 | Step pulses on D9 | PWM on D9 and D10 |
 | Timer2 | Motion interrupt, 1 kHz | Free (v2: motion interrupt, 20 kHz) | Free |
@@ -269,6 +269,39 @@ pins belong to Timer1, so Timer2 is free on the light board, as it is on the pum
 - **Inferred**: at power-up the PWM frequency does not change, about 490 Hz on D9 and D10 as
   on D3 with the core's timer settings. The new sketch changes it only when register 2 is
   written. Not measured.
+
+The barrier sketch is written (`Arduino/src/barrier/`, 2026-12-31), without current sensing
+(Ryan, 2026-12-31: the interrupt design first, sensing later). It compiles for the Nano
+(16,804 bytes) and passes 17 unit tests on a computer, which call the interrupt once for each
+ms.
+- The stroke is the old sketch's, step for step: the max PWM for the middle time, one PWM
+  value down for every deceleration step to the floor plus 1 (floor 100 for a raise, 70 for
+  a lowering), then the end time. With a max PWM at or below the floor it is the middle time
+  alone. A raise puts the PWM on LPWM (D9) and a lowering on RPWM (D10).
+- A Timer2 interrupt every ms runs the stroke and writes the PWM value, so `loop()` only
+  answers the bus, takes commands and finishes a stroke that has ended. Timer1 keeps the
+  core's setting, 8-bit phase-correct PWM at 490 Hz, written to its registers and not through
+  `analogWrite()`.
+- Register 0 takes 1 raise, 2 lower, 3 stop, 5 set the cycle count from register 6, 6 and 7
+  simulate with the built-in LED. Only register 0 goes back to 0. Registers 1 to 4 keep their
+  values, as before. New: register 7 holds the time of the last stroke in ms.
+- Refused with error 3: a max PWM above 255, a deceleration step of 0 when there is a ramp,
+  and a stroke longer than the compiled maximum. The old sketch took all three.
+- The compiled maximum stroke is 10 s, provisional (`firmware_standard.md`, section 12). The
+  interrupt also stops a stroke that still runs at that time, with fault 7. A stroke that was
+  accepted cannot reach it, so the guard is for the current sensing to come.
+- Stop switches the motor off at once and is accepted in every state. A stopped stroke is not
+  counted, and a stopped lowering adds no cycle.
+- The cycle count stays in EEPROM cells 0 to 3 as a signed 32-bit number. Four unwritten
+  cells count as 0, where the old sketch showed 65,535. Register 5 shows the low 16 bits.
+- A0 and A1 are not read. The current sensing proposed for them is drawn in
+  `hardware/barrier/schematic_current_sense.svg`. The board as built is in `schematic.svg`.
+- On the bench board, over USB, the registers behaved as designed and a simulated stroke of
+  1000 ms lasted 1000 ms by the board's count (2026-12-31, `rig_facts.md`, section 3.3;
+  `bench.py barrier`, `stroke` and `stop`). Through RS-485 it raised and lowered the bench
+  actuator and answered the bus during every stroke. **Open**: at one power-up several
+  registers held wrong values and two strokes did not move the rod, which has not been
+  reproduced (same section).
 
 The pump's v2 sketch calls the AccelStepper library, which uses floating-point arithmetic, from an
 interrupt every 50 us. **Inferred**: a call that makes a step takes longer than 50 us. The proposed

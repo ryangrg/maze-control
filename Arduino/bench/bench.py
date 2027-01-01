@@ -9,6 +9,9 @@ Run from the repository's top folder, with pyserial installed:
     python Arduino/bench/bench.py --port PORT --node 21 trial --rate 57600
     python Arduino/bench/bench.py --port PORT --node 21 cut
     python Arduino/bench/bench.py --port PORT --node 1 setid --id 104
+    python Arduino/bench/bench.py --port PORT --node 1 barrier
+    python Arduino/bench/bench.py --port PORT --node 1 stroke --direction up --middle 300
+    python Arduino/bench/bench.py --port PORT --node 1 stop
 
 On the Nano's own USB port add --settle 2.5: opening that port resets the board. The register
 numbers are those of Arduino/lib/MazeBus/MazeBus.h. This script is for a bench, not for the
@@ -76,6 +79,24 @@ PWM_DEFAULT = 49
 PWM_TRIED = (390, 1000, 2000, 12, 3)
 PWM_REFUSED = (0, 2, 2001)
 
+# The barrier sketch's registers and commands (Arduino/src/barrier/main.cpp).
+REG_COMMAND = 0
+REG_CYCLE_COUNT = 5
+REG_LAST_STROKE_MS = 7
+COMMAND_RAISE = 1
+COMMAND_LOWER = 2
+COMMAND_STOP = 3
+COMMAND_SIMULATE_RAISE = 6
+COMMAND_UNKNOWN = 4  # a number the sketch has no command for
+STATE_IDLE = 0
+STATE_FAULT = 100  # this state and above mean a fault
+ERROR_BUSY = 1
+ERROR_UNKNOWN = 2
+SIMULATED_MIDDLE_MS = 600
+SIMULATED_END_MS = 400
+STROKE_POLL_S = 0.02
+STROKE_WAIT_S = 12.0  # longer than the sketch's longest stroke, 10 s
+
 SILENCE_S = 0.010  # between two exchanges, as the control program keeps
 ANSWER_TIMEOUT_S = 0.25
 LIGHT_LEVELS = (5, 40, 128, 255, 0)
@@ -136,6 +157,12 @@ class Board:
     def write(self, register: int, value: int) -> None:
         """Write one holding register."""
         self.exchange(struct.pack('>BHH', 6, register, value), 8)
+
+    def write_many(self, first: int, values: list[int]) -> None:
+        """Write several holding registers from register first in one request."""
+        count = len(values)
+        head = struct.pack('>BHHB', 16, first, count, 2 * count)
+        self.exchange(head + struct.pack(f'>{count}H', *values), 8)
 
     def send_raw(self, data: bytes) -> None:
         """Send bytes as they are, with no CRC added and no answer read."""
@@ -316,6 +343,96 @@ SKETCH_REGISTERS = 4  # registers 0 to 3 are shown as the sketch's own
 Reply = dict[str, Any]
 
 
+def follow_stroke(board: Board) -> float | None:
+    """Poll the state register until the board is no longer busy.
+
+    Returns the seconds from the first poll to the first answer that is not a busy state, or
+    None if the board is still busy after STROKE_WAIT_S.
+    """
+    start = time.monotonic()
+    while time.monotonic() - start < STROKE_WAIT_S:
+        state = board.read(REG_STATE, 1)[0]
+        if state == STATE_IDLE or state >= STATE_FAULT:
+            return time.monotonic() - start
+        time.sleep(STROKE_POLL_S)
+    return None
+
+
+def show_stroke_result(board: Board, seen_s: float | None) -> None:
+    """Print how a stroke or a simulation ended, from registers 20 to 23, 5 and 7."""
+    state, completed, refused, error = board.read(REG_STATE, 4)
+    lasted_ms = board.read(REG_LAST_STROKE_MS, 1)[0]
+    cycles = board.read(REG_CYCLE_COUNT, 1)[0]
+    seen = 'still busy' if seen_s is None else f'{seen_s * 1000:.0f} ms'
+    print(f'  ended after {seen} as seen from here, {lasted_ms} ms by the board (register 7)')
+    print(f'  state {state}, completed {completed}, refused {refused}, last error {error}')
+    print(f'  cycle count {cycles}')
+
+
+def run_stroke(board: Board, direction: str, pwm: int, middle: int, step: int, end: int) -> None:
+    """Raise or lower the barrier once, as the control program does, and follow it.
+
+    The five registers go in one request. THE MOTOR MOVES: keep clear of the actuator.
+    """
+    command = COMMAND_RAISE if direction == 'up' else COMMAND_LOWER
+    floor = 100 if direction == 'up' else 70
+    expected = middle + (max(pwm - floor, 0) * step + end if pwm > floor else 0)
+    print(f'  {direction}: max PWM {pwm}, middle {middle} ms, step {step} ms, end {end} ms')
+    print(f'  the stroke should last {expected} ms')
+    board.write_many(REG_COMMAND, [command, pwm, middle, step, end])
+    state, _, _, error = board.read(REG_STATE, 4)
+    if state != command:
+        print(f'  not started: state {state}, last error {error}')
+        return
+    show_stroke_result(board, follow_stroke(board))
+
+
+def stop_barrier(board: Board) -> None:
+    """Send the stop command, which switches the motor off at once."""
+    board.write(REG_COMMAND, COMMAND_STOP)
+    show_stroke_result(board, 0.0)
+
+
+def test_barrier(board: Board) -> None:
+    """Test the barrier sketch with the motor off: a simulation and three refusals.
+
+    The simulation waits for the middle time plus the end time and then lights the built-in
+    LED. Nothing is sent to the motor driver.
+    """
+    before = board.read(REG_STATE, 4)
+    total = SIMULATED_MIDDLE_MS + SIMULATED_END_MS
+    board.write_many(
+        REG_COMMAND, [COMMAND_SIMULATE_RAISE, 255, SIMULATED_MIDDLE_MS, 1, SIMULATED_END_MS]
+    )
+    busy = board.read(REG_STATE, 1)[0]
+    print(f'  simulation taken, state {busy}: {"yes" if busy == COMMAND_SIMULATE_RAISE else "NO"}')
+    board.write(REG_COMMAND, COMMAND_SIMULATE_RAISE)
+    during = board.read(REG_STATE, 4)
+    refused = during[2] == before[2] + 1 and during[3] == ERROR_BUSY
+    print(f'  a command during it refused with error 1: {"yes" if refused else "NO"}')
+    seen_s = follow_stroke(board)
+    after = board.read(REG_STATE, 4)
+    lasted_ms = board.read(REG_LAST_STROKE_MS, 1)[0]
+    seen = 'still busy' if seen_s is None else f'{seen_s * 1000:.0f} ms'
+    counted = after[0] == STATE_IDLE and after[1] == before[1] + 1
+    print(f'  it ended after {lasted_ms} ms by the board ({total} asked), {seen} seen from here')
+    print(f'  counted as completed, board idle: {"yes" if counted else "NO"}')
+    print(f'  time exact: {"yes" if lasted_ms == total else "NO"}')
+    board.write(REG_COMMAND, COMMAND_UNKNOWN)
+    unknown = board.read(REG_STATE, 4)
+    refused = unknown[2] == after[2] + 1 and unknown[3] == ERROR_UNKNOWN
+    print(f'  command 4 refused with error 2: {"yes" if refused else "NO"}')
+    board.write_many(REG_COMMAND, [COMMAND_RAISE, 256, 100, 1, 100])
+    ranged = board.read(REG_STATE, 4)
+    refused = ranged[0] == STATE_IDLE and ranged[2] == unknown[2] + 1 and ranged[3] == ERROR_RANGE
+    print(f'  a raise with a max PWM of 256 refused with error 3: {"yes" if refused else "NO"}')
+    board.write(REG_COMMAND, COMMAND_STOP)
+    stopped = board.read(REG_STATE, 4)
+    accepted = stopped[2] == ranged[2] and stopped[3] == 0
+    print(f'  stop accepted at rest: {"yes" if accepted else "NO"}')
+    print(f'  cycle count: {board.read(REG_CYCLE_COUNT, 1)[0]}')
+
+
 def set_board_id(board: Board, new_id: int) -> None:
     """Give the board another Modbus ID, which it saves, and read the ID back at the new one.
 
@@ -456,8 +573,25 @@ def main() -> int:
     parser.add_argument('--node', type=int, default=21, help="the board's Modbus number")
     parser.add_argument('--settle', type=float, default=0.0, help='seconds to wait after opening')
     parser.add_argument(
-        'test', choices=('status', 'lights', 'frequency', 'rates', 'trial', 'cut', 'setid')
+        'test',
+        choices=(
+            'status',
+            'lights',
+            'frequency',
+            'rates',
+            'trial',
+            'cut',
+            'setid',
+            'barrier',
+            'stroke',
+            'stop',
+        ),
     )
+    parser.add_argument('--direction', choices=('up', 'down'), default='up', help='stroke')
+    parser.add_argument('--pwm', type=int, default=255, help='stroke: the max PWM, 0 to 255')
+    parser.add_argument('--middle', type=int, default=300, help='stroke: ms at the max PWM')
+    parser.add_argument('--step', type=int, default=1, help='stroke: ms for each ramp step')
+    parser.add_argument('--end', type=int, default=300, help='stroke: ms at the last PWM value')
     parser.add_argument('--id', type=int, default=0, help='setid: the new Modbus number')
     parser.add_argument('--rate', type=int, choices=sorted(BAUD_CODES), default=57600)
     parser.add_argument('--save', action='store_true', help='trial: save, then restore defaults')
@@ -467,21 +601,22 @@ def main() -> int:
     except serial.SerialException as problem:
         print(f'cannot open {args.port}: {problem}')
         return 1
+    tests = {
+        'status': lambda: show_status(board),
+        'lights': lambda: test_lights(board),
+        'rates': lambda: test_rates(board),
+        'frequency': lambda: test_frequency(board),
+        'trial': lambda: test_trial(board, args.rate, args.save),
+        'setid': lambda: set_board_id(board, args.id),
+        'barrier': lambda: test_barrier(board),
+        'stroke': lambda: run_stroke(
+            board, args.direction, args.pwm, args.middle, args.step, args.end
+        ),
+        'stop': lambda: stop_barrier(board),
+        'cut': lambda: test_cut_frame(board),
+    }
     try:
-        if args.test == 'status':
-            show_status(board)
-        elif args.test == 'lights':
-            test_lights(board)
-        elif args.test == 'rates':
-            test_rates(board)
-        elif args.test == 'frequency':
-            test_frequency(board)
-        elif args.test == 'trial':
-            test_trial(board, args.rate, args.save)
-        elif args.test == 'setid':
-            set_board_id(board, args.id)
-        else:
-            test_cut_frame(board)
+        tests[args.test]()
     except NoAnswerError as problem:
         print(f'no valid answer from node {args.node}: {problem}')
         return 1

@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1417" viewBox="0 0 960 945" role="img">
+<title>Barrier actuator board with current sensing (proposed): schematic</title>
+<desc>A 12 V supply feeds the BTS7960 motor driver module and the Arduino Nano's VIN. The Nano is drawn with all 30 pins in the board's order, seen from above with the USB connector at the top. It exchanges data with an RS-485 converter on TX1 and RX0, and its 5V pin feeds the converter and the driver's logic. D10 drives the driver's RPWM input, D9 LPWM, D8 R_EN and D7 L_EN. The driver's two motor terminals go to a PA-15 linear actuator. Proposed and drawn dashed: the driver's current outputs R_IS and L_IS each pass through a 10 kilohm resistor to A0 and A1, with a 100 nF capacitor from each analog pin to the Nano's ground. All grounds are joined.</desc>
+<style>
+text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #2C2C2C; }
+.title { font-size: 17px; font-weight: 600; }
+.name { font-size: 14px; font-weight: 600; }
+.sub { font-size: 11.5px; fill: #5E5E5E; }
+.pin { font-size: 12px; }
+.nc { font-size: 12px; fill: #9A9A9A; }
+.pad { fill: #FFFFFF; stroke: #0F6E56; stroke-width: 1; }
+.net { font-size: 12px; font-weight: 600; fill: #0F6E56; }
+.note { font-size: 12px; fill: #444444; }
+.q { font-size: 11.5px; font-weight: 600; fill: #A35A00; }
+.block { fill: #F4F4F2; stroke: #2C2C2C; stroke-width: 1.2; }
+.nano { fill: #E1F5EE; stroke: #0F6E56; stroke-width: 1.2; }
+.drv { fill: #E6F0FB; stroke: #1F5FA8; stroke-width: 1.2; }
+.motor { fill: #FFF8E0; stroke: #2C2C2C; stroke-width: 1.2; }
+.wire { stroke: #2C2C2C; stroke-width: 1.4; fill: none; stroke-linejoin: round; }
+.p12 { stroke: #A32D2D; }
+.p5 { stroke: #C26A00; }
+.unk { stroke-dasharray: 5 4; }
+.dot { fill: #2C2C2C; }
+.d12 { fill: #A32D2D; }
+.d5 { fill: #C26A00; }
+.new { stroke: #1F5FA8; stroke-dasharray: 6 3; }
+.dn { fill: #1F5FA8; }
+.part { fill: #FFFFFF; stroke: #1F5FA8; stroke-width: 1.3; }
+.newt { font-size: 12px; font-weight: 600; fill: #1F5FA8; }
+</style>
+<rect x="0" y="0" width="960" height="945" fill="#FFFFFF"/>
+<text class="title" x="20" y="28">Barrier actuator board with current sensing (proposed): schematic</text>
+<text class="sub" x="405" y="28">Bench board, from photos of 2026-12-31 and the old sketch. Dashed blue: proposed, not wired.</text>
+
+<!-- rails -->
+<path class="wire p12" d="M95,95 V60 H950 V575 H460 M950,230 H840 V166 H800"/>
+<circle class="d12" cx="950" cy="230" r="3.2"/>
+<text class="net" x="160" y="53">+12 V</text>
+<path class="wire" d="M40,130 H20 V650 H900"/>
+<text class="net" x="160" y="667">GND</text>
+<path class="wire" d="M900,650 V662 M888,662 H912 M892,667 H908 M896,672 H904"/>
+
+<!-- 12 V supply -->
+<rect class="block" x="40" y="95" width="110" height="70" rx="4"/>
+<text class="name" x="95" y="124" text-anchor="middle">PS1</text>
+<text class="sub" x="95" y="140" text-anchor="middle">12 V supply</text>
+<text class="sub" x="95" y="154" text-anchor="middle">(the motor supply)</text>
+<text class="pin" x="101" y="109">+</text>
+<text class="pin" x="46" y="126">−</text>
+
+<!-- bus -->
+<text class="name" x="30" y="534">Maze bus</text>
+<text class="pin" x="30" y="557">A+</text>
+<text class="pin" x="30" y="579">B−</text>
+<path class="wire" d="M56,553 H100"/>
+<path class="wire" d="M56,575 H100"/>
+
+<!-- converter -->
+<rect class="block" x="100" y="500" width="105" height="110" rx="4"/>
+<text class="name" x="152" y="518" text-anchor="middle">U2</text>
+<text class="sub" x="152" y="624" text-anchor="middle">XY-K485 converter</text>
+<text class="pin" x="106" y="557">A+</text>
+<text class="pin" x="106" y="579">B−</text>
+<text class="pin" x="199" y="535" text-anchor="end">VCC</text>
+<text class="pin" x="199" y="557" text-anchor="end">RXD</text>
+<text class="pin" x="199" y="579" text-anchor="end">TXD</text>
+<text class="pin" x="199" y="601" text-anchor="end">GND</text>
+<path class="wire" d="M205,553 H280"/>
+<path class="wire" d="M205,575 H280"/>
+<path class="wire" d="M205,597 H240 V650"/>
+<circle class="dot" cx="240" cy="650" r="3.2"/>
+
+<!-- Nano: every pin, in the board's order, seen from above with the USB connector at the top -->
+<rect class="block" x="340" y="232" width="60" height="18" rx="2"/>
+<text class="sub" x="370" y="245" text-anchor="middle">USB</text>
+<rect class="nano" x="280" y="250" width="180" height="340" rx="4"/>
+<text class="name" x="370" y="408" text-anchor="middle">U1</text>
+<text class="sub" x="370" y="424" text-anchor="middle">Nano</text>
+<text class="sub" x="370" y="605" text-anchor="middle">Arduino Nano, seen from above</text>
+<circle class="pad" cx="280" cy="267" r="2.4"/><text class="nc" x="288" y="271">D12</text>
+<circle class="pad" cx="460" cy="267" r="2.4"/><text class="nc" x="452" y="271" text-anchor="end">D13</text>
+<circle class="pad" cx="280" cy="289" r="2.4"/><text class="nc" x="288" y="293">D11</text>
+<circle class="pad" cx="460" cy="289" r="2.4"/><text class="nc" x="452" y="293" text-anchor="end">3V3</text>
+<circle class="pad" cx="280" cy="311" r="2.4"/><text class="pin" x="288" y="315">D10</text>
+<circle class="pad" cx="460" cy="311" r="2.4"/><text class="nc" x="452" y="315" text-anchor="end">AREF</text>
+<circle class="pad" cx="280" cy="333" r="2.4"/><text class="pin" x="288" y="337">D9</text>
+<circle class="pad" cx="460" cy="333" r="2.4"/><text class="pin" x="452" y="337" text-anchor="end">A0</text>
+<circle class="pad" cx="280" cy="355" r="2.4"/><text class="pin" x="288" y="359">D8</text>
+<circle class="pad" cx="460" cy="355" r="2.4"/><text class="pin" x="452" y="359" text-anchor="end">A1</text>
+<circle class="pad" cx="280" cy="377" r="2.4"/><text class="pin" x="288" y="381">D7</text>
+<circle class="pad" cx="460" cy="377" r="2.4"/><text class="nc" x="452" y="381" text-anchor="end">A2</text>
+<circle class="pad" cx="280" cy="399" r="2.4"/><text class="nc" x="288" y="403">D6</text>
+<circle class="pad" cx="460" cy="399" r="2.4"/><text class="nc" x="452" y="403" text-anchor="end">A3</text>
+<circle class="pad" cx="280" cy="421" r="2.4"/><text class="nc" x="288" y="425">D5</text>
+<circle class="pad" cx="460" cy="421" r="2.4"/><text class="nc" x="452" y="425" text-anchor="end">A4</text>
+<circle class="pad" cx="280" cy="443" r="2.4"/><text class="nc" x="288" y="447">D4</text>
+<circle class="pad" cx="460" cy="443" r="2.4"/><text class="nc" x="452" y="447" text-anchor="end">A5</text>
+<circle class="pad" cx="280" cy="465" r="2.4"/><text class="nc" x="288" y="469">D3</text>
+<circle class="pad" cx="460" cy="465" r="2.4"/><text class="nc" x="452" y="469" text-anchor="end">A6</text>
+<circle class="pad" cx="280" cy="487" r="2.4"/><text class="nc" x="288" y="491">D2</text>
+<circle class="pad" cx="460" cy="487" r="2.4"/><text class="nc" x="452" y="491" text-anchor="end">A7</text>
+<circle class="pad" cx="280" cy="509" r="2.4"/><text class="nc" x="288" y="513">GND</text>
+<circle class="pad" cx="460" cy="509" r="2.4"/><text class="pin" x="452" y="513" text-anchor="end">5V</text>
+<circle class="pad" cx="280" cy="531" r="2.4"/><text class="nc" x="288" y="535">RST</text>
+<circle class="pad" cx="460" cy="531" r="2.4"/><text class="nc" x="452" y="535" text-anchor="end">RST</text>
+<circle class="pad" cx="280" cy="553" r="2.4"/><text class="pin" x="288" y="557">RX0 (D0)</text>
+<circle class="pad" cx="460" cy="553" r="2.4"/><text class="pin" x="452" y="557" text-anchor="end">GND</text>
+<circle class="pad" cx="280" cy="575" r="2.4"/><text class="pin" x="288" y="579">TX1 (D1)</text>
+<circle class="pad" cx="460" cy="575" r="2.4"/><text class="pin" x="452" y="579" text-anchor="end">VIN</text>
+
+<!-- 5 V rail from the Nano's 5V pin -->
+<path class="wire p5" d="M460,509 H476 V98 H215 V531 H205 M476,254 H640"/>
+<circle class="d5" cx="476" cy="254" r="3.2"/>
+<text class="net" x="300" y="92" style="fill:#C26A00">+5 V</text>
+<path class="wire" d="M460,553 H548 V650"/>
+<circle class="dot" cx="548" cy="650" r="3.2"/>
+
+<!-- motor driver: logic header in the module's pin order 1 to 8 -->
+<rect class="drv" x="640" y="78" width="160" height="222" rx="4"/>
+<text class="name" x="720" y="94" text-anchor="middle">U3</text>
+<text class="sub" x="745" y="228" text-anchor="middle">BTS7960 module</text>
+<text class="sub" x="745" y="242" text-anchor="middle">(HW-039, IBT-2)</text>
+<circle class="pad" cx="640" cy="122" r="2.4"/><text class="pin" x="648" y="126">1  RPWM</text>
+<circle class="pad" cx="640" cy="144" r="2.4"/><text class="pin" x="648" y="148">2  LPWM</text>
+<circle class="pad" cx="640" cy="166" r="2.4"/><text class="pin" x="648" y="170">3  R_EN</text>
+<circle class="pad" cx="640" cy="188" r="2.4"/><text class="pin" x="648" y="192">4  L_EN</text>
+<circle class="pad" cx="640" cy="210" r="2.4"/><text class="pin" x="648" y="214">5  R_IS</text>
+<circle class="pad" cx="640" cy="232" r="2.4"/><text class="pin" x="648" y="236">6  L_IS</text>
+<circle class="pad" cx="640" cy="254" r="2.4"/><text class="pin" x="648" y="258">7  VCC</text>
+<circle class="pad" cx="640" cy="276" r="2.4"/><text class="pin" x="648" y="280">8  GND</text>
+<circle class="pad" cx="800" cy="122" r="2.4"/><text class="pin" x="792" y="126" text-anchor="end">M+</text>
+<circle class="pad" cx="800" cy="144" r="2.4"/><text class="pin" x="792" y="148" text-anchor="end">M−</text>
+<circle class="pad" cx="800" cy="166" r="2.4"/><text class="pin" x="792" y="170" text-anchor="end">B+</text>
+<circle class="pad" cx="800" cy="188" r="2.4"/><text class="pin" x="792" y="192" text-anchor="end">B−</text>
+<path class="wire" d="M280,311 H266 V216 H560 V122 H640"/>
+<path class="wire" d="M280,333 H254 V204 H572 V144 H640"/>
+<path class="wire" d="M280,355 H242 V192 H584 V166 H640"/>
+<path class="wire" d="M280,377 H230 V180 H596 V188 H640"/>
+<text class="sub" x="636" y="118" text-anchor="end">black</text>
+<text class="sub" x="636" y="140" text-anchor="end">green</text>
+<text class="sub" x="636" y="162" text-anchor="end">red</text>
+<text class="sub" x="636" y="184" text-anchor="end">blue</text>
+<path class="wire" d="M640,276 H632 V650"/>
+<circle class="dot" cx="632" cy="650" r="3.2"/>
+<path class="wire" d="M800,188 H828 V650"/>
+<circle class="dot" cx="828" cy="650" r="3.2"/>
+
+<!-- actuator -->
+<rect class="motor" x="856" y="100" width="84" height="66" rx="4"/>
+<text class="name" x="898" y="118" text-anchor="middle">M1</text>
+<text class="sub" x="898" y="134" text-anchor="middle">PA-15-12-11</text>
+<text class="sub" x="898" y="148" text-anchor="middle">12 V, 12 in</text>
+<text class="sub" x="898" y="181" text-anchor="middle">linear actuator</text>
+<path class="wire" d="M800,122 H856"/>
+<path class="wire" d="M800,144 H856"/>
+
+<!-- proposed current sensing -->
+<path class="wire new" d="M640,210 H612 V333 H585 M545,333 H460"/>
+<path class="wire new" d="M640,232 H624 V355 H585 M545,355 H460"/>
+<rect class="part" x="545" y="327" width="40" height="12"/>
+<rect class="part" x="545" y="349" width="40" height="12"/>
+<text class="newt" x="565" y="322" text-anchor="middle">R1  10 kΩ</text>
+<text class="newt" x="565" y="375" text-anchor="middle">R2  10 kΩ</text>
+<path class="wire new" d="M500,333 V440 M492,440 H508 M492,446 H508 M500,446 V553"/>
+<path class="wire new" d="M525,355 V440 M517,440 H533 M517,446 H533 M525,446 V553"/>
+<circle class="dn" cx="500" cy="333" r="3.2"/>
+<circle class="dn" cx="525" cy="355" r="3.2"/>
+<circle class="dn" cx="500" cy="553" r="3.2"/>
+<circle class="dn" cx="525" cy="553" r="3.2"/>
+<text class="newt" x="536" y="507">C1, C2</text>
+<text class="newt" x="536" y="522">100 nF each</text>
+<path class="wire new" d="M612,333 V385 M612,425 V500 H632 M598,355 V440 M598,480 V500 H612"/>
+<rect class="part" x="606" y="385" width="12" height="40"/>
+<rect class="part" x="592" y="440" width="12" height="40"/>
+<circle class="dn" cx="612" cy="333" r="3.2"/>
+<circle class="dn" cx="598" cy="355" r="3.2"/>
+<circle class="dn" cx="612" cy="500" r="3.2"/>
+<circle class="dn" cx="632" cy="500" r="3.2"/>
+<text class="newt" x="640" y="409">R3  2.2 kΩ</text>
+<text class="newt" x="640" y="464">R4  2.2 kΩ</text>
+<path class="wire new" d="M604,460 H636" style="stroke-width:0.8"/>
+
+<text class="note" x="20" y="700">1. As built: D10 to RPWM, D9 to LPWM, D8 to R_EN, D7 to L_EN (pins from the old sketch). The 5V pin feeds the converter and the driver's VCC.</text>
+<text class="note" x="20" y="716">    VIN takes 12 V through a thin pair clamped in the driver's supply terminals with the supply cable. R_IS and L_IS have no lead today.</text>
+<text class="note" x="20" y="732">2. Proposed current sensing (dashed blue): R_IS through R1 to A0 and L_IS through R2 to A1, C1 and C2 from A0 and A1 to the GND pin beside</text>
+<text class="note" x="20" y="748">    VIN, and R3 and R4 from R_IS and L_IS to ground. R1 and R2 keep a fault voltage above 5 V out of the Nano and, with C1 and C2, smooth the signal.</text>
+<text class="note" x="20" y="764">3. Each current output gives the load current divided by 8500 (3000 to 14000), and only while that half's high-side switch is on. The module's</text>
+<text class="note" x="20" y="780">    own resistor from each IS pin to ground is 10 or 30 kΩ (markings 103 and 303), too large: the signal would pass 5 V below 5 A.</text>
+<text class="note" x="20" y="796">    R3 and R4 lower it to 1.8 or 2.05 kΩ: 0.21 to 0.24 V for each ampere, so about 0.45 V at 2 A (no load) and 2 V at 9 A (full load).</text>
+<text class="q" x="20" y="812">    Unknown: which of the module's resistors serve the IS pins. Measure pin 5 to pin 8 and pin 6 to pin 8 with the power off. The scale needs a calibration.</text>
+<text class="note" x="20" y="828">4. Raise drives LPWM, so L_IS should carry the signal while a barrier rises and R_IS while it lowers (inferred, to be seen on the bench).</text>
+<text class="note" x="20" y="844">    Below full PWM the signal is chopped at the PWM frequency, so the filtered reading is about the current times the duty cycle.</text>
+<text class="note" x="20" y="860">5. M1 (label, 2026-12-31): Progressive Automations PA-15-12-11, 12 VDC, 12 in stroke, 11 lb. Positive on its red lead extends the rod.</text>
+<text class="note" x="20" y="876">    Screw terminals, seen from above with the capacitor at the left: B−, B+, M+, M− (printed on the underside). The header's pin numbers are printed.</text>
+<text class="note" x="20" y="892">6. The 12 V lead on VIN and the 5 V lead are both red with the same plug, three pins apart. A swap puts 12 V on the 5 V rail.</text>
+<text class="note" x="20" y="908">7. Wire the converter by the labels printed beside its socket, never by lead colour (rig_facts.md, section 3.1).</text>
+</svg>

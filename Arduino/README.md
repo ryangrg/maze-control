@@ -13,8 +13,10 @@ the PWM frequency of both lights. Version 2 passes 12 unit tests, and its regist
 on its pins and the lights themselves are not measured yet. The pump sketch is written
 (2026-12-31): it passes 43 unit tests on a computer against a model of Timer1, and its first
 build passed the bench tests on one pump (`Docs/rig_facts.md`, section 3.2). `MazeBus.h` now
-saves a board's ID, so one build serves every board of a type and each sketch's default ID is 1. Nothing new has run on the maze. The barrier sketch comes
-next, built on `MazeBus.h` with `src/lights/main.cpp` as the example.
+saves a board's ID, so one build serves every board of a type and each sketch's default ID is 1. Nothing new has run on the maze. The barrier sketch is
+written (2026-12-31), timed by a Timer2 interrupt and without current sensing: it passes 17
+unit tests on a computer, and its registers passed the bench test over USB with the motor off. It
+has not moved an actuator yet.
 
 | Path | Content |
 |---|---|
@@ -23,7 +25,7 @@ next, built on `MazeBus.h` with `src/lights/main.cpp` as the example.
 | `src/bus_test/` | The test sketch for `MazeBus`: a board with no hardware of its own |
 | `src/lights/` | The light board's sketch |
 | `src/pump/` | The syringe pumps' sketch. Its wiring is in `hardware/syringe_pump/schematic.svg`. |
-| `src/barrier/` | The barriers' sketch (not yet written) |
+| `src/barrier/` | The barriers' sketch, timed by an interrupt, with no current sensing yet. Not yet run on a board |
 | `bench/` | Bench tests for one board on an RS-485 adapter or the Nano's USB: `bench.py` on the command line, `bench_qt.py` as a window (PyQt6 or PyQt5), `bench_gui.py` as a page in the browser |
 | `test/` | Unit tests of `MazeBus`, of the lights sketch and of the pump sketch that run on a computer, and stand-ins for the Arduino libraries |
 | `legacy/` | The sketches the maze runs today, an earlier draft, and the v2 rewrite of 2026-12-23 |
