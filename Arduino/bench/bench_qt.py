@@ -299,7 +299,7 @@ class BenchWindow(QWidget):
         self.trial_time.setSuffix(' s')
         start = QPushButton('Start trial')
         start.clicked.connect(self.start_trial)
-        sweep = QPushButton('Test all five rates')
+        sweep = QPushButton('Test all rates')
         sweep.clicked.connect(self.start_sweep)
         layout.addWidget(QLabel('Rate to try'), 0, 0)
         layout.addWidget(self.trial_rate, 0, 1)
@@ -410,8 +410,8 @@ class BenchWindow(QWidget):
         self.start(f'trial at {BAUD_RATES[code]}', lambda: self.bench.trial({'code': code}))
 
     def start_sweep(self) -> None:
-        """Test all five baud rates."""
-        self.log('testing all five rates, about 20 s')
+        """Test all baud rates."""
+        self.log('testing all rates, about 30 s')
         self.start('test of all rates', lambda: self.bench.sweep({}))
 
     def start_cut(self) -> None:

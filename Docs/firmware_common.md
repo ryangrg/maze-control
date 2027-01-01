@@ -39,7 +39,7 @@ Registers 20 to 37 mean the same on every board, so one Python function reads an
 | 30 | Byte time-out | Program | 5 to 500 ms, starts at the saved value or 10 |
 | 31 | Stream time-out | Program | 5 to 1000 ms, starts at the saved value or 10 |
 | 32 | Settings command | Program | 1 saves the time-outs and the baud rate in force to the EEPROM. 2 erases the saved ones and uses the defaults. 3 saves the ID in register 37 and uses it at once. Back to 0 once read. |
-| 33 | Baud trial | Program | Rate code to try: 1 is 9600, 2 is 19200, 3 is 38400, 4 is 57600, 5 is 115200. 0 ends a trial. Reads 0 when no trial runs. |
+| 33 | Baud trial | Program | Rate code to try: 1 is 9600, 2 is 19200, 3 is 38400, 4 is 57600, 5 is 115200, 6 is 250000, 7 is 500000. 0 ends a trial. Reads 0 when no trial runs. |
 | 34 | Trial time | Program | 10 to 300 s, starts at 60. Not saved. |
 | 35 | Baud rate | Board | Code of the rate in force |
 | 36 | Board ID | Board | The Modbus ID in force |
@@ -85,7 +85,7 @@ Neither is counted, and neither is a fault.
 | 4 to 5 | Restart count (`uint16_t`) | All |
 | 6 | Layout version of the saved settings, 2 today | All |
 | 7 to 12 | Response, byte and stream time-out in ms (`uint16_t` each, low byte first) | All |
-| 13 | Baud rate code, 1 to 5 | All |
+| 13 | Baud rate code, 1 to 7 | All |
 | 14 | CRC-8 of addresses 6 to 13 | All |
 | 15 to 16 | Saved board ID, 1 to 247, and its complement | All |
 | 17 to 20 | Travel between the two sensors in units of 16 steps (`uint16_t`, low byte first), then its complement | Pump. Empty on the others. |
@@ -131,9 +131,10 @@ but lost at a restart. Writing 1 to register 32 stores all three.
 - Every board on one bus must use the same rate. The program moves the boards one at a time and
   then changes its own rate, or the trial ends by itself.
 - **Inferred**, not measured: at 16 MHz the Nano's rate is about 2 % off at 57600 and 115200 and
-  within 0.2 % at the three lower rates. Bytes that arrive while the rate changes are lost.
+  within 0.2 % at the three lower rates. At 250000 and 500000 the rate is exact, which is why
+  codes 6 and 7 exist. Bytes that arrive while the rate changes are lost.
 - Not built: a way to force 9600 on a board whose stored rate nobody knows, such as a pin read
-  at start-up. Until then the program finds such a board by trying the five rates.
+  at start-up. Until then the program finds such a board by trying every rate.
 
 An EEPROM that was never written reads 65,535 at addresses 4 and 5, on every board at its first
 flash. The restart count treats that value as 0, so the first start reads 1.

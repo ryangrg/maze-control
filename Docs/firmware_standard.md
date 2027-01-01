@@ -184,7 +184,7 @@ The bus code must not use Timer1 or Timer2, because the boards use them differen
 |---|---|---|
 | Format (`clang-format`) | Layout | `Arduino/.clang-format`. Run by hand. |
 | Static analysis (`pio check`, which runs `cppcheck`) | Common C++ mistakes | `pio check -d Arduino -e bus_test`. Run by hand. |
-| Unit tests on a computer | The logic of `MazeBus.h`, against stand-ins for the libraries | `pio test -d Arduino -e native`, 41 tests, 43 of the pump sketch against a model of Timer1, 12 of the lights sketch and 17 of the barrier sketch |
+| Unit tests on a computer | The logic of `MazeBus.h`, against stand-ins for the libraries | `pio test -d Arduino -e native`, 42 tests, 43 of the pump sketch against a model of Timer1, 12 of the lights sketch and 17 of the barrier sketch |
 | Compile with all warnings, none allowed in our code | It builds for the Nano | `pio run -d Arduino`, with `-Wall -Wextra` on our code. Warnings do not yet fail the build. `checks/firmware_check.sh` builds only v2. |
 | Memory report | At least 500 bytes of RAM free after global variables | Printed, no limit set |
 | Bench test on one board | Timing, motion, faults and bus behaviour | New script in `Arduino/bench/`, not yet written |

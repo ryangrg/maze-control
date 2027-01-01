@@ -134,7 +134,7 @@
     <button id="trial-end">End trial</button>
   </div>
   <div class="row">
-    <button id="sweep">Test all five rates</button>
+    <button id="sweep">Test all rates</button>
     <span class="note" id="sweep-note">About 20 s. Nothing is saved.</span>
   </div>
   <table>
@@ -176,7 +176,7 @@
 
 </main>
 <script>
-const RATES = {1: 9600, 2: 19200, 3: 38400, 4: 57600, 5: 115200};
+const RATES = {1: 9600, 2: 19200, 3: 38400, 4: 57600, 5: 115200, 6: 250000, 7: 500000};
 const NAMES = ['State', 'Completed', 'Refused', 'Last error', 'Restarts', 'Version',
   'Uptime, low half', 'Uptime, high half', 'Board type', 'Response time-out',
   'Byte time-out', 'Stream time-out', 'Settings command', 'Baud trial', 'Trial time',
@@ -318,7 +318,7 @@ $('trial-start').onclick = async () => {
 };
 $('trial-save').onclick = () => api('save');
 $('trial-end').onclick = () => api('end_trial');
-$('sweep').onclick = () => { log('testing all five rates, about 20 s'); api('sweep'); };
+$('sweep').onclick = () => { log('testing all rates, about 30 s'); api('sweep'); };
 $('cut').onclick = () => { log('measuring the deaf time, about a minute'); api('cut'); };
 
 setInterval(() => {

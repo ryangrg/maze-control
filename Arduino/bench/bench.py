@@ -44,7 +44,7 @@ BOARD_ID_MIN = 1
 BOARD_ID_MAX = 247
 ERROR_RANGE = 3
 ERROR_TRIAL_ENDED = 10
-BAUD_RATES = {1: 9600, 2: 19200, 3: 38400, 4: 57600, 5: 115200}
+BAUD_RATES = {1: 9600, 2: 19200, 3: 38400, 4: 57600, 5: 115200, 6: 250000, 7: 500000}
 BAUD_CODES = {rate: code for code, rate in BAUD_RATES.items()}
 
 STATUS_NAMES = (
@@ -504,7 +504,7 @@ class Bench:
         return {'connected': True, 'rate': int(body['rate'])}
 
     def find(self, _: Reply) -> Reply:
-        """Try the five baud rates until the board answers."""
+        """Try every baud rate until the board answers."""
         board = self.need()
         for rate in BAUD_RATES.values():
             board.set_rate(rate)
@@ -512,7 +512,7 @@ class Bench:
                 return self.status({})
             except NoAnswerError:
                 continue
-        raise NoAnswerError('no answer at any of the five rates')
+        raise NoAnswerError('no answer at any of the rates')
 
     def trial(self, body: Reply) -> Reply:
         """Start a trial at a BAUD_ code and follow the board to that rate."""

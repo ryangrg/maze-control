@@ -397,6 +397,60 @@ and one pump. A photo of the light board followed on 2026-12-30.
   seconds each and twice over, he saw no change in their brightness (by eye). The LEDs run
   straight from the Nano's pins here, so this says nothing about a switch module. **Not
   measured**: the signal on D9 and D10.
+- **Measured** (three bench boards on one RS-485 cable to the adapter on the Mac, 2026-12-31,
+  9600 baud, read-only requests): the light board answered at ID 21 (version 2), the pump at
+  ID 4 (version 1) and the barrier at ID 1 (version 1), each idle with no error and each
+  reporting its own ID in register 36. Nothing else answered among IDs 1 to 30 and 100 to
+  125. It was the first time the three new builds shared one bus.
+- **Measured** (same three boards and cable, 2026-12-31): a broadcast works for the baud-rate
+  trial. One write of 3 (38400 baud) to register 33 at address 0, sent at 9600 baud, got no
+  answer from any board. All three then stopped answering at 9600 and answered at 38400,
+  each with the trial and the rate code at 3 and nothing refused. A broadcast of 0 to
+  register 33 at 38400 returned all three to 9600, again with no answer and no error.
+  **Read** (ArduinoModbus 1.0.1): a board takes a request to address 0 whatever its own ID
+  and sends no reply. The control program must therefore never write a register from 0 to 19
+  to address 0, because those mean different things on each type of board. **Not measured**:
+  a broadcast during a move, a save after a broadcast, and more than three boards.
+- **Measured** (same three boards and cable, 2026-12-31): all five baud rates work with three
+  boards. The boards were moved by broadcast to each rate in turn and back to 9600 each
+  time. At every rate 0 of 200 reads of four registers failed on each board, and 0 of 200
+  failed when the three boards were read in turn. One read took 38.0 ms at 9600, 22.0 ms at
+  19200 and at 38400, 20.3 to 21.5 ms at 57600 and 10.0 to 12.3 ms at 115200. No board
+  counted a refusal or an error. **Inferred**: the 22 ms at 19200 and 38400 is the 16 ms
+  latency timer of the adapter on the Mac, not the wire, so these times do not show what the
+  rig would gain. **Not measured**: a cable longer than the bench's.
+- **Measured** (same three boards, 2026-12-31, the time of one read of four registers from the
+  first byte sent to the last byte received, median of 60 on each board, no failures). Through
+  the Mac's own driver for the adapter: 35.5 ms at 9600, 19.5 ms at 38400 and 3.5 ms at
+  115200. Through a direct connection to the adapter's chip (pyftdi over libusb) with its
+  latency timer at 1 ms: 23.1 ms at 9600, 11.0 ms at 38400 and 11.0 ms at 115200. The bytes
+  alone take 21.9, 5.5 and 1.8 ms. **Inferred**: a board answers within about 1 to 2 ms of
+  the request's end (23.1 against 21.9 ms, and 3.5 against 1.8 ms). The Mac's driver adds
+  about 14 ms at 9600 and 38400 and almost nothing at 115200, so it seems to lower the
+  timer only at the highest rate. The 11 ms floor of the direct connection is in pyftdi or
+  libusb, not in the boards, because the boards answered in 3.5 ms through the other path.
+- **Measured** (same day): the chip takes a latency timer of 1 ms from the Mac, but a read
+  through the Mac's serial port afterwards still took 22 ms at 38400, so the Mac's driver
+  sets the timer again when the port is opened. **Not measured**: the rig's adapter with the
+  timer at 1 ms (`set_low_latency_mode` under Linux).
+- **Measured** (the three bench boards, 2026-12-31, each Nano on its own USB port): the builds
+  with baud codes 6 (250000) and 7 (500000) were uploaded and verified, lights 15,932 bytes,
+  pump 20,778 bytes and barrier 16,812 bytes. Each board kept its ID (21, 4 and 1) and its
+  version number. On each, 0 of 200 reads of four registers failed at 250000 and at 500000
+  over USB, at about 6 ms a read, and the light board refused code 8 with error 3.
+- **Measured** (same day, the pump board alone in trials, through its XY-K485 converter and the
+  adapter on the Mac): 0 of 200 reads failed at 115200 (12.0 ms a read), at 250000 (6.2 ms)
+  and at 500000 (6.1 ms). The converter's automatic direction switching therefore passes
+  500000 baud on the bench cable. **Not measured**: the signal's shape, a long cable, and
+  these rates while a motor runs.
+- **Measured** (the three bench boards on the shared cable, 2026-12-31, after the uploads): all
+  seven baud rates work with three boards. The boards were moved by broadcast to each rate
+  from 9600 to 500000 and back. At every rate 0 of 300 reads of four registers failed on
+  each board, and 0 of 300 failed when the boards were read in turn, which is 1,200 reads a
+  rate. No board counted a refusal or an error. Reads sent one straight after another took
+  16.0 ms each at every rate from 19200 up, which is the period of the adapter's latency
+  timer on the Mac and not a property of the rates. **Not measured**: more reads than
+  these, a long cable, 21 boards, and a motor running.
 - **Unknown**: the regulator's type (its marking is not readable), and whether every Nano
   on the maze is this version.
 - **Barrier: VIN is fed 12 V from the motor supply** (Ryan, 2026-12-27). **Read** (photo): a
