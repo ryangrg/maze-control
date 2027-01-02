@@ -58,6 +58,33 @@ def pump(app: QApplication, seconds: float) -> None:
         time.sleep(0.01)
 
 
+def check_session_info(path_to_dir: str, info: dict[str, Any]) -> None:
+    """Check that the session data file rebuilds the session's plan.
+
+    Args:
+        path_to_dir: The session's data folder.
+        info: The program's session information.
+    """
+    from mazecontrol import pairs, session_info
+
+    found = [name for name in os.listdir(path_to_dir) if session_info.NAME_PART in name]
+    assert len(found) == 1 and found[0].endswith('.json'), found
+    saved = session_info.read(os.path.join(path_to_dir, found[0]))
+    assert saved['format'] == session_info.FORMAT and saved['program'] == 'main_2s2c_v2'
+    for key in ('seed', 'session_type', 'cue_conf', 'subject_name', 'session_id', 'reward_volume'):
+        assert saved[key] == info[key], (key, saved[key], info[key])
+    # the saved seed, session type and cue configuration give the saved pairs again
+    rebuilt = pairs.generate(saved['seed'], saved['session_type'], saved['cue_conf'])
+    assert rebuilt is not None
+    assert [list(pair) for pair in rebuilt] == saved['start_goal_pairs']
+    assert len(saved['action_vectors']) == len(saved['action_vectors_readable']) > 0
+    assert len(saved['action_vector_header']) == len(saved['action_vectors_readable'][0])
+    print(
+        f'[SIM] session data file {found[0]}: seed {saved["seed"]} rebuilds its '
+        f'{len(rebuilt)} pairs; {len(saved["action_vectors"])} action vectors saved'
+    )
+
+
 def main() -> None:
     """Run the first two trials of a Fixed Cue 1 session and check what the program did.
 
@@ -141,6 +168,8 @@ def main() -> None:
     assert counts['pump'] == 2, 'expected one reward per trial'
     assert events >= ACTION_VECTORS_TO_RUN - 1
     assert any('cord_data' in name for name in os.listdir(path_to_dir))
+    if hasattr(program, 'session_info'):  # main_ryan is frozen and writes no session data file
+        check_session_info(path_to_dir, window.session_general_info)
     print('[SIM] session check passed')
 
 

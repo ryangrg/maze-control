@@ -10,7 +10,7 @@ import zmq
 from mazecontrol import devices as mzc
 import local_config
 import sim
-from mazecontrol import frames, log, modbus, pairs, plot, posting, storage, values
+from mazecontrol import frames, log, modbus, pairs, plot, posting, session_info, storage, values
 
 # One logger for each part of the program (see mazecontrol/log.py).
 log_gui = log.get('gui')
@@ -4000,6 +4000,15 @@ class MainWindow(QMainWindow):
                            '{self.label_subject_id_data.text()}');
                 ''').lastrowid
             self.db_conn_dir.commit()
+            # The session data file: settings, seed, pairs and the table as planned. A failure
+            # to write it is logged and does not stop the session.
+            try:
+                session_info.write(
+                    path_to_dir, f"{name}_session_info_{session_num}_{sess_date}_{sess_time}",
+                    session_info.build(self.session_general_info, 'main_2s2c_v2',
+                                       self.action_vector_list_readable_header))
+            except Exception:
+                log_session.exception('the session data file could not be written')
 
             self.thread_run_session_video(path_to_dir, testing)
             time.sleep(4)

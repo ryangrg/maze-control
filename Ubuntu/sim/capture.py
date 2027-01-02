@@ -45,6 +45,9 @@ RUNTIME_FILES = [
     'syringe_pump_parameters_list_30ml.json',
 ]
 SHOWN = 3  # differing lines shown per file
+SESSION_INFO = '_session_info_'  # in the name of a session data file (mazecontrol/session_info.py)
+# The lines of a session data file that differ from one run of a condition to the next
+VARYING = re.compile(r'^( "(?:code_version|started|date|time)": ).*?(?=,?$)')
 LOG_OPENED = 'session log opened'  # in the line mazecontrol/log.py starts a session log with
 BUS_DEVICES = ('actuator', 'lights', 'pump')  # device kinds that share the bus thread
 ARGUMENT_COUNT = 4  # entries of sys.argv: the script, the command and its two folders
@@ -175,6 +178,8 @@ def _saved_files(run_dir: str) -> dict[str, list[str]]:
             data = f.read()
         try:
             lines = _clean(data.decode('utf-8'), run_dir).splitlines()
+            if SESSION_INFO in os.path.basename(path):
+                lines = [VARYING.sub(r'\1"<VARIES>"', line) for line in lines]
             output[name] = _times_from_first_line(lines) if path.endswith('.log') else lines
         except UnicodeDecodeError:
             output[name] = [
