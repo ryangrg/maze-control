@@ -71,6 +71,8 @@ CUE_WAIT = 0.0
 # The most lines the log panel below the video keeps. Older lines leave the panel and stay in
 # the log files.
 LOG_PANEL_LINES = 2000
+# Pixels of a video setting's field that holds four digits (SS, ISO, Var)
+VIDEO_FIELD_WIDTH = 44
 # Seconds between a room-light or dim-light button and the command to the displays that
 # goes with it. Not part of a session.
 LIGHTS_DISPLAY_WAIT = 0.25
@@ -2465,26 +2467,43 @@ class MainWindow(QMainWindow):
         button_grid_frame.setLayout(button_grid)
 
         lower_left_grid = QGridLayout()
-        lower_left_grid.addWidget(label_video, 0, 0, 1, 6)
-        lower_left_grid.addWidget(self.label_state_video, 0, 6, 1, 8)
+        # Sixteen columns of equal width. Before the camera settings had rows of their own,
+        # their fields set the columns' widths.
+        for column in range(16):
+            lower_left_grid.setColumnStretch(column, 1)
+        lower_left_grid.addWidget(label_video, 0, 0, 1, 8)
+        lower_left_grid.addWidget(self.label_state_video, 0, 8, 1, 8)
 
         lower_left_grid.addWidget(self.button_open_video, 1, 0, 1, 16)
 
         lower_left_grid.addWidget(self.button_close_video, 2, 0, 1, 16)
 
-        lower_left_grid.addWidget(label_varThreshold, 3, 7, 1, 2)
-        lower_left_grid.addWidget(self.line_edit_varThreshold, 3, 9, 1, 4)
+        # Var: the label at the left edge, its field wide enough for four digits
+        var_row = QHBoxLayout()
+        var_row.setSpacing(4)
+        var_row.addWidget(label_varThreshold)
+        self.line_edit_varThreshold.setFixedWidth(VIDEO_FIELD_WIDTH)
+        var_row.addWidget(self.line_edit_varThreshold)
+        var_row.addStretch(1)
+        lower_left_grid.addLayout(var_row, 3, 0, 1, 16)
 
-        lower_left_grid.addWidget(label_fps, 4, 0, 1, 2)
-        lower_left_grid.addWidget(self.line_edit_fps, 4, 2, 1, 2)
-        lower_left_grid.addWidget(label_shutter_speed, 4, 4, 1, 2)
-        lower_left_grid.addWidget(self.line_edit_shutter_speed, 4, 6, 1, 3)
-        lower_left_grid.addWidget(label_iso, 4, 9, 1, 2)
-        lower_left_grid.addWidget(self.line_edit_iso, 4, 11, 1, 5)
+        # fps, SS and ISO in one row of their own: each label beside its field, the SS and
+        # ISO fields wide enough for four digits, the fps field for two
+        camera_row = QHBoxLayout()
+        camera_row.setSpacing(4)
+        camera_row.addWidget(label_fps)
+        camera_row.addWidget(self.line_edit_fps, 2)
+        camera_row.addWidget(label_shutter_speed)
+        self.line_edit_shutter_speed.setFixedWidth(VIDEO_FIELD_WIDTH)
+        camera_row.addWidget(self.line_edit_shutter_speed)
+        camera_row.addWidget(label_iso)
+        self.line_edit_iso.setFixedWidth(VIDEO_FIELD_WIDTH)
+        camera_row.addWidget(self.line_edit_iso)
+        lower_left_grid.addLayout(camera_row, 4, 0, 1, 16)
 
-        lower_left_grid.addWidget(label_display_connection, 5, 0, 1, 5)
-        lower_left_grid.addWidget(self.button_signal_on_display, 5, 5, 1, 3)
-        lower_left_grid.addWidget(self.button_signal_off_display, 5, 8, 1, 3)
+        lower_left_grid.addWidget(label_display_connection, 5, 0, 1, 8)
+        lower_left_grid.addWidget(self.button_signal_on_display, 5, 8, 1, 4)
+        lower_left_grid.addWidget(self.button_signal_off_display, 5, 12, 1, 4)
 
         lower_left_grid.addWidget(self.button_connect_display, 6, 0, 1, 16)
 
@@ -2499,8 +2518,8 @@ class MainWindow(QMainWindow):
         lower_left_grid.addWidget(self.button_room_lights_OFF, 10, 0, 1, 8)
         lower_left_grid.addWidget(self.button_dim_lights_OFF, 10, 8, 1, 8)
 
-        lower_left_grid.addWidget(label_IR_lights, 11, 0, 1, 4)
-        lower_left_grid.addWidget(self.line_edit_IR_lights, 11, 4, 1, 12)
+        lower_left_grid.addWidget(label_IR_lights, 11, 0, 1, 8)
+        lower_left_grid.addWidget(self.line_edit_IR_lights, 11, 8, 1, 8)
 
         lower_left_grid.addWidget(self.button_IR_lights_ON, 12, 0, 1, 8)
         lower_left_grid.addWidget(self.button_IR_lights_OFF, 12, 8, 1, 8)
