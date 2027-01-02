@@ -22,6 +22,10 @@ log_sound = log.get('sound')
 # Every subject runs the Landmark Guided Task. The window no longer shows or asks for a
 # behavior, and this name is still written to the subjects and session tables (T46).
 BEHAVIOR = 'Landmark Guided Task'
+# The session type a subject added through the Add Subject dialog starts with
+FIRST_SESSION_TYPE = 'Exposure'
+# The reward volume (ul) the Add Subject dialog opens with
+DEFAULT_REWARD_VOLUME = '100'
 
 import copy
 import csv
@@ -1524,27 +1528,18 @@ class AddSubjectDialog(QDialog):
         self.cue_goal_field.setObjectName('cue_goal_orientation')
         combo_box_cue_reward_orientation.setLineEdit(self.cue_goal_field)
 
-        # retained cue defined by amount of separation between cue/goal indexes
-        self.list_session_type_cue = ['Exposure', 'Fixed LGT', 'Rotating LGT 2', 'Rotating LGT 4', 'RDT Task',
-                                      'None']
-        combo_box_session_type = QComboBox()
-        combo_box_session_type.addItems(self.list_session_type_cue)
-        self.session_type_field = QLineEdit()
-        self.session_type_field.setObjectName('session_type')
-        combo_box_session_type.setLineEdit(self.session_type_field)
-
         self.list_reward_volume = ['50', '100', '150', '200', '250', '300']
         combo_box_reward_volume = QComboBox()
         combo_box_reward_volume.addItems(self.list_reward_volume)
         self.reward_volume_field = QLineEdit()
         self.reward_volume_field.setObjectName('reward_volume')
         combo_box_reward_volume.setLineEdit(self.reward_volume_field)
+        combo_box_reward_volume.setCurrentText(DEFAULT_REWARD_VOLUME)
 
         layout = QFormLayout()
         layout.addRow('Name:', self.name_field)
         layout.addRow('Sex:', combo_box_sex)
         layout.addRow('Cue/Goal:', combo_box_cue_reward_orientation)
-        layout.addRow('Session Type:', combo_box_session_type)
         layout.addRow('Reward Volume:', combo_box_reward_volume)
         self.layout.addLayout(layout)
 
@@ -1602,21 +1597,9 @@ class AddSubjectDialog(QDialog):
             self.data = None
             return
 
-        if (self.session_type_field.text() == self.list_session_type_cue[0] or
-                self.session_type_field.text() == self.list_session_type_cue[1] or
-                self.session_type_field.text() == self.list_session_type_cue[2] or
-                self.session_type_field.text() == self.list_session_type_cue[3] or
-                self.session_type_field.text() == self.list_session_type_cue[4]):
-
-            self.data.append(self.session_type_field.text())
-        else:
-            QMessageBox.critical(
-                self,
-                'Error!',
-                f'Subject\'s session type empty or improperly entered',
-            )
-            self.data = None
-            return
+        # A new subject starts at its first session type. Later types are typed into the
+        # subjects table.
+        self.data.append(FIRST_SESSION_TYPE)
 
         if (self.reward_volume_field.text() == self.list_reward_volume[0] or
                 self.reward_volume_field.text() == self.list_reward_volume[1] or

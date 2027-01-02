@@ -108,7 +108,7 @@ TIMED_NOISE_SECONDS = 2  # the time typed for the new program's Play Sound
 START_VOLUME = '100'
 # T69: switching the E or the W cue off labels its button 'S CUE OFF' (fixed in main_2s2c_v2).
 CUE_LETTERS = 'NESW'
-# T70: the Add dialog lists the session type 'None' and refuses it.
+# T70: main_ryan's Add dialog lists the session type 'None' and refuses it.
 REFUSED_SESSION_TYPE_TODAY = 'None'
 
 # main_2s2c_v2 checks typed values (mazecontrol/values.py); main_ryan is frozen without
@@ -119,6 +119,9 @@ START_ROW = 1 if CHECKED else 2
 DELAY_NOTE = 'not read from the subject' if CHECKED else 'typed, T67'
 # T46: main_2s2c_v2 neither shows nor asks for a behavior. It writes its BEHAVIOR to the database.
 BEHAVIOR_ASKED = not hasattr(program, 'BEHAVIOR')
+# T46: main_2s2c_v2's Add dialog asks for no session type. A new subject starts at the
+# program's FIRST_SESSION_TYPE.
+TYPE_ASKED = not hasattr(program, 'FIRST_SESSION_TYPE')
 CUE_OFF_LETTER = CUE_LETTERS if CHECKED else 'NSSS'
 REFUSAL = 'Invalid value'
 
@@ -549,6 +552,8 @@ def add_one(window: Any, dialogs: Dialogs, name: str, item: int) -> None:
     )
     if not BEHAVIOR_ASKED:
         picked.insert(1, program.BEHAVIOR)  # what the program stores for the field it no longer has
+    if not TYPE_ASKED:
+        picked.insert(3, program.FIRST_SESSION_TYPE)
     if picked[3] == REFUSED_SESSION_TYPE_TODAY:  # T70
         assert 'Error!' in dialogs.titles(seen) and stored == [], (picked, stored)
     else:
@@ -566,10 +571,13 @@ def check_dialog(window: Any, dialogs: Dialogs) -> None:
     most = len(VOLUMES)  # the longest of the dialog's lists
     for item in range(most):
         add_one(window, dialogs, f'ITEM{item}', item)
-    print(
-        f'passed  dialog: {most} subjects, every item of the 5 boxes chosen once; the session '
-        f'type {REFUSED_SESSION_TYPE_TODAY!r} is listed and refused (T70)'
+    boxes = 3 + BEHAVIOR_ASKED + TYPE_ASKED
+    note = (
+        f'the session type {REFUSED_SESSION_TYPE_TODAY!r} is listed and refused (T70)'
+        if TYPE_ASKED
+        else f'every subject starts at {program.FIRST_SESSION_TYPE!r}'
     )
+    print(f'passed  dialog: {most} subjects, every item of the {boxes} boxes chosen once; {note}')
 
 
 def check_start(window: Any, files: Files) -> None:
@@ -662,7 +670,8 @@ def check_subject(window: Any, dialogs: Dialogs) -> None:
             return  # filled by an earlier click that has not closed the dialog yet
         QTest.keyClicks(dialog.name_field, SUBJECT[0])
         boxes = dialog.findChildren(QComboBox)
-        wanted = SUBJECT[1:] if BEHAVIOR_ASKED else [SUBJECT[1], *SUBJECT[3:]]
+        asked = [True, BEHAVIOR_ASKED, True, TYPE_ASKED, True]  # sex, behavior, cue, type, volume
+        wanted = [value for value, is_asked in zip(SUBJECT[1:], asked, strict=True) if is_asked]
         assert len(boxes) == len(wanted), len(boxes)
         for box, value in zip(boxes, wanted, strict=True):
             index = box.findText(value)
@@ -696,7 +705,8 @@ def check_subject(window: Any, dialogs: Dialogs) -> None:
     )
     assert len(added) == before + 1, added
     subject_id, *values = added[-1]
-    assert values == [*SUBJECT[:3], 'None', SUBJECT[3], SUBJECT[4], int(SUBJECT[5])], values
+    first_type = SUBJECT[4] if TYPE_ASKED else program.FIRST_SESSION_TYPE
+    assert values == [*SUBJECT[:3], 'None', SUBJECT[3], first_type, int(SUBJECT[5])], values
     print(f'passed  subject: added through the dialog as subject {subject_id}')
 
     # the session type is typed into the table (the dialog's list has no manuscript type)
