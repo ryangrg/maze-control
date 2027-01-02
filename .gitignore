@@ -57,3 +57,6 @@ tools/fusion/ExportCad/export_config.json
 tools/fusion/ExportCad/export_out/
 # Progress log the export script writes next to the exported files
 hardware/**/export_log.txt
+
+# output of Arduino/bench/bench.py: tables, plots and calibration results
+Arduino/bench/traces/
