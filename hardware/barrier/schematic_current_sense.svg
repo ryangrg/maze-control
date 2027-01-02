@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1417" viewBox="0 0 960 945" role="img">
 <title>Barrier board with current sensing: schematic</title>
-<desc>A 12 V supply feeds the BTS7960 motor driver module and the Arduino Nano's VIN. The Nano is drawn with all 30 pins in the board's order, seen from above with the USB connector at the top. It exchanges data with an RS-485 converter on TX1 and RX0, and its 5V pin feeds the converter and the driver's logic. D10 drives the driver's RPWM input, D9 LPWM, D8 R_EN and D7 L_EN. The driver's two motor terminals go to a PA-15 linear actuator. Drawn dashed, as tested on 2027-01-01: each of the driver's current outputs R_IS and L_IS has a 2 kilohm resistor to ground with a 100 nF capacitor across it, and passes through a 2 kilohm resistor to A0 or A1. All grounds are joined.</desc>
+<desc>A 12 V supply feeds the BTS7960 motor driver module and the Arduino Nano's VIN. The Nano is drawn with all 30 pins in the board's order, seen from above with the USB connector at the top. It exchanges data with an RS-485 converter on TX1 and RX0, and its 5V pin feeds the converter and the driver's logic. D10 drives the driver's RPWM input, D9 LPWM, D8 R_EN and D7 L_EN. The driver's two motor terminals go to a PA-15 linear actuator. Drawn dashed, as tested on 2027-01-01: the driver's current outputs R_IS and L_IS pass through a block, an RC low-pass filter with two channels, to A0 and A1. The block's parts are in current_sense_perfboard.svg. All grounds are joined.</desc>
 <style>
 text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #2C2C2C; }
 .title { font-size: 17px; font-weight: 600; }
@@ -154,42 +154,26 @@ text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #2
 <path class="wire" d="M800,122 H856"/>
 <path class="wire" d="M800,144 H856"/>
 
-<!-- current sensing, as tested on the bench on 2027-01-01 -->
-<path class="wire new" d="M640,210 H612 V333 H545 M505,333 H460"/>
-<path class="wire new" d="M640,232 H624 V355 H545 M505,355 H460"/>
-<rect class="part" x="505" y="327" width="40" height="12"/>
-<rect class="part" x="505" y="349" width="40" height="12"/>
-<text class="newt" x="525" y="322" text-anchor="middle">R1  2 kΩ</text>
-<text class="newt" x="525" y="375" text-anchor="middle">R2  2 kΩ</text>
-<path class="wire new" d="M560,333 V415 M552,415 H568 M552,421 H568 M560,421 V500"/>
-<path class="wire new" d="M578,355 V445 M570,445 H586 M570,451 H586 M578,451 V500"/>
-<circle class="dn" cx="560" cy="333" r="3.2"/>
-<circle class="dn" cx="578" cy="355" r="3.2"/>
-<circle class="dn" cx="578" cy="500" r="3.2"/>
-<circle class="dn" cx="598" cy="500" r="3.2"/>
-<text class="newt" x="546" y="412" text-anchor="end">C1</text>
-<text class="newt" x="546" y="427" text-anchor="end">100 nF</text>
-<text class="newt" x="546" y="466" text-anchor="end">C2</text>
-<text class="newt" x="546" y="481" text-anchor="end">100 nF</text>
-<path class="wire new" d="M550,462 H570" style="stroke-width:0.8"/>
-<path class="wire new" d="M612,333 V385 M612,425 V500 H632 M598,355 V440 M598,480 V500 M560,500 H612"/>
-<rect class="part" x="606" y="385" width="12" height="40"/>
-<rect class="part" x="592" y="440" width="12" height="40"/>
-<circle class="dn" cx="612" cy="333" r="3.2"/>
-<circle class="dn" cx="598" cy="355" r="3.2"/>
-<circle class="dn" cx="612" cy="500" r="3.2"/>
+<!-- current sensing: one block, detailed in current_sense_perfboard.svg -->
+<path class="wire new" d="M640,210 H612 V333 H596 M640,232 H624 V355 H596"/>
+<path class="wire new" d="M496,333 H460 M496,355 H460"/>
+<path class="wire new" d="M546,372 V500 H632"/>
 <circle class="dn" cx="632" cy="500" r="3.2"/>
-<text class="newt" x="640" y="409">R3  2 kΩ</text>
-<text class="newt" x="640" y="464">R4  2 kΩ</text>
-<path class="wire new" d="M604,460 H636" style="stroke-width:0.8"/>
+<rect class="part" x="496" y="316" width="100" height="56" rx="3"/>
+<text class="newt" x="546" y="340" text-anchor="middle">U4</text>
+<text class="newt" x="546" y="356" text-anchor="middle" style="font-weight:400">2 channels</text>
+<path class="wire new" d="M598,380 H640" style="stroke-width:0.8"/>
+<text class="newt" x="644" y="376">RC low-pass filter</text>
+<text class="newt" x="644" y="391" style="font-weight:400">2 kΩ and 100 nF for each line</text>
+<text class="newt" x="644" y="406" style="font-weight:400">current_sense_perfboard.svg</text>
 
 <text class="note" x="20" y="700">1. As built: D10 to RPWM, D9 to LPWM, D8 to R_EN, D7 to L_EN (pins from the old sketch). The 5V pin feeds the converter and the driver's VCC.</text>
 <text class="note" x="20" y="716">    VIN takes 12 V through a thin pair clamped in the driver's supply terminals with the supply cable.</text>
-<text class="note" x="20" y="732">2. Current sensing (dashed blue), built on a breadboard and tested on 2027-01-01: R3 and R4 from R_IS and L_IS to ground, C1 and C2 (marked 104)</text>
-<text class="note" x="20" y="748">    across them, and R1 and R2 in series to A0 and A1. R1 and R2 keep a fault voltage above 5 V out of the Nano. The ground lead goes to the Nano's GND pin.</text>
+<text class="note" x="20" y="732">2. U4 (dashed blue) is an RC low-pass filter for each sense line, built on a breadboard and tested on 2027-01-01: 2 kΩ from the sense pin to ground with</text>
+<text class="note" x="20" y="748">    100 nF across it (time constant 0.2 ms, cutoff about 800 Hz), and 2 kΩ in series to A0 or A1. Parts, circuit and layout: current_sense_perfboard.svg.</text>
 <text class="note" x="20" y="764">3. Each current output gives the load current divided by 8500 (3000 to 14000), and only while that half's high-side switch is on. The module's</text>
 <text class="note" x="20" y="780">    own resistor from each IS pin to ground is 10 or 30 kΩ (markings 103 and 303), too large: the signal would pass 5 V below 5 A.</text>
-<text class="note" x="20" y="796">    R3 and R4 lower it to 1.7 or 1.9 kΩ: about 0.2 V for each ampere by the data sheet's typical ratio.</text>
+<text class="note" x="20" y="796">    The filter's 2 kΩ lowers it to 1.7 or 1.9 kΩ: about 0.2 V for each ampere by the data sheet's typical ratio.</text>
 <text class="q" x="20" y="812">    Unknown: which of the module's resistors serve the IS pins, and the scale in amperes, which has not been calibrated.</text>
 <text class="note" x="20" y="828">4. Measured: a raise drives LPWM and its current shows on L_IS (A1). A lowering drives RPWM and shows on R_IS (A0). The lines read 0 with the driver off,</text>
 <text class="note" x="20" y="844">    62 to 77 counts (4.9 mV each) with the driver on and the motor stopped, and about 24 more while it runs. The sketch reads at the centre of each PWM pulse.</text>

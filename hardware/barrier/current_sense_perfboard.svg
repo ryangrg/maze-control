@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1290" font-family="Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1520" font-family="Helvetica,Arial,sans-serif">
 <title>Current sensor board: layout on 8 x 11 perfboard</title>
 <desc>Two views of an 8 by 11 hole perfboard for the barrier board's current sensing, as tested on 2027-01-01. Each of the driver's two sense pins has a 2 kilohm resistor to ground with a 100 nF capacitor across it, and a 2 kilohm resistor in series to a Nano analog pin.</desc>
 <style>.h{font-size:22px;font-weight:700}.h2{font-size:17px;font-weight:700}.b{font-size:15px;font-weight:700}.s{font-size:12px}.n{font-size:14px;fill:#333}.g{font-size:13px;fill:#7b6a3a;text-anchor:middle}</style>
-<rect width="900" height="1290" fill="#FFFFFF"/>
+<rect width="980" height="1520" fill="#FFFFFF"/>
 <text x="20" y="34" class="h">Current sensor board, 8 x 11 holes: the circuit tested on 2027-01-01</text>
 <text x="20" y="70" class="h2">1. Parts side (front)</text>
 <rect x="105" y="105" width="590" height="440" rx="10" fill="#F3E7CB" stroke="#A89050" stroke-width="3"/>
@@ -378,4 +378,18 @@
 <text x="20" y="1208" class="n">Parts: four 2 kΩ resistors and two 100 nF ceramic capacitors marked 104. No part has a + side. The capacitors are drawn for legs</text>
 <text x="20" y="1228" class="n">2.54 mm apart (one hole). Ground: connect the Nano side only, because the driver and the Nano already share a ground.</text>
 <text x="20" y="1248" class="n">Meter check before plugging in: R_IS to GND and L_IS to GND read about 2 kΩ. R_IS to A0 and L_IS to A1 read 2 kΩ.</text>
+<text x="20" y="1308" class="h2">3. The circuit: an RC low-pass filter, the same for R_IS to A0 and for L_IS to A1</text>
+<path stroke="#222" stroke-width="2" fill="none" d="M150,1358 H330 M430,1358 H560 M230,1358 V1383 M230,1443 V1468 M290,1358 V1408 M290,1418 V1468 M276,1408 H304 M276,1418 H304 M200,1468 H320 M260,1468 V1480 M246,1480 H274 M251,1486 H269 M256,1492 H264"/>
+<rect x="330" y="1348" width="100" height="20" fill="#BFDFF2" stroke="#2F6585" stroke-width="2"/>
+<rect x="220" y="1383" width="20" height="60" fill="#BFDFF2" stroke="#2F6585" stroke-width="2"/>
+<circle cx="230" cy="1358" r="4" fill="#222"/><circle cx="290" cy="1358" r="4" fill="#222"/>
+<text x="140" y="1363" class="b" text-anchor="end">sense pin</text>
+<text x="570" y="1363" class="b">analog pin</text>
+<text x="380" y="1338" class="s" text-anchor="middle">R1 or R2, 2 kΩ</text>
+<text x="210" y="1418" class="s" text-anchor="end">R3 or R4, 2 kΩ</text>
+<text x="312" y="1418" class="s">C1 or C2, 100 nF</text>
+<text x="290" y="1496" class="s">ground</text>
+<text x="480" y="1418" class="n">The 2 kΩ to ground turns the driver's sense current into a voltage.</text>
+<text x="480" y="1438" class="n">With the 100 nF across it: time constant 0.2 ms, cutoff about 800 Hz.</text>
+<text x="480" y="1458" class="n">The 2 kΩ in series protects the Nano's pin.</text>
 </svg>
