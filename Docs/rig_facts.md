@@ -817,6 +817,106 @@ and one pump. A photo of the light board followed on 2026-12-30.
   1355, and that lowering was not counted (cycle count 75 after six completed lowerings from
   69). No restart (count 9 throughout) and the registers were clean afterwards. Not observed
   from here: the rod's motion during these strokes.
+- **Measured** (2027-01-01, bench board over USB, motor supply off): version 2 of the barrier
+  sketch (current sensing built in, off by default) uploaded and verified, 18,240 bytes. The
+  board reports version 2 at ID 1 and 9600 baud. The `barrier` test of `bench.py` passed: a
+  simulated stroke of 1000 ms lasted 1000 ms by the board, a command during it was refused
+  with error 1, command 4 with error 2, a max PWM of 256 with error 3. Cycle count 77.
+  Sensing values as started: sensing 0, end level 0, jam level 0, hold 20 ms, blank 150 ms.
+- **Measured** (same session): with the sensing module on a breadboard (2 kΩ from each sense
+  pin to ground, 100 nF across it, 2 kΩ in series to A0 and A1), registers 8 and 9 read 0
+  counts at rest in four readings. Ryan measured the four resistors in place with a meter
+  before plugging in (1.987 kΩ on the first, the others about 2 kΩ). Wire colours: A0 blue,
+  driver pin 5 orange, ground black, driver pin 6 green, A1 white. **Not tested**: any
+  reading with the motor running, so a reading of 0 does not yet show that the sampling works.
+- **Measured** (2027-01-01, version 2 over RS-485 at 9600 baud, sensing off): the `trace`
+  test of `bench.py` polled registers 8 to 20 at 16 samples a second. A raise of 1065 ms and
+  a lowering of 1155 ms (max PWM 255, ramp step 3 ms) both completed by their time, and
+  registers 8, 9 and the peak (15) read 0 counts throughout. **Open**: whether the rod moved
+  in these two strokes, and so whether the 0 is a fault in the sampling, in the module's
+  wiring, or a motor that drew no current.
+- **Measured** (2027-01-01, same setup, after Ryan found the rod had not moved in the two
+  strokes above and checked the 12 V supply; the board's completed count had returned to 0,
+  so it had restarted in between): the first current readings with the motor running, sensing
+  off, 16 samples a second. Ryan confirmed the raise moved the rod.
+  - Raise, 5000 ms at max PWM 255: L_IS (A1) 147 counts in the first sample, then 99 to 102
+    for about 1.35 s, then 77 without change to the end of the stroke. R_IS (A0) 62 to 64
+    throughout. Peak register 153. Both read 0 from the first sample after the stroke.
+  - Lowering, 3355 ms (ramp step 3 ms): R_IS 143 in the first sample, then 87 to 91 for
+    about 1.35 s, then 65. L_IS 74 to 76 throughout. Peak 143. Both 0 after the stroke.
+  - So with the driver enabled and the motor stopped by its limit switch, the two lines rest
+    at 62 to 77 counts (0.30 to 0.38 V), not at 0, and the running motor adds about 24 counts
+    on the line of the driven side. The readings held steady through the lowering's ramp
+    (PWM below 255), so the reading in step with the PWM gave no chopped values.
+  - **Inferred**: the step at 1.35 s is the actuator's limit switch. **Not measured**: the
+    current in amperes, a stalled rod, and why the first two strokes did not move the rod.
+- **Measured** (2027-01-01): the restart count was 24 at the two strokes that moved nothing
+  and 26 after the two that worked, so the Nano lost power twice in between, while Ryan
+  checked the supply and the plugs. The firmware and the commands were the same in all four.
+  **Inferred**: in the strokes that moved nothing both sense lines read 0, and in the working
+  strokes they rest at 62 to 77 counts whenever the driver is on, so in the failed strokes the
+  driver was not powered or not enabled (12 V at B+, 5 V at header pin 7, or the enable
+  leads), and the fault was not on the motor side. Which of these it was is not known. This
+  is the second time strokes ran to their end with no motion and worked again after a power
+  interruption (see the power-up of 2026-12-31 above).
+- **Measured** (2027-01-01, bench actuator with no load, 12 V, max PWM 255 with no ramp
+  before the stop, polled in a baud trial at 115200, 34 samples a second): the travel time
+  from one limit switch to the other, read from the fall of the driven side's current.
+  Raise: the motor stopped between 1345 and 1377 ms after the command (running 101 counts,
+  resting 77). Lowering: between 1425 and 1457 ms (running 88, resting 64). The smoothing in
+  the sketch delays the fall by up to about 16 ms. One stroke each, so the spread between
+  strokes is not known. The board returned to 9600 baud after each trial.
+- **Measured** (2027-01-01, same setup, 32 to 36 samples a second, end time 600 ms): three
+  raises with different ramps, each followed by the same lowering (1050 ms at full power,
+  ramp step 3 ms, 555 ms of ramp down to PWM 70).
+  - Raise, 975 ms full power, step 3 ms (ramp 465 ms, ends at 1440 ms): motor stopped between
+    1584 and 1617 ms. Raise, 1083 ms, step 2 ms (ramp 310 ms, ends at 1393 ms): between 1475
+    and 1505 ms. Raise, 1190 ms, step 1 ms (ramp 155 ms, ends at 1345 ms): between 1522 and
+    1553 ms. All three reached the limit switch in the end time, at the floor PWM of 100.
+  - The three lowerings, with the same command, stopped between 1537 and 1566 ms, 1506 and
+    1538 ms, and 1600 and 1632 ms (PWM asked at that moment about 88, 98 and 70). So the stop
+    time of the same stroke varied by about 90 ms.
+  - During the ramp the driven side's reading rises and does not fall: on the raises from
+    about 100 counts to a highest polled value of 138 to 158 just before the stop, on the
+    lowerings from about 88 to about 100. The peak register read 151 to 167. **Inferred**,
+    not tested: the reading is taken in the on-pulse, and the current in the on-pulse grows
+    as the motor slows. A jam level would have to lie above these values or not be checked
+    in the ramp.
+  - The running level was about 100 counts (raise) and 88 (lowering) in the first two pairs
+    and 110 and 101 in the third pair, so it also varies between strokes.
+  - **Not measured**: whether the rod arrives more gently with one ramp than another. The
+    limit switch cuts the motor, so the current does not show how hard the rod arrives.
+- **Measured** (2027-01-01, bench board over USB, motor supply off): version 3 of the barrier
+  sketch (the end of travel by a fall of the current, the ramp as a time) uploaded and
+  verified, 18,568 bytes. The board reports version 3. The `barrier` test of `bench.py`
+  passed (a simulated stroke of 1000 ms lasted 1000 ms by the board, the three refusals as
+  before). A raise with a ramp of 19 ms was refused with error 3. Both sense lines read 0,
+  and the sensing values started as sensing 0, fall 0, jam level 0, hold 20 ms, blank 150 ms.
+  Cycle count 83. **Not tested**: any stroke with the motor, and the sensing switched on.
+- **Measured** (2027-01-01, bench board over USB, motor supply off): version 4 (register 17,
+  the barrier's place) uploaded and verified, 18,650 bytes. The board reports version 4, the
+  `barrier` test passed, and registers 15 to 17 read 0 after the restart. **Not tested**: any
+  stroke with the motor.
+- **Measured** (2027-01-01, bench board, version 4, no barrier on the rod): 20 round trips
+  with the sensing on (fall 15 counts, hold 20 ms), each stroke with a ramp of 250 ms and an
+  end time of 600 ms, a raise with a middle of 1100 ms and a lowering with 1150 ms, 14 s of
+  rest after every stroke, polled at 115200 baud. All 40 strokes ended by the fall of the
+  current, none by its time, none refused, no fault. Register 17 read 1 after a raise and 2
+  after a lowering. Times by the board (register 7):
+  - Raise: 1467 to 1524 ms, mean 1486, standard deviation 16. The time went down over the
+    run, from a mean of 1510 ms in the first five to 1470 ms in the last five.
+  - Lowering: 1483 to 1688 ms, mean 1594, standard deviation 52. Strokes 1 to 8 went down
+    from 1688 to 1624 ms. Stroke 9 lasted 1483 ms, 141 ms less than stroke 8, and strokes 10
+    to 20 rose from 1528 to about 1570 ms.
+  - Peak 160 to 166 counts on a raise and 152 to 155 on a lowering.
+  **Not known**: why lowering 9 was short. The Mac's samples are about 30 ms apart and do
+  not show whether the rod had reached its limit switch or the check ended the stroke on a
+  dip just before it. The raise after it lasted as long as the one before it. The traces are
+  `Arduino/bench/traces/20270101_1942*` to `20270101_1953*`.
+- **Note** (Ryan, 2027-01-01): the bench actuator carried no barrier in any of the current
+  measurements above, so the travel times, the running values and the falls have to be
+  measured again on the rig with the barriers mounted. The steps are in `Arduino/README.md`,
+  "Tuning a barrier's stroke from its current".
 - **Read** (close-up of that module's resistor row, 2026-12-31): of the eight resistors, seven
   read 103 (10 kohm), four of them mounted upside down. The fifth from the R2/R3 end reads
   differently, perhaps 102 or 202, and is not certain. **Inferred**: the two IS resistors are a

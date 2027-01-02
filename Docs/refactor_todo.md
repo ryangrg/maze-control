@@ -83,9 +83,9 @@ in the sections below.
 | T57 | Security findings in the inherited code | Not started |  |
 | T58 | Register reads return their value | **Done** | Writes also return whether the device answered |
 | T59 | Review the unnamed pauses and numbers in the device module | Not started |  |
-| T60 | Firmware that answers while it moves | Partly | Lights bench-tested. Pump written 2026-12-31 (`Arduino/src/pump`) and its first build bench-tested on one pump (`rig_facts.md`, section 3.2). Added the same day and not yet on a board: deliveries from the motor-side sensor, register 12 (longest time), the move back (register 13), the position count (14, 15), the retreat settings (17, 18), the inputs (19) and the saved board ID in `MazeBus.h`. The program's button for a pump made ready for a syringe is to write. Barrier to write, then bench-test and flash |
+| T60 | Firmware that answers while it moves | Partly | Lights bench-tested. Pump written 2026-12-31 (`Arduino/src/pump`) and its first build bench-tested on one pump (`rig_facts.md`, section 3.2). Added the same day and not yet on a board: deliveries from the motor-side sensor, register 12 (longest time), the move back (register 13), the position count (14, 15), the retreat settings (17, 18), the inputs (19) and the saved board ID in `MazeBus.h`. The program's button for a pump made ready for a syringe is to write. Barrier written and bench-tested 2027-01-01 (`Arduino/src/barrier`, version 4 on the bench board: current sensing, the ramp as a time, the place in register 17; `rig_facts.md`, section 3.3). Not on a maze board: T85 comes first |
 | T61 | Pump ignores an acceleration of 0 | Partly | The new pump sketch refuses it with error 3. The program's side is open: the example file's first row has 0 |
-| T62 | One action at a time per device, confirmed by its state | Not started | After T58, T42 and T2 |
+| T62 | One action at a time per device, confirmed by its state | Not started | After T58, T42 and T2. For the barriers, what to read is in T85 |
 | T63 | Designer warning for barriers that are still moving | Not started |  |
 | T64 | Track the reward left in each syringe pump | Not started | Later |
 | T65 | Save when the cue is turned off in an On-Off session | Not started |  |
@@ -108,6 +108,7 @@ in the sections below.
 | T82 | Backups of the Pis' SD cards, and a window that writes one onto a card | On the rig, first backups made (2026-12-30) | A second copy, and one spare card for each Pi started in its own Pi |
 | T83 | The start-and-goal pair builders in their own module, with the repeated parts shared | Steps 1 to 3 done 2027-01-01 (`0ab70e1`). Open: the final simulation checks and the 64-session comparison | Every session type must get the same pairs for the same seed as before |
 | T84 | A session data file in the session's folder: settings, seed, pairs and the table as planned | Built 2027-01-01. Open: the reference set gains one file per session and must be remade | Asked by Ryan, so a session can be rebuilt without the database |
+| T85 | The control program sends a barrier's ramp as a time and reads the barrier's state and place | Open. Needed before any maze board gets barrier firmware version 3 or later | Asked by Ryan 2027-01-01. Until then such a board refuses every stroke from the program |
 
 ## Order of work
 
@@ -1037,7 +1038,9 @@ serial timing).
   What each device offers today:
   - Actuator: the blocking sketch sets register 0 back to 0 when the stroke ends, so a read
     after the expected time already confirms it; a read during the stroke gets no answer.
-    The draft answers at any time, with the state in register 7.
+    The draft answers at any time, with the state in register 7. The barrier sketch on
+    `MazeBus.h` (2027-01-01) answers at any time, with the state in register 20 and the
+    barrier's place in register 17 (T85).
   - Pump: registers 0 to 4 are cleared and 5 to 7 hold the delivery time once it is done.
   - Lights: no motion, so reading the register back is the whole check.
   - Cue displays: the program already waits for each reply (REQ/REP), but the display script
@@ -1902,6 +1905,42 @@ serial timing).
   - Open: every captured session now holds one more file, so the 64-session comparison will
     report that file as new for each session. After the comparison shows no other
     difference, the reference set must be remade.
+- **T85 The control program sends a barrier's ramp as a time and reads the barrier's state
+  and place (asked by Ryan, 2027-01-01).** The barrier firmware on `MazeBus.h`
+  (`Arduino/src/barrier/main.cpp`, version 4 on the bench board) differs from the firmware
+  on the maze's boards in two ways that the control program has to follow. The design is in
+  `Docs/firmware_common.md`, section 7, and the bench measurements are in
+  `Docs/rig_facts.md`, section 3.3.
+  - Register 3 is the ramp's whole time in ms and no longer the time at each PWM value. A
+    ramp below 20 ms is refused with error 3, so a board with the new firmware refuses every
+    stroke that still carries a step of 1 to 5. **No maze board may get version 3 or later
+    before this item is done.**
+  - To change: `Ubuntu/actuator_parameters.json` and its example file (a ramp time for each
+    barrier in place of the step), `mazecontrol/modbus.py` (`move_up`, `move_down`, the
+    `deceleration_step` argument), `MazeControl_ZMQ.py` if it is still in use,
+    `mazecontrol/rig_tests.py` (`DECEL_STEP_MS = 1` and the stroke's expected time) and the
+    simulated bus `sim/bus.py` (the stroke's time).
+  - A stroke lasts at most middle + ramp + end. With the current sensing on it ends earlier,
+    at the fall of the current, so the program must not wait a fixed time.
+  - To add, as the barrier part of T62 (read the state after a command, one action at a
+    time): after a raise or a lowering the program polls the board until the stroke has
+    ended. T62 says "wait the expected completion time, read the state". For a barrier with
+    the sensing on, the expected time is only the longest time, so the program polls instead.
+    Register 20 is the state (1 raising, 2 lowering, 0 idle, 100 fault). Register 17 is the
+    place (0 not known, 1 up and 2 down shown by the fall of the current, 3 up and 4
+    down by the stroke's time only). Registers 8 to 20 can be read in one request.
+  - To decide: what the program does when a stroke ends with the place not confirmed (3 or
+    4), with a fault, or with the place not known after a board restart.
+  - Each barrier's times have to be tuned on the maze with its barrier mounted. The bench
+    values were taken with no barrier on the rod. The steps are in `Arduino/README.md`,
+    "Tuning a barrier's stroke from its current".
+  - The maze's boards also need the current sensing circuit for the place to be confirmed.
+    Without it a board reports 3 or 4.
+  - Related items, read on 2027-01-01: T60 (the firmware itself, now written for the
+    barrier), T62 (above), T55 (the status registers 20 to 37 of `MazeBus.h`, which the
+    program is to read and log), T63 (the designer's warning takes a barrier's longest
+    stroke from `actuator_parameters.json`, so it must use middle + ramp + end) and T11
+    (covered by T60). No earlier item covers the ramp as a time or the place register.
 - **T81 The session-type checks of the main loop as named functions (done in v2
   2026-12-30).** The seven checks at the top of the session worker's main loop, about 260
   lines, are `session_type_rules` and one function for each rule: `rule_random_goal_once`

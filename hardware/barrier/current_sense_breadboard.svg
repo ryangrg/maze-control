@@ -1,0 +1,307 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 900" font-family="Helvetica, Arial, sans-serif">
+<title>Barrier current sensing on a breadboard, row by row</title>
+<style>
+.hole{fill:#fff;stroke:#999;stroke-width:1.2}.pin{fill:#222}.leg{stroke:#777;stroke-width:3;fill:none}
+.wire{stroke-width:4;fill:none}.res{fill:#6FA8DC;stroke:#1F4E79;stroke-width:1.5}.cap{fill:#C8553D;stroke:#7A2E1F;stroke-width:1.5}
+.t{font-size:15px;fill:#111}.b{font-size:15px;fill:#111;font-weight:bold}.s{font-size:13px;fill:#444}.h{font-size:20px;fill:#111;font-weight:bold}
+.v{font-size:12px;fill:#fff;font-weight:bold}.n{font-size:12px;fill:#666}
+</style><rect width="1500" height="900" fill="#fff"/>
+<text class="h" x="30" y="36">Current sensing on the breadboard, row by row</text>
+<text class="s" x="30" y="58">Holes a to e of one row are joined inside the board. Four 2 kΩ resistors, two 104 capacitors, five leads.</text>
+<rect x="300" y="84" width="244" height="666" rx="8" fill="#F4F1E8" stroke="#BBB"/>
+<text class="n" x="330" y="104" text-anchor="middle">a</text>
+<text class="n" x="376" y="104" text-anchor="middle">b</text>
+<text class="n" x="422" y="104" text-anchor="middle">c</text>
+<text class="n" x="468" y="104" text-anchor="middle">d</text>
+<text class="n" x="514" y="104" text-anchor="middle">e</text>
+<text class="n" x="290" y="124" text-anchor="end">28</text>
+<circle class="hole" cx="330" cy="120" r="5"/>
+<circle class="hole" cx="376" cy="120" r="5"/>
+<circle class="hole" cx="422" cy="120" r="5"/>
+<circle class="hole" cx="468" cy="120" r="5"/>
+<circle class="hole" cx="514" cy="120" r="5"/>
+<text class="n" x="290" y="154" text-anchor="end">29</text>
+<circle class="hole" cx="330" cy="150" r="5"/>
+<circle class="hole" cx="376" cy="150" r="5"/>
+<circle class="hole" cx="422" cy="150" r="5"/>
+<circle class="hole" cx="468" cy="150" r="5"/>
+<circle class="hole" cx="514" cy="150" r="5"/>
+<rect x="310" y="168" width="224" height="24" rx="12" fill="#FCE8B2"/>
+<text class="n" x="290" y="184" text-anchor="end">30</text>
+<circle class="hole" cx="330" cy="180" r="5"/>
+<circle class="hole" cx="376" cy="180" r="5"/>
+<circle class="hole" cx="422" cy="180" r="5"/>
+<circle class="hole" cx="468" cy="180" r="5"/>
+<circle class="hole" cx="514" cy="180" r="5"/>
+<text class="n" x="290" y="214" text-anchor="end">31</text>
+<circle class="hole" cx="330" cy="210" r="5"/>
+<circle class="hole" cx="376" cy="210" r="5"/>
+<circle class="hole" cx="422" cy="210" r="5"/>
+<circle class="hole" cx="468" cy="210" r="5"/>
+<circle class="hole" cx="514" cy="210" r="5"/>
+<text class="n" x="290" y="244" text-anchor="end">32</text>
+<circle class="hole" cx="330" cy="240" r="5"/>
+<circle class="hole" cx="376" cy="240" r="5"/>
+<circle class="hole" cx="422" cy="240" r="5"/>
+<circle class="hole" cx="468" cy="240" r="5"/>
+<circle class="hole" cx="514" cy="240" r="5"/>
+<text class="n" x="290" y="274" text-anchor="end">33</text>
+<circle class="hole" cx="330" cy="270" r="5"/>
+<circle class="hole" cx="376" cy="270" r="5"/>
+<circle class="hole" cx="422" cy="270" r="5"/>
+<circle class="hole" cx="468" cy="270" r="5"/>
+<circle class="hole" cx="514" cy="270" r="5"/>
+<rect x="310" y="288" width="224" height="24" rx="12" fill="#F9D5CF"/>
+<text class="n" x="290" y="304" text-anchor="end">34</text>
+<circle class="hole" cx="330" cy="300" r="5"/>
+<circle class="hole" cx="376" cy="300" r="5"/>
+<circle class="hole" cx="422" cy="300" r="5"/>
+<circle class="hole" cx="468" cy="300" r="5"/>
+<circle class="hole" cx="514" cy="300" r="5"/>
+<text class="n" x="290" y="334" text-anchor="end">35</text>
+<circle class="hole" cx="330" cy="330" r="5"/>
+<circle class="hole" cx="376" cy="330" r="5"/>
+<circle class="hole" cx="422" cy="330" r="5"/>
+<circle class="hole" cx="468" cy="330" r="5"/>
+<circle class="hole" cx="514" cy="330" r="5"/>
+<text class="n" x="290" y="364" text-anchor="end">36</text>
+<circle class="hole" cx="330" cy="360" r="5"/>
+<circle class="hole" cx="376" cy="360" r="5"/>
+<circle class="hole" cx="422" cy="360" r="5"/>
+<circle class="hole" cx="468" cy="360" r="5"/>
+<circle class="hole" cx="514" cy="360" r="5"/>
+<text class="n" x="290" y="394" text-anchor="end">37</text>
+<circle class="hole" cx="330" cy="390" r="5"/>
+<circle class="hole" cx="376" cy="390" r="5"/>
+<circle class="hole" cx="422" cy="390" r="5"/>
+<circle class="hole" cx="468" cy="390" r="5"/>
+<circle class="hole" cx="514" cy="390" r="5"/>
+<rect x="310" y="408" width="224" height="24" rx="12" fill="#D9D9D9"/>
+<text class="n" x="290" y="424" text-anchor="end">38</text>
+<circle class="hole" cx="330" cy="420" r="5"/>
+<circle class="hole" cx="376" cy="420" r="5"/>
+<circle class="hole" cx="422" cy="420" r="5"/>
+<circle class="hole" cx="468" cy="420" r="5"/>
+<circle class="hole" cx="514" cy="420" r="5"/>
+<text class="n" x="290" y="454" text-anchor="end">39</text>
+<circle class="hole" cx="330" cy="450" r="5"/>
+<circle class="hole" cx="376" cy="450" r="5"/>
+<circle class="hole" cx="422" cy="450" r="5"/>
+<circle class="hole" cx="468" cy="450" r="5"/>
+<circle class="hole" cx="514" cy="450" r="5"/>
+<text class="n" x="290" y="484" text-anchor="end">40</text>
+<circle class="hole" cx="330" cy="480" r="5"/>
+<circle class="hole" cx="376" cy="480" r="5"/>
+<circle class="hole" cx="422" cy="480" r="5"/>
+<circle class="hole" cx="468" cy="480" r="5"/>
+<circle class="hole" cx="514" cy="480" r="5"/>
+<text class="n" x="290" y="514" text-anchor="end">41</text>
+<circle class="hole" cx="330" cy="510" r="5"/>
+<circle class="hole" cx="376" cy="510" r="5"/>
+<circle class="hole" cx="422" cy="510" r="5"/>
+<circle class="hole" cx="468" cy="510" r="5"/>
+<circle class="hole" cx="514" cy="510" r="5"/>
+<rect x="310" y="528" width="224" height="24" rx="12" fill="#F9D5CF"/>
+<text class="n" x="290" y="544" text-anchor="end">42</text>
+<circle class="hole" cx="330" cy="540" r="5"/>
+<circle class="hole" cx="376" cy="540" r="5"/>
+<circle class="hole" cx="422" cy="540" r="5"/>
+<circle class="hole" cx="468" cy="540" r="5"/>
+<circle class="hole" cx="514" cy="540" r="5"/>
+<text class="n" x="290" y="574" text-anchor="end">43</text>
+<circle class="hole" cx="330" cy="570" r="5"/>
+<circle class="hole" cx="376" cy="570" r="5"/>
+<circle class="hole" cx="422" cy="570" r="5"/>
+<circle class="hole" cx="468" cy="570" r="5"/>
+<circle class="hole" cx="514" cy="570" r="5"/>
+<text class="n" x="290" y="604" text-anchor="end">44</text>
+<circle class="hole" cx="330" cy="600" r="5"/>
+<circle class="hole" cx="376" cy="600" r="5"/>
+<circle class="hole" cx="422" cy="600" r="5"/>
+<circle class="hole" cx="468" cy="600" r="5"/>
+<circle class="hole" cx="514" cy="600" r="5"/>
+<text class="n" x="290" y="634" text-anchor="end">45</text>
+<circle class="hole" cx="330" cy="630" r="5"/>
+<circle class="hole" cx="376" cy="630" r="5"/>
+<circle class="hole" cx="422" cy="630" r="5"/>
+<circle class="hole" cx="468" cy="630" r="5"/>
+<circle class="hole" cx="514" cy="630" r="5"/>
+<rect x="310" y="648" width="224" height="24" rx="12" fill="#FCE8B2"/>
+<text class="n" x="290" y="664" text-anchor="end">46</text>
+<circle class="hole" cx="330" cy="660" r="5"/>
+<circle class="hole" cx="376" cy="660" r="5"/>
+<circle class="hole" cx="422" cy="660" r="5"/>
+<circle class="hole" cx="468" cy="660" r="5"/>
+<circle class="hole" cx="514" cy="660" r="5"/>
+<text class="n" x="290" y="694" text-anchor="end">47</text>
+<circle class="hole" cx="330" cy="690" r="5"/>
+<circle class="hole" cx="376" cy="690" r="5"/>
+<circle class="hole" cx="422" cy="690" r="5"/>
+<circle class="hole" cx="468" cy="690" r="5"/>
+<circle class="hole" cx="514" cy="690" r="5"/>
+<text class="n" x="290" y="724" text-anchor="end">48</text>
+<circle class="hole" cx="330" cy="720" r="5"/>
+<circle class="hole" cx="376" cy="720" r="5"/>
+<circle class="hole" cx="422" cy="720" r="5"/>
+<circle class="hole" cx="468" cy="720" r="5"/>
+<circle class="hole" cx="514" cy="720" r="5"/>
+<path class="leg" d="M422 180 V300"/>
+<rect class="res" x="411" y="202" width="22" height="76" rx="7"/>
+<text class="v" transform="translate(426 240.0) rotate(-90)" text-anchor="middle">R1 2k</text>
+<path class="leg" d="M468 300 V420"/>
+<rect class="res" x="457" y="322" width="22" height="76" rx="7"/>
+<text class="v" transform="translate(472 360.0) rotate(-90)" text-anchor="middle">R3 2k</text>
+<path class="leg" d="M514 300 V420"/><circle class="cap" cx="514" cy="360.0" r="19"/>
+<text class="v" x="514" y="358.0" text-anchor="middle">C1</text><text class="v" x="514" y="371.0" text-anchor="middle">104</text>
+<path class="leg" d="M422 420 V540"/>
+<rect class="res" x="411" y="442" width="22" height="76" rx="7"/>
+<text class="v" transform="translate(426 480.0) rotate(-90)" text-anchor="middle">R4 2k</text>
+<path class="leg" d="M376 420 V540"/><circle class="cap" cx="376" cy="480.0" r="19"/>
+<text class="v" x="376" y="478.0" text-anchor="middle">C2</text><text class="v" x="376" y="491.0" text-anchor="middle">104</text>
+<path class="leg" d="M468 540 V660"/>
+<rect class="res" x="457" y="562" width="22" height="76" rx="7"/>
+<text class="v" transform="translate(472 600.0) rotate(-90)" text-anchor="middle">R2 2k</text>
+<path class="wire" stroke="#1F5FBF" d="M330 180 H200"/>
+<rect x="30" y="163" width="170" height="34" rx="4" fill="#fff" stroke="#222" stroke-width="2"/>
+<text class="b" x="40" y="179">Nano A0</text><text class="s" x="40" y="193">blue lead from row 30</text>
+<path class="wire" stroke="#E07B00" d="M330 300 H200"/>
+<rect x="30" y="283" width="170" height="34" rx="4" fill="#fff" stroke="#222" stroke-width="2"/>
+<text class="b" x="40" y="299">Driver pin 5</text><text class="s" x="40" y="313">R_IS, orange, from row 34</text>
+<path class="wire" stroke="#111" d="M330 420 H200"/>
+<rect x="30" y="403" width="170" height="34" rx="4" fill="#fff" stroke="#222" stroke-width="2"/>
+<text class="b" x="40" y="419">Nano GND</text><text class="s" x="40" y="433">the only ground lead</text>
+<path class="wire" stroke="#2E8B3D" d="M330 540 H200"/>
+<rect x="30" y="523" width="170" height="34" rx="4" fill="#fff" stroke="#222" stroke-width="2"/>
+<text class="b" x="40" y="539">Driver pin 6</text><text class="s" x="40" y="553">L_IS, green, from row 42</text>
+<path class="wire" stroke="#222" style="stroke-width:7" d="M330 660 H200"/>
+<path class="wire" stroke="#fff" d="M330 660 H200"/>
+<rect x="30" y="643" width="170" height="34" rx="4" fill="#fff" stroke="#222" stroke-width="2"/>
+<text class="b" x="40" y="659">Nano A1</text><text class="s" x="40" y="673">white lead from row 46</text>
+<circle class="pin" cx="330" cy="180" r="3.5"/>
+<circle class="pin" cx="422" cy="180" r="3.5"/>
+<circle class="pin" cx="330" cy="300" r="3.5"/>
+<circle class="pin" cx="422" cy="300" r="3.5"/>
+<circle class="pin" cx="468" cy="300" r="3.5"/>
+<circle class="pin" cx="514" cy="300" r="3.5"/>
+<circle class="pin" cx="330" cy="420" r="3.5"/>
+<circle class="pin" cx="376" cy="420" r="3.5"/>
+<circle class="pin" cx="422" cy="420" r="3.5"/>
+<circle class="pin" cx="468" cy="420" r="3.5"/>
+<circle class="pin" cx="514" cy="420" r="3.5"/>
+<circle class="pin" cx="330" cy="540" r="3.5"/>
+<circle class="pin" cx="376" cy="540" r="3.5"/>
+<circle class="pin" cx="422" cy="540" r="3.5"/>
+<circle class="pin" cx="468" cy="540" r="3.5"/>
+<circle class="pin" cx="330" cy="660" r="3.5"/>
+<circle class="pin" cx="468" cy="660" r="3.5"/>
+<text class="b" x="590" y="178">Row 30</text><text class="s" x="590" y="195">a: lead to A0.  c: R1</text>
+<text class="b" x="590" y="298">Row 34</text><text class="s" x="590" y="315">a: lead from pin 5.  c: R1.  d: R3.  e: C1</text>
+<text class="b" x="590" y="418">Row 38, ground</text><text class="s" x="590" y="435">a: GND lead.  b: C2.  c: R4.  d: R3.  e: C1</text>
+<text class="b" x="590" y="538">Row 42</text><text class="s" x="590" y="555">a: lead from pin 6.  b: C2.  c: R4.  d: R2</text>
+<text class="b" x="590" y="658">Row 46</text><text class="s" x="590" y="675">a: lead to A1.  d: R2</text>
+<text class="s" x="590" y="120">Any five free rows work, four rows</text><text class="s" x="590" y="137">apart, so the resistors lie flat.</text>
+<text class="t" x="30" y="790">Nothing goes on the long red and blue rails, on the power module, or on the other side of the centre gap.</text>
+<text class="t" x="30" y="814">The capacitors have no polarity. Spread their legs to reach four rows.</text>
+<text class="t" x="30" y="838">Meter check before plugging in: row 34 to row 38 and row 42 to row 38 read about 2 kΩ. Row 30 to 34 and row 46 to 42 read 2 kΩ.</text>
+<rect x="266" y="171" width="28" height="18" rx="3" fill="#fff" stroke="#222"/><text class="b" x="280" y="185" text-anchor="middle">30</text>
+<rect x="266" y="291" width="28" height="18" rx="3" fill="#fff" stroke="#222"/><text class="b" x="280" y="305" text-anchor="middle">34</text>
+<rect x="266" y="411" width="28" height="18" rx="3" fill="#fff" stroke="#222"/><text class="b" x="280" y="425" text-anchor="middle">38</text>
+<rect x="266" y="531" width="28" height="18" rx="3" fill="#fff" stroke="#222"/><text class="b" x="280" y="545" text-anchor="middle">42</text>
+<rect x="266" y="651" width="28" height="18" rx="3" fill="#fff" stroke="#222"/><text class="b" x="280" y="665" text-anchor="middle">46</text>
+<g id="nano-pinout">
+<line x1="930" y1="84" x2="930" y2="760" stroke="#CCC"/>
+<text class="h" x="960" y="36">Nano pinout, seen from above</text>
+<text class="s" x="960" y="58">USB socket at the top. Filled pins are in use. Bold labels are the new leads.</text>
+<rect x="1130" y="100" width="120" height="556" rx="6" fill="#1E6F6B" stroke="#0E3B39" stroke-width="2"/>
+<rect x="1165" y="84" width="50" height="40" rx="3" fill="#C9C9C9" stroke="#555"/><text class="n" x="1190" y="109" text-anchor="middle">USB</text>
+<rect x="1181" y="345" width="18" height="18" fill="#222" transform="rotate(45 1190 354)"/>
+<circle cx="1144" cy="150" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="154" text-anchor="start">D13</text>
+<circle cx="1144" cy="184" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="188" text-anchor="start">3V3</text>
+<circle cx="1144" cy="218" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="222" text-anchor="start">REF</text>
+<circle cx="1144" cy="252" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="256" text-anchor="start">A0</text>
+<path class="wire" stroke="#1F5FBF" d="M1138 252 H1090"/>
+<text class="b" x="1084" y="257" text-anchor="end">blue, from row 30</text>
+<circle cx="1144" cy="286" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="290" text-anchor="start">A1</text>
+<path class="wire" stroke="#222" style="stroke-width:7" d="M1138 286 H1090"/>
+<path class="wire" stroke="#fff" d="M1138 286 H1090"/>
+<text class="b" x="1084" y="291" text-anchor="end">white, from row 46</text>
+<circle cx="1144" cy="320" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="324" text-anchor="start">A2</text>
+<circle cx="1144" cy="354" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="358" text-anchor="start">A3</text>
+<circle cx="1144" cy="388" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="392" text-anchor="start">A4</text>
+<circle cx="1144" cy="422" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="426" text-anchor="start">A5</text>
+<circle cx="1144" cy="456" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="460" text-anchor="start">A6</text>
+<circle cx="1144" cy="490" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="494" text-anchor="start">A7</text>
+<circle cx="1144" cy="524" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="528" text-anchor="start">5V</text>
+<path class="wire" stroke="#B03A2E" d="M1138 524 H1090"/>
+<text class="s" x="1084" y="529" text-anchor="end">5 V, already wired</text>
+<circle cx="1144" cy="558" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="562" text-anchor="start">RST</text>
+<circle cx="1144" cy="592" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="596" text-anchor="start">GND</text>
+<path class="wire" stroke="#111" d="M1138 592 H1090"/>
+<text class="b" x="1084" y="597" text-anchor="end">black, from row 38</text>
+<circle cx="1144" cy="626" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1156" y="630" text-anchor="start">VIN</text>
+<path class="wire" stroke="#B03A2E" d="M1138 626 H1090"/>
+<text class="s" x="1084" y="631" text-anchor="end">12 V, already wired</text>
+<circle cx="1236" cy="150" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="154" text-anchor="end">D12</text>
+<circle cx="1236" cy="184" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="188" text-anchor="end">D11</text>
+<circle cx="1236" cy="218" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="222" text-anchor="end">D10</text>
+<path class="wire" stroke="#111" d="M1242 218 H1290"/>
+<text class="s" x="1296" y="223" text-anchor="start">black, driver pin 1</text>
+<circle cx="1236" cy="252" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="256" text-anchor="end">D9</text>
+<path class="wire" stroke="#2E8B3D" d="M1242 252 H1290"/>
+<text class="s" x="1296" y="257" text-anchor="start">green, driver pin 2</text>
+<circle cx="1236" cy="286" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="290" text-anchor="end">D8</text>
+<path class="wire" stroke="#B03A2E" d="M1242 286 H1290"/>
+<text class="s" x="1296" y="291" text-anchor="start">red, driver pin 3</text>
+<circle cx="1236" cy="320" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="324" text-anchor="end">D7</text>
+<path class="wire" stroke="#1F5FBF" d="M1242 320 H1290"/>
+<text class="s" x="1296" y="325" text-anchor="start">blue, driver pin 4</text>
+<circle cx="1236" cy="354" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="358" text-anchor="end">D6</text>
+<circle cx="1236" cy="388" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="392" text-anchor="end">D5</text>
+<circle cx="1236" cy="422" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="426" text-anchor="end">D4</text>
+<circle cx="1236" cy="456" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="460" text-anchor="end">D3</text>
+<circle cx="1236" cy="490" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="494" text-anchor="end">D2</text>
+<circle cx="1236" cy="524" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="528" text-anchor="end">GND</text>
+<path class="wire" stroke="#111" d="M1242 524 H1290"/>
+<text class="b" x="1296" y="529" text-anchor="start">or this GND</text>
+<circle cx="1236" cy="558" r="6" fill="#1E6F6B" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="562" text-anchor="end">RST</text>
+<circle cx="1236" cy="592" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="596" text-anchor="end">RX0</text>
+<path class="wire" stroke="#888" d="M1242 592 H1290"/>
+<text class="s" x="1296" y="597" text-anchor="start">RS-485</text>
+<circle cx="1236" cy="626" r="6" fill="#F2C94C" stroke="#F2C94C" stroke-width="2"/>
+<text class="v" x="1224" y="630" text-anchor="end">TX1</text>
+<path class="wire" stroke="#888" d="M1242 626 H1290"/>
+<text class="s" x="1296" y="631" text-anchor="start">RS-485</text>
+<text class="t" x="960" y="700">The black ground lead goes to whichever GND pin is free.</text>
+<text class="t" x="960" y="724">A0 and A1 are the fourth and fifth pins from the USB end,</text>
+<text class="t" x="960" y="748">on the side that starts with D13.</text>
+</g>
+</svg>

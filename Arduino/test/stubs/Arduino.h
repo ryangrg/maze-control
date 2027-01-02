@@ -39,11 +39,20 @@ inline uint32_t millis() { return stubMillis; }
 #define WGM12 3
 #define WGM13 4
 #define OCIE1A 1
+#define TOIE1 0
 #define OCF1A 1
 // Bits of Timer2's registers.
 #define WGM21 1
 #define CS22 2
 #define OCIE2A 1
+// Bits of the analog converter's registers.
+#define REFS0 6
+#define ADEN 7
+#define ADSC 6
+#define ADIE 3
+#define ADPS2 2
+#define ADPS1 1
+#define ADPS0 0
 
 // A flag register: writing a 1 to a bit clears it.
 struct StubFlags {
@@ -72,6 +81,9 @@ struct StubBoard {
   uint8_t timsk2 = 0;
   uint8_t ocr2a = 0;
   uint8_t tcnt2 = 0;
+  uint8_t admux = 0;
+  uint8_t adcsra = 0;
+  uint16_t adc = 0;  // the result of the last conversion, set by a test
 };
 extern StubBoard stubBoard;
 
@@ -119,6 +131,11 @@ extern StubPortB PORTB;
 #define OCR2A stubBoard.ocr2a
 #define TCNT2 stubBoard.tcnt2
 #define TIMER2_COMPA_vect stubTimer2CompareA
+#define ADMUX stubBoard.admux
+#define ADCSRA stubBoard.adcsra
+#define ADC stubBoard.adc
+#define TIMER1_OVF_vect stubTimer1Overflow
+#define ADC_vect stubAdcDone
 #define ISR(vector) void vector()
 
 #endif

@@ -58,7 +58,7 @@ class BarrierWindow(QWidget):
         self.pwm = self.number(255, 0, 255)
         self.up_ms = self.number(1000, 0, 9000)
         self.down_ms = self.number(1000, 0, 9000)
-        self.step_ms = self.number(3, 1, 50)
+        self.ramp_ms = self.number(310, 20, 5000)
         self.end_ms = self.number(300, 0, 2000)
         self.status = QLabel('')
         self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -77,7 +77,7 @@ class BarrierWindow(QWidget):
             ('Max PWM (0 to 255)', self.pwm),
             ('Up: middle time (ms)', self.up_ms),
             ('Down: middle time (ms)', self.down_ms),
-            ('Ramp step (ms)', self.step_ms),
+            ('Ramp time (ms)', self.ramp_ms),
             ('End time (ms)', self.end_ms),
         )
         for row, (name, box) in enumerate(rows):
@@ -113,7 +113,7 @@ class BarrierWindow(QWidget):
 
     def stroke(self, command: int, middle: QSpinBox) -> None:
         """Send one raise or lowering with the values in the window."""
-        values = [command, self.pwm.value(), middle.value(), self.step_ms.value()]
+        values = [command, self.pwm.value(), middle.value(), self.ramp_ms.value()]
         self.send(lambda: self.board.write_many(REG_COMMAND, [*values, self.end_ms.value()]))
 
     def stop(self) -> None:

@@ -69,7 +69,7 @@ One list for all boards, so a number never has two meanings.
 | 5 | Syringe empty | Pump |
 | 6 | A button is held | Pump |
 | 7 | Stopped by the maximum time | Barrier, pump |
-| 8 | Blocked (reserved for current sensing) | Barrier |
+| 8 | Blocked: the current stayed at or above the jam level | Barrier |
 | 9 | Saved settings damaged, defaults in use | All |
 | 10 | Baud trial not saved in time, the stored rate is back in force | All |
 
@@ -89,7 +89,8 @@ Neither is counted, and neither is a fault.
 | 14 | CRC-8 of addresses 6 to 13 | All |
 | 15 to 16 | Saved board ID, 1 to 247, and its complement | All |
 | 17 to 20 | Travel between the two sensors in units of 16 steps (`uint16_t`, low byte first), then its complement | Pump. Empty on the others. |
-| 21 and up | Free | |
+| 21 to 32 | Saved current-sensing values: layout version, registers 10 to 14 (`uint16_t` each, low byte first), check byte | Barrier. Empty on the others. |
+| 33 and up | Free | |
 
 **Saved board ID** (Ryan, 2026-12-31). One build serves every board of a type. A board with no
 saved ID answers at ID 1, the default of every sketch, so only one such board may be on a bus.
@@ -208,11 +209,11 @@ other than D0, D1 and D2.
 | | Barrier | Pump | Lights |
 |---|---|---|---|
 | Boards | 16 | 4 | 1 |
-| Command registers | 0 to 6, the last stroke's time in 7 | 0 to 4, 8 and 13, settings in 12, 17 and 18, results in 5 to 7 and 9 to 11, position in 14 and 15, travel in 16, inputs in 19, coils 0 and 1 | 0 and 1, PWM frequency in 2 |
+| Command registers | 0 to 6, the last stroke's time in 7, current sensing in 8 to 16, the barrier's place in 17 | 0 to 4, 8 and 13, settings in 12, 17 and 18, results in 5 to 7 and 9 to 11, position in 14 and 15, travel in 16, inputs in 19, coils 0 and 1 | 0 and 1, PWM frequency in 2 |
 | Timer0 | `millis()` | `millis()` | `millis()` |
 | Timer1 | PWM on D9 and D10 | Step pulses on D9 | PWM on D9 and D10 |
 | Timer2 | Motion interrupt, 1 kHz | Free (v2: motion interrupt, 20 kHz) | Free |
-| Pins | D7 to D10, later A0 and A1 | D8, D9, A0 to A4 | D9, D10 |
+| Pins | D7 to D10, A0 and A1 | D8, D9, A0 to A4 | D9, D10 |
 | Supply on VIN | 12 V, from the motor supply | 12 V, from the pump's 12 V rail | 12 V, from the lights' supply |
 | Maximum time | Stroke | Delivery | None |
 
@@ -286,8 +287,9 @@ ms.
 - Register 0 takes 1 raise, 2 lower, 3 stop, 5 set the cycle count from register 6, 6 and 7
   simulate with the built-in LED. Only register 0 goes back to 0. Registers 1 to 4 keep their
   values, as before. New: register 7 holds the time of the last stroke in ms.
-- Refused with error 3: a max PWM above 255, a deceleration step of 0 when there is a ramp,
-  and a stroke longer than the compiled maximum. The old sketch took all three.
+- Refused with error 3: a max PWM above 255, a deceleration step of 0 when there is a ramp
+  (from version 3: a ramp time below 20 ms), and a stroke longer than the compiled maximum.
+  The old sketch took all three.
 - The compiled maximum stroke is 10 s, provisional (`firmware_standard.md`, section 12). The
   interrupt also stops a stroke that still runs at that time, with fault 7. A stroke that was
   accepted cannot reach it, so the guard is for the current sensing to come.
@@ -295,14 +297,109 @@ ms.
   counted, and a stopped lowering adds no cycle.
 - The cycle count stays in EEPROM cells 0 to 3 as a signed 32-bit number. Four unwritten
   cells count as 0, where the old sketch showed 65,535. Register 5 shows the low 16 bits.
-- A0 and A1 are not read. The current sensing proposed for them is drawn in
-  `hardware/barrier/schematic_current_sense.svg`. The board as built is in `schematic.svg`.
+- Version 1 did not read A0 and A1. The current sensing for them is drawn in
+  `hardware/barrier/schematic_current_sense.svg`, and version 2 reads them (below). The
+  board as built is in `schematic.svg`.
 - On the bench board, over USB, the registers behaved as designed and a simulated stroke of
   1000 ms lasted 1000 ms by the board's count (2026-12-31, `rig_facts.md`, section 3.3;
   `bench.py barrier`, `stroke` and `stop`). Through RS-485 it raised and lowered the bench
   actuator and answered the bus during every stroke. **Open**: at one power-up several
   registers held wrong values and two strokes did not move the rod, which has not been
   reproduced (same section).
+
+**Current sensing, built in and off until it is turned on** (Ryan, 2027-01-01: one flash for
+every barrier board, and the sensing switched on over the bus when a board gets its circuit).
+Version 2 of the barrier sketch, and version 3 for the end of the travel (below). Version 3
+passes 38 unit tests on a computer and compiles to 18,568 bytes (version 4: 40 tests, 18,650 bytes). Version 2 ran on the bench
+board with the sensing off (`rig_facts.md`, section 3.3). **Not done**: any run of version 3
+on a board, and any stroke with the sensing on.
+- A0 (R_IS) and then A1 (L_IS) are read once in every PWM period (2 ms), starting at the
+  centre of the PWM's on-pulse: Timer1's overflow interrupt starts the first conversion and
+  the converter's interrupt starts the second, so nothing waits. The driver reports the
+  current only while its upper switch is on, so a reading taken there is the motor's current
+  at any PWM value, and the circuit needs no filter for the PWM (Ryan, 2027-01-01, asked
+  whether resistors alone would do). Each reading is smoothed over about 8 samples (16 ms).
+  Registers 8 and 9 show both, in counts of 5 V / 1024, with the sensing on or off, so a new
+  circuit can be checked over the bus before it is trusted.
+- Register 10 turns the sensing on (1) or off (0, the start value). With it off the current
+  changes nothing, which a board with no circuit needs, because its A0 and A1 float.
+- With it on, a check uses the reading of the driven side only: L_IS for a raise, R_IS for a
+  lowering (version 3, see "The end of travel by a fall of the current" below; version 2
+  used the larger of the two readings against a fixed end level). A fall of the current by
+  the fall value (register 11) within 64 ms, held for the hold time (13), ends the stroke as
+  completed: the actuator's limit switch has opened. This check runs only in the ramp and
+  the end time. A current at or above the jam level (12) for the hold time stops the stroke
+  with fault 8, and this check does not run during the blank time (14) from the stroke's
+  start. A value of 0 turns its check off. Neither check runs during a simulation.
+- Start values: fall 0, jam level 0, hold time 20 ms, blank time 150 ms. Ranges: fall and jam
+  level 0 to 1023, hold time 1 to 1000 ms, blank time 0 to 5000 ms. The hold time has to be
+  shorter than the 64 ms window for the fall check to end a stroke. All are **provisional**.
+- Registers 10 to 14 hold from the next stroke. A change during a stroke is refused with
+  error 1 and a value out of range with error 3, and the register gets its value back. An
+  accepted change clears neither an error nor a fault. Command 8 in register 0 saves the
+  five values in EEPROM cells 21 to 32. A board with nothing saved, or with damaged cells,
+  starts with the sensing off and reports no error for it.
+- Register 15 holds the largest current of the last stroke, noted with the sensing on or off.
+  Register 16 tells how the last stroke ended: 1 its time, 2 the fall of the current, 3 a
+  stop, 4 the jam level, 5 the longest time.
+- **Inferred**, not measured: both conversions (0.1 ms each) fit inside the shortest
+  on-pulse of a ramp, 0.55 ms at a PWM value of 70. A capacitor at the pin must be small
+  enough for the voltage to settle within the first part of the pulse: 100 nF with the 2 kΩ
+  to ground settles in about 0.2 ms. To be looked at on the bench with the circuit.
+- The jam level is per board, because the driver's current ratio differs widely from chip to
+  chip (`rig_facts.md`, section 3.3).
+
+**The end of travel by a fall of the current** (Ryan, 2027-01-01, after the first traces on
+the bench, `rig_facts.md` section 3.3). Version 3 of the barrier sketch.
+- What the traces showed: with the driver on and the motor stopped, each sense line rests at
+  62 to 77 counts and not at 0, and the resting value differs between the two lines. Ryan
+  expects it to differ between boards and to drift with temperature, so a fixed end level
+  would need a calibration that does not stay true. During the ramp the driven side's
+  reading rises (to 125 to 160 counts on a raise), and at the limit switch it falls to the
+  resting value within about 30 ms.
+- Decision (Ryan): no check in the middle of the stroke, at full power. The stroke is tuned
+  by its times so that the rod reaches the limit switch while it decelerates. The board
+  looks for the fall from the start of the ramp to the end of the end time, and it ends the
+  stroke at once when it sees one. Ryan's start value for the deceleration is about 250 ms. The end time
+  (register 4, sent with every stroke) is the time-out: a stroke with no fall ends when it is
+  over, as without sensing. A worn barrier can be given a longer end time by the program.
+- The check compares the driven side's reading with its own highest value of the last 64 ms
+  (eight values, one kept every 8 ms, from the start of the stroke). It needs no resting
+  value, so nothing is calibrated and drift does not matter.
+- A stroke whose rod reaches the limit switch before the ramp, at full power, has no fall
+  left to see and ends by its time.
+
+**The ramp is set by its time** (Ryan, 2027-01-01: every barrier will be tuned, and tuning by
+times is easier than by a step). Version 3 of the barrier sketch.
+- Register 3 is the ramp time in ms: how long the PWM takes to go from the max PWM down to
+  the floor plus 1. The old sketch and versions 1 and 2 took the time at each PWM value, so
+  a ramp lasted that step multiplied by the number of values (155 for a raise from 255, 185
+  for a lowering), and only multiples of 155 or 185 ms could be had.
+- The PWM still goes down one value at a time, evenly over the ramp time. A ramp time that
+  is the old step multiplied by the number of values gives the same stroke as before, ms for
+  ms. A stroke lasts middle time + ramp time + end time.
+- A stroke with a ramp and a ramp time below 20 ms is refused with error 3. **Inferred**
+  reason for the limit: a program that still sends the old step (1 to 5) would otherwise get
+  a ramp of a few ms, which is a sudden stop at the end of the travel. So the control
+  program's stroke values have to change to ramp times when a board gets version 3.
+- The two floors stay as they are, 100 for a raise and 70 for a lowering, so a barrier is
+  tuned by three times for each direction: middle, ramp and end (the time-out).
+
+**Where the barrier is, in register 17** (Ryan, 2027-01-01: the control program has to be able
+to poll a board after a raise or a lowering and see whether the barrier is moving up, moving
+down, at the top or at the bottom). Version 4 of the barrier sketch.
+- The board has no input that tells where the rod is. The actuator's limit switches only cut
+  its motor. So register 17 reports what the board can know: 0 not known, 1 up, 2 down, 3 up
+  by the stroke's time only, 4 down by the stroke's time only.
+- 1 and 2 are set when a stroke ended by the fall of the current, which shows that the rod
+  reached the limit switch. 3 and 4 are set when a stroke ended by its time, which is every
+  stroke of a board with the sensing off.
+- It is 0 from a restart, from the start of a stroke until its end, and after a stop or a
+  fault. A simulation does not change it. It is not kept in the EEPROM.
+- A poll reads the state (register 20: 1 raising, 2 lowering, 0 idle, 100 fault) for the
+  movement and register 17 for the place.
+- Saved values of version 2 (layout 1) are not read by version 3 (layout 2), because the
+  meaning of register 11 changed. The board then starts with the sensing off.
 
 The pump's v2 sketch calls the AccelStepper library, which uses floating-point arithmetic, from an
 interrupt every 50 us. **Inferred**: a call that makes a step takes longer than 50 us. The proposed

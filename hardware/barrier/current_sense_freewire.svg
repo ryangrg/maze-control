@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 760" font-family="Helvetica, Arial, sans-serif">
+  <title>Barrier current sensing, wired in the leads with no board</title>
+  <style>
+    .wire { stroke: #222; stroke-width: 3; fill: none; }
+    .leg { stroke: #777; stroke-width: 2; fill: none; }
+    .res { fill: #6FA8DC; stroke: #1F4E79; stroke-width: 1.5; }
+    .cap { fill: #C8553D; stroke: #7A2E1F; stroke-width: 1.5; }
+    .joint { fill: #E0A800; stroke: #222; stroke-width: 1.5; }
+    .pin { fill: #fff; stroke: #222; stroke-width: 2; }
+    .t { font-size: 15px; fill: #111; }
+    .b { font-size: 15px; fill: #111; font-weight: bold; }
+    .s { font-size: 13px; fill: #444; }
+    .h { font-size: 20px; fill: #111; font-weight: bold; }
+    .v { font-size: 13px; fill: #fff; font-weight: bold; }
+  </style>
+  <rect width="900" height="760" fill="#fff"/>
+  <text class="h" x="30" y="36">Current sensing wired in the leads, no board</text>
+  <text class="s" x="30" y="58">Four 2 kΩ resistors and two 104 capacitors. Three soldered joints (yellow dots).</text>
+
+  <!-- column headings -->
+  <text class="b" x="30" y="100">Driver header</text>
+  <text class="b" x="760" y="100">Nano</text>
+
+  <!-- channel 1: R_IS to A0 -->
+  <rect class="pin" x="30" y="135" width="110" height="34" rx="4"/>
+  <text class="t" x="40" y="157">pin 5  R_IS</text>
+  <path class="wire" d="M140 152 H300"/>
+  <path class="leg" d="M300 152 H400"/>
+  <rect class="res" x="400" y="138" width="110" height="28" rx="8"/>
+  <text class="v" x="455" y="157" text-anchor="middle">R1  2 kΩ</text>
+  <path class="leg" d="M510 152 H580"/>
+  <path class="wire" d="M580 152 H760"/>
+  <rect class="pin" x="760" y="135" width="110" height="34" rx="4"/>
+  <text class="t" x="800" y="157">A0</text>
+
+  <!-- R3 and C1 down to ground -->
+  <path class="leg" d="M300 152 L262 185 V195"/>
+  <rect class="res" x="248" y="195" width="28" height="90" rx="8"/>
+  <text class="v" transform="translate(267 240) rotate(-90)" text-anchor="middle">R3  2 kΩ</text>
+  <path class="leg" d="M262 285 V300 L300 340"/>
+  <path class="leg" d="M300 152 L338 185 V215"/>
+  <circle class="cap" cx="338" cy="240" r="25"/>
+  <text class="v" x="338" y="245" text-anchor="middle">104</text>
+  <text class="s" x="372" y="236">C1</text>
+  <path class="leg" d="M338 265 V300 L300 340"/>
+
+  <!-- ground joint and lead -->
+  <path class="wire" d="M300 340 H760"/>
+  <rect class="pin" x="760" y="323" width="110" height="34" rx="4"/>
+  <text class="t" x="790" y="345">GND</text>
+  <text class="s" x="470" y="330">ground lead (black)</text>
+
+  <!-- channel 2: L_IS to A1 -->
+  <path class="leg" d="M300 340 L262 380 V395"/>
+  <rect class="res" x="248" y="395" width="28" height="90" rx="8"/>
+  <text class="v" transform="translate(267 440) rotate(-90)" text-anchor="middle">R4  2 kΩ</text>
+  <path class="leg" d="M262 485 V495 L300 528"/>
+  <path class="leg" d="M300 340 L338 380 V415"/>
+  <circle class="cap" cx="338" cy="440" r="25"/>
+  <text class="v" x="338" y="445" text-anchor="middle">104</text>
+  <text class="s" x="372" y="436">C2</text>
+  <path class="leg" d="M338 465 V495 L300 528"/>
+
+  <rect class="pin" x="30" y="511" width="110" height="34" rx="4"/>
+  <text class="t" x="40" y="533">pin 6  L_IS</text>
+  <path class="wire" d="M140 528 H300"/>
+  <path class="leg" d="M300 528 H400"/>
+  <rect class="res" x="400" y="514" width="110" height="28" rx="8"/>
+  <text class="v" x="455" y="533" text-anchor="middle">R2  2 kΩ</text>
+  <path class="leg" d="M510 528 H580"/>
+  <path class="wire" d="M580 528 H760"/>
+  <rect class="pin" x="760" y="511" width="110" height="34" rx="4"/>
+  <text class="t" x="800" y="533">A1</text>
+
+  <!-- joints -->
+  <circle class="joint" cx="300" cy="152" r="9"/>
+  <circle class="joint" cx="300" cy="340" r="9"/>
+  <circle class="joint" cx="300" cy="528" r="9"/>
+  <circle class="joint" cx="580" cy="152" r="6"/>
+  <circle class="joint" cx="580" cy="528" r="6"/>
+  <text class="s" x="180" y="140">joint 1</text>
+  <text class="s" x="180" y="330">ground joint</text>
+  <text class="s" x="180" y="552">joint 2</text>
+
+  <!-- notes -->
+  <text class="b" x="30" y="600">How to build it</text>
+  <text class="t" x="30" y="624">1. Joint 1: twist together the lead from pin 5, one leg of R3, one leg of C1 and one leg of R1. Solder.</text>
+  <text class="t" x="30" y="646">2. Joint 2: the same with the lead from pin 6, R4, C2 and R2.</text>
+  <text class="t" x="30" y="668">3. Ground joint: twist the four free legs of R3, C1, R4 and C2 with the black lead. Solder.</text>
+  <text class="t" x="30" y="690">4. Solder a lead to the free leg of R1 (to A0) and of R2 (to A1). Cover every bare leg with heat-shrink or tape.</text>
+  <text class="s" x="30" y="716">GND: the Nano's free GND pin, or spliced into the black lead that is already on driver pin 8. Both are the same ground.</text>
+  <text class="s" x="30" y="736">Meter check before plugging in: joint 1 to ground and joint 2 to ground read about 2 kΩ. Each A0 / A1 lead to its joint reads 2 kΩ.</text>
+</svg>

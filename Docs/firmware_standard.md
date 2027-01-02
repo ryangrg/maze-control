@@ -182,9 +182,9 @@ The bus code must not use Timer1 or Timer2, because the boards use them differen
 
 | Step | What it proves | Today |
 |---|---|---|
-| Format (`clang-format`) | Layout | `Arduino/.clang-format`. Run by hand. |
-| Static analysis (`pio check`, which runs `cppcheck`) | Common C++ mistakes | `pio check -d Arduino -e bus_test`. Run by hand. |
-| Unit tests on a computer | The logic of `MazeBus.h`, against stand-ins for the libraries | `pio test -d Arduino -e native`, 42 tests, 43 of the pump sketch against a model of Timer1, 12 of the lights sketch and 17 of the barrier sketch |
+| Format (`clang-format`) | Layout | `Arduino/.clang-format`. Run by `checks/check.sh`, and so before every commit (Ryan, 2027-01-01). `checks/check.sh --fix` applies it. |
+| Static analysis (`pio check`, which runs `cppcheck`) | Common C++ mistakes | `pio check -d Arduino` for the four builds. Run by `checks/check.sh`, which fails on a finding of medium or high weight. |
+| Unit tests on a computer | The logic of `MazeBus.h`, against stand-ins for the libraries | `pio test -d Arduino -e native`, 42 tests, 43 of the pump sketch against a model of Timer1, 12 of the lights sketch and 40 of the barrier sketch. Run by `checks/check.sh`. The three firmware steps add about 40 s. They run only when a file under `Arduino/src`, `lib` or `test`, `platformio.ini` or `.clang-format` differs from the last commit, or with `checks/check.sh --firmware`. When they run, a missing `clang-format` or PlatformIO fails the check (Ryan, 2027-01-01). |
 | Compile with all warnings, none allowed in our code | It builds for the Nano | `pio run -d Arduino`, with `-Wall -Wextra` on our code. Warnings do not yet fail the build. `checks/firmware_check.sh` builds only v2. |
 | Memory report | At least 500 bytes of RAM free after global variables | Printed, no limit set |
 | Bench test on one board | Timing, motion, faults and bus behaviour | New script in `Arduino/bench/`, not yet written |

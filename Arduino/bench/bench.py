@@ -21,13 +21,20 @@ maze: it changes a board's baud rate and sends damaged frames on purpose.
 from __future__ import annotations
 
 import argparse
+import csv
+import statistics
 import struct
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
+import matplotlib
 import serial
 from serial.tools import list_ports
+
+matplotlib.use('Agg')
+from matplotlib import pyplot  # noqa: E402
 
 REG_STATE = 20
 REG_RESPONSE_TIMEOUT_MS = 29
@@ -83,6 +90,13 @@ PWM_REFUSED = (0, 2, 2001)
 REG_COMMAND = 0
 REG_CYCLE_COUNT = 5
 REG_LAST_STROKE_MS = 7
+REG_CURRENT_R = 8  # registers 8 to 16: the current sensing, from version 2 of the sketch
+REG_SENSING = 10
+REG_PEAK = 15
+COMMAND_SAVE_SENSING = 8
+SENSING_NAMES = ('sensing', 'fall', 'jam level', 'hold time (ms)', 'blank time (ms)')
+ENDED_BY = ('no stroke yet', 'its time', 'the fall of the current', 'a stop', 'the jam level')
+VOLTS_PER_COUNT = 5 / 1024
 COMMAND_RAISE = 1
 COMMAND_LOWER = 2
 COMMAND_STOP = 3
@@ -90,12 +104,16 @@ COMMAND_SIMULATE_RAISE = 6
 COMMAND_UNKNOWN = 4  # a number the sketch has no command for
 STATE_IDLE = 0
 STATE_FAULT = 100  # this state and above mean a fault
+SENSING_VERSION = 2  # the first version of the barrier sketch with current sensing
 ERROR_BUSY = 1
 ERROR_UNKNOWN = 2
 SIMULATED_MIDDLE_MS = 600
 SIMULATED_END_MS = 400
 STROKE_POLL_S = 0.02
 STROKE_WAIT_S = 12.0  # longer than the sketch's longest stroke, 10 s
+TRACE_AFTER_S = 0.5  # how long a trace goes on after its stroke
+TRACE_RUNNING_MS = (300, 800)  # the part of a trace taken as the motor running
+TRACE_MIN_DROP = 8  # counts the driven line must fall by to count as the motor stopping
 
 SILENCE_S = 0.010  # between two exchanges, as the control program keeps
 ANSWER_TIMEOUT_S = 0.25
@@ -367,24 +385,154 @@ def show_stroke_result(board: Board, seen_s: float | None) -> None:
     print(f'  ended after {seen} as seen from here, {lasted_ms} ms by the board (register 7)')
     print(f'  state {state}, completed {completed}, refused {refused}, last error {error}')
     print(f'  cycle count {cycles}')
+    if board.read(REG_STATE + 5, 1)[0] >= SENSING_VERSION:
+        peak, ended_by = board.read(REG_PEAK, 2)
+        reason = ENDED_BY[ended_by] if ended_by < len(ENDED_BY) else 'the longest time'
+        print(f'  peak current {peak} counts ({peak * VOLTS_PER_COUNT:.2f} V), ended by {reason}')
 
 
-def run_stroke(board: Board, direction: str, pwm: int, middle: int, step: int, end: int) -> None:
+def show_sensing(board: Board) -> None:
+    """Print the two current readings and the sensing values, registers 8 to 14."""
+    right, left = board.read(REG_CURRENT_R, 2)
+    print(f'  R_IS (A0) {right} counts, {right * VOLTS_PER_COUNT:.2f} V')
+    print(f'  L_IS (A1) {left} counts, {left * VOLTS_PER_COUNT:.2f} V')
+    values = board.read(REG_SENSING, 4) + board.read(REG_SENSING + 4, 1)
+    for name, value in zip(SENSING_NAMES, values, strict=True):
+        print(f'  {name:16} {value}')
+
+
+def set_sensing(board: Board, values: list[int | None], save: bool) -> None:
+    """Write the sensing values that are given, show the result, and save it if asked.
+
+    values holds registers 10 to 14 in order, None for one to leave alone. The board refuses
+    a value out of range and gives the register its old value back.
+    """
+    current = board.read(REG_SENSING, 4) + board.read(REG_SENSING + 4, 1)
+    wanted = [old if new is None else new for old, new in zip(current, values, strict=True)]
+    if wanted != current:
+        board.write_many(REG_SENSING, wanted)
+        time.sleep(0.05)
+        error = board.read(REG_STATE + 3, 1)[0]
+        if error:
+            print(f'  refused with error {error}')
+    if save:
+        board.write(REG_COMMAND, COMMAND_SAVE_SENSING)
+        time.sleep(0.1)
+        print('  saved in the EEPROM')
+    show_sensing(board)
+
+
+def run_stroke(board: Board, direction: str, pwm: int, middle: int, ramp: int, end: int) -> None:
     """Raise or lower the barrier once, as the control program does, and follow it.
 
     The five registers go in one request. THE MOTOR MOVES: keep clear of the actuator.
     """
     command = COMMAND_RAISE if direction == 'up' else COMMAND_LOWER
     floor = 100 if direction == 'up' else 70
-    expected = middle + (max(pwm - floor, 0) * step + end if pwm > floor else 0)
-    print(f'  {direction}: max PWM {pwm}, middle {middle} ms, step {step} ms, end {end} ms')
+    expected = middle + (ramp + end if pwm > floor else 0)
+    print(f'  {direction}: max PWM {pwm}, middle {middle} ms, ramp {ramp} ms, end {end} ms')
     print(f'  the stroke should last {expected} ms')
-    board.write_many(REG_COMMAND, [command, pwm, middle, step, end])
+    board.write_many(REG_COMMAND, [command, pwm, middle, ramp, end])
     state, _, _, error = board.read(REG_STATE, 4)
     if state != command:
         print(f'  not started: state {state}, last error {error}')
         return
     show_stroke_result(board, follow_stroke(board))
+
+
+def show_motor_stop(rows: list[tuple[float, int, int, int]], column: int) -> None:
+    """Print when the driven side's current fell from its running level to its resting level.
+
+    column is the driven line's place in a row. The running level is the median between
+    TRACE_RUNNING_MS, the resting level the last reading with the board still busy.
+    """
+    busy = [row for row in rows if row[3] != STATE_IDLE and row[3] < STATE_FAULT]
+    low, high = TRACE_RUNNING_MS
+    running_rows = [row[column] for row in busy if low <= row[0] <= high]
+    if not running_rows:
+        print('  too few samples to find where the motor stopped')
+        return
+    running = statistics.median(running_rows)
+    resting = busy[-1][column]
+    if running - resting < TRACE_MIN_DROP:
+        # a stroke that the board ended at the fall has no resting sample with the board busy
+        print(f'  the driven side read {resting} counts in the last sample before the end')
+        print(f'  ({running:.0f} at full power): the stop is not in these samples')
+        return
+    middle = (running + resting) / 2
+    before = busy[0][0]
+    for row in busy:
+        if row[0] > low and row[column] < middle:
+            print(f'  running {running:.0f} counts, resting {resting}')
+            print(f'  the motor stopped between {before:.0f} and {row[0]:.0f} ms')
+            return
+        before = row[0]
+
+
+def trace_at_rate(board: Board, rate: int, stroke: list[int], folder: Path) -> None:
+    """Run trace_stroke, in a baud trial at rate if rate is not 0. THE MOTOR MOVES.
+
+    The trial is ended afterwards. If that fails, the board returns by itself when its trial
+    time is up.
+    """
+    if not rate:
+        trace_stroke(board, stroke, folder)
+        return
+    home = BAUD_RATES[board.read(REG_BAUD, 1)[0]]
+    board.write(REG_BAUD_TRIAL, BAUD_CODES[rate])
+    board.set_rate(rate)
+    try:
+        trace_stroke(board, stroke, folder)
+    finally:
+        board.write(REG_BAUD_TRIAL, 0)
+        board.set_rate(home)
+
+
+def trace_stroke(board: Board, stroke: list[int], folder: Path) -> None:
+    """Run one stroke, poll the two current readings during it, and save a table and a plot.
+
+    stroke holds the command, max PWM, middle time, ramp time and end time. Each poll reads
+    registers 8 to 20 in one request, which gives both readings and the state. The time of a
+    sample is this computer's, taken when its answer arrives. The polling goes on for
+    TRACE_AFTER_S after the stroke, to show the current falling. THE MOTOR MOVES.
+    """
+    board.write_many(REG_COMMAND, stroke)
+    start = time.monotonic()
+    rows: list[tuple[float, int, int, int]] = []
+    ended: float | None = None
+    while time.monotonic() - start < STROKE_WAIT_S:
+        values = board.read(REG_CURRENT_R, REG_STATE - REG_CURRENT_R + 1)
+        now = time.monotonic() - start
+        state = values[-1]
+        rows.append((round(now * 1000, 1), values[0], values[1], state))
+        if ended is None and (state == STATE_IDLE or state >= STATE_FAULT):
+            ended = now
+        if ended is not None and now - ended > TRACE_AFTER_S:
+            break
+    show_stroke_result(board, ended)
+    show_motor_stop(rows, 2 if stroke[0] == COMMAND_RAISE else 1)
+    print(f'  {len(rows)} samples, {len(rows) / rows[-1][0] * 1000:.0f} a second')
+    folder.mkdir(parents=True, exist_ok=True)
+    name = time.strftime('%Y%m%d_%H%M%S') + ('_up' if stroke[0] == COMMAND_RAISE else '_down')
+    with (folder / f'{name}.csv').open('w', newline='') as table:
+        writer = csv.writer(table)
+        writer.writerow(['ms', 'r_is_counts', 'l_is_counts', 'state'])
+        writer.writerows(rows)
+    times = [row[0] for row in rows]
+    figure, axes = pyplot.subplots(figsize=(9, 4.5))
+    axes.plot(times, [row[1] for row in rows], marker='.', label='R_IS (A0)')
+    axes.plot(times, [row[2] for row in rows], marker='.', label='L_IS (A1)')
+    if ended is not None:
+        axes.axvline(ended * 1000, color='gray', linestyle='--', label='programmed stroke ended')
+    axes.set_xlabel('ms from the command')
+    axes.set_ylabel('counts (4.9 mV each)')
+    axes.set_title(f'{name}: max PWM {stroke[1]}, middle {stroke[2]} ms, ramp {stroke[3]} ms')
+    axes.legend()
+    axes.grid(alpha=0.3)
+    figure.tight_layout()
+    figure.savefig(folder / f'{name}.png', dpi=130)
+    pyplot.close(figure)
+    print(f'  saved {folder / name}.csv and .png')
 
 
 def stop_barrier(board: Board) -> None:
@@ -585,16 +733,28 @@ def main() -> int:
             'barrier',
             'stroke',
             'stop',
+            'trace',
+            'sense',
         ),
     )
     parser.add_argument('--direction', choices=('up', 'down'), default='up', help='stroke')
     parser.add_argument('--pwm', type=int, default=255, help='stroke: the max PWM, 0 to 255')
     parser.add_argument('--middle', type=int, default=300, help='stroke: ms at the max PWM')
-    parser.add_argument('--step', type=int, default=1, help='stroke: ms for each ramp step')
+    parser.add_argument('--ramp', type=int, default=310, help='stroke: ms of the ramp')
     parser.add_argument('--end', type=int, default=300, help='stroke: ms at the last PWM value')
     parser.add_argument('--id', type=int, default=0, help='setid: the new Modbus number')
     parser.add_argument('--rate', type=int, choices=sorted(BAUD_CODES), default=57600)
     parser.add_argument('--save', action='store_true', help='trial: save, then restore defaults')
+    parser.add_argument('--sensing', type=int, choices=(0, 1), help='sense: 1 on, 0 off')
+    parser.add_argument('--fall', type=int, help='sense: counts, 0 for no check')
+    parser.add_argument('--jam-level', type=int, help='sense: counts, 0 for no check')
+    parser.add_argument('--hold', type=int, help='sense: ms a level must hold')
+    parser.add_argument('--blank', type=int, help='sense: ms with no check from the start')
+    parser.add_argument('--keep', action='store_true', help='sense: save the values')
+    parser.add_argument(
+        '--fast', type=int, choices=sorted(BAUD_CODES), default=0, help='trace: baud'
+    )
+    parser.add_argument('--out', default='Arduino/bench/traces', help='trace: folder for files')
     args = parser.parse_args()
     try:
         board = Board(args.port, args.node, args.settle)
@@ -610,9 +770,26 @@ def main() -> int:
         'setid': lambda: set_board_id(board, args.id),
         'barrier': lambda: test_barrier(board),
         'stroke': lambda: run_stroke(
-            board, args.direction, args.pwm, args.middle, args.step, args.end
+            board, args.direction, args.pwm, args.middle, args.ramp, args.end
         ),
         'stop': lambda: stop_barrier(board),
+        'trace': lambda: trace_at_rate(
+            board,
+            args.fast,
+            [
+                COMMAND_RAISE if args.direction == 'up' else COMMAND_LOWER,
+                args.pwm,
+                args.middle,
+                args.ramp,
+                args.end,
+            ],
+            Path(args.out),
+        ),
+        'sense': lambda: set_sensing(
+            board,
+            [args.sensing, args.fall, args.jam_level, args.hold, args.blank],
+            args.keep,
+        ),
         'cut': lambda: test_cut_frame(board),
     }
     try:

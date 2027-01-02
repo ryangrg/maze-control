@@ -25,7 +25,7 @@ has not moved an actuator yet.
 | `src/bus_test/` | The test sketch for `MazeBus`: a board with no hardware of its own |
 | `src/lights/` | The light board's sketch |
 | `src/pump/` | The syringe pumps' sketch. Its wiring is in `hardware/syringe_pump/schematic.svg`. |
-| `src/barrier/` | The barriers' sketch, timed by an interrupt, with no current sensing yet. Not yet run on a board |
+| `src/barrier/` | The barriers' sketch, timed by an interrupt. Versions 1 and 2 ran on the bench board. Version 2 adds current sensing that is off until register 10 turns it on. Version 3 ends a stroke when the current falls at the end of the travel and takes the ramp as a time, and has not run on a board |
 | `bench/` | Bench tests for one board on an RS-485 adapter or the Nano's USB: `bench.py` on the command line, `bench_qt.py` as a window (PyQt6 or PyQt5), `bench_gui.py` as a page in the browser |
 | `test/` | Unit tests of `MazeBus`, of the lights sketch and of the pump sketch that run on a computer, and stand-ins for the Arduino libraries |
 | `legacy/` | The sketches the maze runs today, an earlier draft, and the v2 rewrite of 2026-12-23 |
@@ -60,3 +60,35 @@ Give it its ID over USB right after the upload, before it joins the bus:
 The second command flashes the board on USB. The last runs the unit tests on this computer. Unplug the board's VIN lead and its D0 and D1 leads
 first (`Docs/firmware_standard.md`, section 11). If the upload fails on a Nano with the new
 bootloader, set `board = nanoatmega328new` in `platformio.ini`.
+
+## Tuning a barrier's stroke from its current
+
+For a barrier board with the current sensing circuit (`hardware/barrier/`). First done on the
+bench on 2027-01-01 with an actuator that carried no barrier, so every number from that day
+(`Docs/rig_facts.md`, section 3.3) has to be measured again on the rig, with the barrier
+mounted. The times and the current change with the load.
+
+`PORT` is the RS-485 adapter and `N` the board's ID. Every step moves the barrier. Leave a
+few seconds between strokes.
+
+1. Check the circuit at rest. Both lines read 0 with the motor off:
+   `python Arduino/bench/bench.py --port PORT --node N sense`
+2. Measure the travel time at full power, with the sensing off. Use a middle time longer
+   than the travel, so the rod reaches its limit switch at full power:
+   `python Arduino/bench/bench.py --port PORT --node N trace --fast 115200 --direction up --middle 2000 --ramp 155`
+   and the same with `--direction down`. The command prints when the motor stopped and saves
+   a table and a plot in `Arduino/bench/traces/`. If both lines read 0 during the stroke, the
+   driver has no power or is not enabled.
+3. Choose the stroke's times. The ramp has to start before the travel time measured in
+   step 2, so that the rod reaches the limit switch in the ramp or in the end time. The
+   stroke takes three times: `--middle`, `--ramp` and `--end`. On the bench a raise with a
+   ramp of 310 ms or more sounded smooth and one of 155 ms sounded sudden. Up to version 2
+   the third value was the time at each PWM value and not the ramp time.
+4. Run the tuned stroke with the trace and read where the motor stopped. Repeat it about 20
+   times in each direction to see how far the stop moves between strokes (about 90 ms on the
+   bench in three lowerings).
+5. Read the fall of the driven side's reading at the stop from the plots, and set the fall
+   value to about half of the smallest one. Then turn the sensing on and save it:
+   `python Arduino/bench/bench.py --port PORT --node N sense --sensing 1 --fall 15 --keep`
+6. Run the tuned stroke again. It should end by the fall of the current, shortly after the
+   motor stops. Set the end time long enough for a slow stroke, because it is the time-out.
