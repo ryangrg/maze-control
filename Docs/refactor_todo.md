@@ -69,7 +69,7 @@ in the sections below.
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
-| T46 | Remove the subject's behavior and the Path Integration types. Every Landmark session type stays | Steps 1 and 3 done 2027-01-01 (`c921a4f`). Final checks passed 2027-01-01 (16 simulation checks, 64 sessions). Open: the Add Subject list of session types | After T6 |
+| T46 | Remove the subject's behavior and the Path Integration types. Every Landmark session type stays | Steps 1 and 3 done 2027-01-01 (`c921a4f`). Final checks passed 2027-01-01 (16 simulation checks, 64 sessions). The Add Subject dialog asks for no session type and a new subject starts at Exposure (Ryan, 2027-01-02), which also ends T70 in the new program | After T6 |
 | T47 | Replay 19 sessions against their recordings | Partly | Explain the time differences in five sessions |
 | T48 | Trial file repeats the last trial's wells | Not started |  |
 | T49 | Saved session and uptime logs | **Done** |  |
@@ -95,7 +95,7 @@ in the sections below.
 | T69 | The E and W cue buttons read 'S CUE OFF' after being switched off | Done 2026-12-23 | Fixed in `main_2s2c_v2`; the frozen programs keep it |
 | T73 | The start delay moves from the subject to the session type | First part done 2026-12-23 | The subject's delay is hidden and not read, every session runs with a delay of 0; taking a delay from the session type is for later |
 | T74 | Decide what the database keeps: the unused subject delay, and a split into an archive and a current database | Cut decided, not built | Ryan 2026-12-23: by subject at the earliest CM entry, all later subjects stay in the current database; goes with T8 |
-| T70 | The Add dialog lists the session type 'None' and refuses it | Not started | The dialog's check covers five of the list's six items; found by T44 |
+| T70 | The Add dialog lists the session type 'None' and refuses it | Ended in `main_2s2c_v2` 2027-01-02: its dialog has no session type list (T46). `main_ryan` keeps the fault | The dialog's check covers five of the list's six items; found by T44 |
 | T71 | Typed values are checked and flagged | Done 2026-12-23 | `mazecontrol/values.py`; fields and parameter tables of `main_2s2c_v2`; Ryan confirmed the limits 2026-12-23 |
 | T66 | Check the free space before a session starts | **Done** | Limit 50 GB by default (`min_free_gb`); a backup drive takes the session after a warning (2026-12-22) |
 | T75 | Heartbeat from the host to the three Pis | Not started | When the host goes silent, the tracker stops its stream and the displays keep the cue |
