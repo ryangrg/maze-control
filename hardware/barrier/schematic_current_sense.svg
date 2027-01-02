@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1417" viewBox="0 0 960 945" role="img">
 <title>Barrier board with current sensing: schematic</title>
-<desc>A 12 V supply feeds the BTS7960 motor driver module and the Arduino Nano's VIN. The Nano is drawn with all 30 pins in the board's order, seen from above with the USB connector at the top. It exchanges data with an RS-485 converter on TX1 and RX0, and its 5V pin feeds the converter and the driver's logic. D10 drives the driver's RPWM input, D9 LPWM, D8 R_EN and D7 L_EN. The driver's two motor terminals go to a PA-15 linear actuator. Drawn dashed, as tested on 2027-01-01: the driver's current outputs R_IS and L_IS pass through a block, an RC low-pass filter with two channels, to A0 and A1. The block's parts are in current_sense_perfboard.svg. All grounds are joined.</desc>
+<desc>A 12 V supply feeds the BTS7960 motor driver module and the Arduino Nano's VIN. The Nano is drawn with all 30 pins in the board's order, seen from above with the USB connector at the top. It exchanges data with an RS-485 converter on TX1 and RX0, and its 5V pin feeds the converter and the driver's logic. D10 drives the driver's RPWM input, D9 LPWM, D8 R_EN and D7 L_EN. The driver's two motor terminals go to a PA-15 linear actuator. Drawn in blue, as tested on 2027-01-01: the driver's current outputs R_IS and L_IS pass through a block, an RC low-pass filter with two channels, to A0 and A1. The block's parts are in current_sense_perfboard.svg. All grounds are joined.</desc>
 <style>
 text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #2C2C2C; }
 .title { font-size: 17px; font-weight: 600; }
@@ -23,14 +23,14 @@ text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #2
 .dot { fill: #2C2C2C; }
 .d12 { fill: #A32D2D; }
 .d5 { fill: #C26A00; }
-.new { stroke: #1F5FA8; stroke-dasharray: 6 3; }
+.new { stroke: #1F5FA8; }
 .dn { fill: #1F5FA8; }
 .part { fill: #FFFFFF; stroke: #1F5FA8; stroke-width: 1.3; }
 .newt { font-size: 12px; font-weight: 600; fill: #1F5FA8; }
 </style>
 <rect x="0" y="0" width="960" height="945" fill="#FFFFFF"/>
 <text class="title" x="20" y="28">Barrier board with current sensing: schematic</text>
-<text class="sub" x="432" y="28">Bench board. Dashed blue: the sensing circuit as built and tested on 2027-01-01.</text>
+<text class="sub" x="432" y="28">Bench board. Blue: the sensing circuit as built and tested on 2027-01-01.</text>
 
 <!-- rails -->
 <path class="wire p12" d="M95,95 V60 H950 V575 H460 M950,230 H840 V166 H800"/>
@@ -155,21 +155,18 @@ text { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #2
 <path class="wire" d="M800,144 H856"/>
 
 <!-- current sensing: one block, detailed in current_sense_perfboard.svg -->
-<path class="wire new" d="M640,210 H612 V333 H596 M640,232 H624 V355 H596"/>
-<path class="wire new" d="M496,333 H460 M496,355 H460"/>
-<path class="wire new" d="M546,372 V500 H632"/>
+<path class="wire new" d="M640,210 H616 V333 H606 M640,232 H626 V355 H606"/>
+<path class="wire new" d="M486,333 H460 M486,355 H460"/>
+<path class="wire new" d="M546,376 V500 H632"/>
 <circle class="dn" cx="632" cy="500" r="3.2"/>
-<rect class="part" x="496" y="316" width="100" height="56" rx="3"/>
-<text class="newt" x="546" y="340" text-anchor="middle">U4</text>
-<text class="newt" x="546" y="356" text-anchor="middle" style="font-weight:400">2 channels</text>
-<path class="wire new" d="M598,380 H640" style="stroke-width:0.8"/>
-<text class="newt" x="644" y="376">RC low-pass filter</text>
-<text class="newt" x="644" y="391" style="font-weight:400">2 kΩ and 100 nF for each line</text>
-<text class="newt" x="644" y="406" style="font-weight:400">current_sense_perfboard.svg</text>
+<rect class="part" x="486" y="316" width="120" height="60" rx="3"/>
+<text class="newt" x="546" y="335" text-anchor="middle">U4</text>
+<text class="newt" x="546" y="351" text-anchor="middle">RC low-pass filter</text>
+<text class="newt" x="546" y="367" text-anchor="middle" style="font-weight:400">2 channels</text>
 
 <text class="note" x="20" y="700">1. As built: D10 to RPWM, D9 to LPWM, D8 to R_EN, D7 to L_EN (pins from the old sketch). The 5V pin feeds the converter and the driver's VCC.</text>
 <text class="note" x="20" y="716">    VIN takes 12 V through a thin pair clamped in the driver's supply terminals with the supply cable.</text>
-<text class="note" x="20" y="732">2. U4 (dashed blue) is an RC low-pass filter for each sense line, built on a breadboard and tested on 2027-01-01: 2 kΩ from the sense pin to ground with</text>
+<text class="note" x="20" y="732">2. U4 (blue) is an RC low-pass filter for each sense line, built on a breadboard and tested on 2027-01-01: 2 kΩ from the sense pin to ground with</text>
 <text class="note" x="20" y="748">    100 nF across it (time constant 0.2 ms, cutoff about 800 Hz), and 2 kΩ in series to A0 or A1. Parts, circuit and layout: current_sense_perfboard.svg.</text>
 <text class="note" x="20" y="764">3. Each current output gives the load current divided by 8500 (3000 to 14000), and only while that half's high-side switch is on. The module's</text>
 <text class="note" x="20" y="780">    own resistor from each IS pin to ground is 10 or 30 kΩ (markings 103 and 303), too large: the signal would pass 5 V below 5 A.</text>
