@@ -56,11 +56,11 @@ from functools import partial
 from PyQt5.QtSql import QSqlDatabase, QSqlTableModel
 from PyQt5.QtCore import (Qt, QAbstractTableModel, QPoint, QDate, QObject,
                           QThread, pyqtSignal, pyqtSlot, QVariant, QTimer)
-from PyQt5.QtGui import QPixmap, QImage, QFont
+from PyQt5.QtGui import QPixmap, QImage, QFont, QFontDatabase
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel,
                              QPushButton, QLineEdit, QFrame, QHBoxLayout, QVBoxLayout, QTabWidget, QGridLayout,
                              QTableView, QComboBox, QDateTimeEdit, QMessageBox, QDialog, QStyledItemDelegate,
-                             QFormLayout, QDialogButtonBox)
+                             QFormLayout, QDialogButtonBox, QPlainTextEdit)
 
 
 # Seconds a session waits before it tells the cue displays to change, counted from the phase
@@ -68,6 +68,9 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel,
 # rats were run with 0.25 s, which the display script of that time needed between commands.
 # Docs/refactor_todo.md, T78.
 CUE_WAIT = 0.0
+# The most lines the log panel below the video keeps. Older lines leave the panel and stay in
+# the log files.
+LOG_PANEL_LINES = 2000
 # Seconds between a room-light or dim-light button and the command to the displays that
 # goes with it. Not part of a session.
 LIGHTS_DISPLAY_WAIT = 0.25
@@ -2214,6 +2217,8 @@ class MainWindow(QMainWindow):
 
         self.session_start_time_offset = 0
 
+    log_line = pyqtSignal(str)  # one line for the log panel, from any thread
+
     def setup_main_Window(self):
         self.setWindowTitle('Maze Control: Main Window')
         if sim.enabled():
@@ -2223,9 +2228,24 @@ class MainWindow(QMainWindow):
         self.label_video_display = QLabel()
         self.label_video_display.setObjectName('Behavior Room: Raspi Cam')
 
-        # Create Layout
+        # The lines the terminal shows (INFO and above), below the video. They reach the panel
+        # through a signal, because they are written from every thread.
+        self.log_panel = QPlainTextEdit()
+        self.log_panel.setObjectName('log panel')
+        self.log_panel.setReadOnly(True)
+        self.log_panel.setMaximumBlockCount(LOG_PANEL_LINES)
+        self.log_panel.setLineWrapMode(QPlainTextEdit.NoWrap)
+        panel_font = QFontDatabase.systemFont(QFontDatabase.FixedFont)
+        panel_font.setPointSize(8)
+        self.log_panel.setFont(panel_font)
+        self.log_panel.setMinimumHeight(120)
+        self.log_line.connect(self.log_panel.appendPlainText)
+        self.log_listener = log.add_listener(self.log_line.emit)
+
+        # Create Layout: the video keeps its own height at the top, the panel has the rest
         video_display_box = QVBoxLayout()
-        video_display_box.addWidget(self.label_video_display, 1, alignment=Qt.AlignTop)
+        video_display_box.addWidget(self.label_video_display, 0, alignment=Qt.AlignTop)
+        video_display_box.addWidget(self.log_panel, 1)
         video_display_frame = QFrame()
         video_display_frame.setMinimumSize(700, 900)
         video_display_frame.setLayout(video_display_box)
@@ -4582,6 +4602,7 @@ class MainWindow(QMainWindow):
         self.state_IR_lights[0] = 0
 
     def closeEvent(self, event):
+        log.remove_listener(self.log_listener)  # the panel goes away with the window
         self.db_connection.close()
         if self.sound_timer.isActive():
             self.end_manual_sound()

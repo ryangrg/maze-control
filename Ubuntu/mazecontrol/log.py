@@ -33,6 +33,7 @@ import shutil
 import sys
 import threading
 import time as real_time
+from collections.abc import Callable
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Protocol, TextIO
@@ -314,6 +315,60 @@ def end_session_file(handler: logging.Handler) -> None:
         handler: What start_session_file() returned.
     """
     get('log').debug('session log closed')
+    logging.getLogger(_ROOT).removeHandler(handler)
+    handler.close()
+
+
+class _ListenerHandler(logging.Handler):
+    """Hands each line to a function, for example one that shows it in the window."""
+
+    def __init__(self, listener: Callable[[str], None]) -> None:
+        """Keep the function that takes the lines.
+
+        Args:
+            listener: Called with each formatted line, from the thread that wrote it.
+        """
+        super().__init__()
+        self._listener = listener
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Hand one formatted line to the function.
+
+        Args:
+            record: The line to hand over, as `logging` passes it.
+        """
+        try:
+            self._listener(self.format(record))
+        except Exception:  # noqa: BLE001 a logging fault must never stop the program
+            self.handleError(record)
+
+
+def add_listener(listener: Callable[[str], None], level: int = logging.INFO) -> logging.Handler:
+    """Also hand every line the terminal shows to a function, with the time before it.
+
+    Args:
+        listener: Called with each line as text. It is called from the thread that wrote the
+            line, so a listener that changes the window must pass the text on through a Qt
+            signal.
+        level: The lowest level handed over. The default is what the terminal shows.
+
+    Returns:
+        The destination that was added. Pass it to remove_listener() when the listener ends.
+    """
+    _configure_once()
+    handler = _ListenerHandler(listener)
+    handler.setLevel(level)
+    handler.setFormatter(logging.Formatter('%(asctime)s  %(message)s', datefmt='%H:%M:%S'))
+    logging.getLogger(_ROOT).addHandler(handler)
+    return handler
+
+
+def remove_listener(handler: logging.Handler) -> None:
+    """Stop handing lines to a listener.
+
+    Args:
+        handler: What add_listener() returned.
+    """
     logging.getLogger(_ROOT).removeHandler(handler)
     handler.close()
 
