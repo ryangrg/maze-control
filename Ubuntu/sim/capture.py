@@ -35,7 +35,9 @@ import sqlite3
 import sys
 from typing import Any
 
-STAMP = re.compile(r'\d{8}_\d{6}')
+# The program writes the date without leading zeros, so it has six to eight digits: 112027
+# on 1 January 2027, 12302026 on 30 December 2026
+STAMP = re.compile(r'(?<!\d)\d{6,8}_\d{6}(?!\d)')
 # The date and time at the start of a line in a log file written by mazecontrol/log.py
 LOG_TIME = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) ')
 LOG_TIME_FORMAT = '%Y-%m-%d %H:%M:%S.%f'
