@@ -69,7 +69,7 @@ in the sections below.
 | T43 | Compare everything a replay writes | Partly | Trial rows and files against the recorded ones |
 | T44 | Scripted tests of buttons and selections | Partly done | `sim/button_check.py` works every control of the window: 46 buttons, 9 text fields, the volume box, 5 tables, the tabs (2026-12-23); the coverage run is open |
 | T45 | Simulated bus that answers like the hardware | Partly | Display and tracker Pi faults; timings measured on the rig |
-| T46 | Remove the subject's behavior and the Path Integration types. Every Landmark session type stays | Steps 1 and 3 done 2027-01-01 (`c921a4f`). Open: the Add Subject list of session types, the final checks | After T6 |
+| T46 | Remove the subject's behavior and the Path Integration types. Every Landmark session type stays | Steps 1 and 3 done 2027-01-01 (`c921a4f`). Final checks passed 2027-01-01 (16 simulation checks, 64 sessions). Open: the Add Subject list of session types | After T6 |
 | T47 | Replay 19 sessions against their recordings | Partly | Explain the time differences in five sessions |
 | T48 | Trial file repeats the last trial's wells | Not started |  |
 | T49 | Saved session and uptime logs | **Done** |  |
@@ -106,8 +106,8 @@ in the sections below.
 | T80 | Save the session's data during the session | Not started | Today the event and trial rows are written only when the session ends, so a crash loses them |
 | T81 | The session-type checks of the main loop as named functions | Done in v2 2026-12-30 | `session_type_rules` and one function for each rule; 64 of 64 reference sessions equal before and after. The detour check after a step is left |
 | T82 | Backups of the Pis' SD cards, and a window that writes one onto a card | On the rig, first backups made (2026-12-30) | A second copy, and one spare card for each Pi started in its own Pi |
-| T83 | The start-and-goal pair builders in their own module, with the repeated parts shared | Steps 1 to 3 done 2027-01-01 (`0ab70e1`). Open: the final simulation checks and the 64-session comparison | Every session type must get the same pairs for the same seed as before |
-| T84 | A session data file in the session's folder: settings, seed, pairs and the table as planned | Built 2027-01-01. Open: the reference set gains one file per session and must be remade | Asked by Ryan, so a session can be rebuilt without the database |
+| T83 | The start-and-goal pair builders in their own module, with the repeated parts shared | Done 2027-01-01 (`0ab70e1`). The 16 simulation checks passed and the 64 sessions equal the reference. The findings in the entry below stay open | Every session type must get the same pairs for the same seed as before |
+| T84 | A session data file in the session's folder: settings, seed, pairs and the table as planned | Done 2027-01-01 (`6f7d928`). The reference set was remade with the file in each of its 64 sessions, the only difference from the set before | Asked by Ryan, so a session can be rebuilt without the database |
 | T85 | The control program sends a barrier's ramp as a time and reads the barrier's state and place | Open. Needed before any maze board gets barrier firmware version 3 or later | Asked by Ryan 2027-01-01. Until then such a board refuses every stroke from the program |
 
 ## Order of work
