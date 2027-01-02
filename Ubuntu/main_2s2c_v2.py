@@ -1728,6 +1728,31 @@ class SoundControl:
 
 
 # noinspection PyUnresolvedReferences,PyArgumentList
+class VideoBox(QLabel):
+    # The square where the video is shown. While no video runs it is an empty light gray box
+    # that reads 'Video Off'.
+    OFF_TEXT = 'Video Off'
+    STYLE = 'background-color: #e2e2e2; border: 1px solid #b4b4b4; color: #7a7a7a;'
+
+    def __init__(self):
+        super().__init__()
+        self.setStyleSheet(f'VideoBox {{ {self.STYLE} }}')
+        self.setAlignment(Qt.AlignCenter)
+        self.setFont(QFont('Sans Serif', 14))
+        self.show_off()
+
+    def show_off(self):
+        # Empty the box and show the text. Run when a video ends.
+        self.clear()
+        self.setText(self.OFF_TEXT)
+
+    def resizeEvent(self, event):
+        # Keep the box square: as high as the layout made it wide.
+        super().resizeEvent(event)
+        if self.height() != self.width():
+            self.setFixedHeight(self.width())
+
+
 class MainWindow(QMainWindow):
 
     def __init__(self, parent=None):
@@ -2224,8 +2249,9 @@ class MainWindow(QMainWindow):
         if sim.enabled():
             self.setWindowTitle('Maze Control: SIMULATION (no rig hardware)')
 
-        # QLabel to display video
-        self.label_video_display = QLabel()
+        # The video's box: a light gray square that reads 'Video Off' while no video runs.
+        # Its height follows its width, so the log panel below it keeps its place.
+        self.label_video_display = VideoBox()
         self.label_video_display.setObjectName('Behavior Room: Raspi Cam')
 
         # The lines the terminal shows (INFO and above), below the video. They reach the panel
@@ -3638,8 +3664,9 @@ class MainWindow(QMainWindow):
         height, width, channels = frame.shape
         bytes_per_line = width * channels
         converted_Qt_image = QImage(frame, width, height, bytes_per_line, QImage.Format_RGB888)
+        inside = self.label_video_display.contentsRect()  # the box without its border
         self.label_video_display.setPixmap(QPixmap.fromImage(converted_Qt_image).scaled(
-            self.label_video_display.width(), self.label_video_display.height(), Qt.KeepAspectRatioByExpanding))
+            inside.width(), inside.height(), Qt.KeepAspectRatioByExpanding))
 
     def test_action_vector(self):
         action_vector = self.action_vector_list[self.action_vector_idx[0]]
@@ -3751,6 +3778,7 @@ class MainWindow(QMainWindow):
         self.worker_trv.finished.connect(self.worker_trv.deleteLater)
         self.thread_trv.finished.connect(self.thread_trv.deleteLater)
         self.worker_trv.update_image.connect(self.display_video)
+        self.thread_trv.finished.connect(self.label_video_display.show_off)
         self.worker_trv.update_button.connect(self.update_state_close_video_button)
 
         self.thread_trv.start()
@@ -4107,6 +4135,7 @@ class MainWindow(QMainWindow):
         self.worker_trsv.moveToThread(self.thread_trsv)
 
         self.worker_trsv.update_image.connect(self.display_video)
+        self.thread_trsv.finished.connect(self.label_video_display.show_off)
         self.worker_trsv.update_coordinates.connect(self.update_label_session)
         self.worker_trsv.db_session_video.connect(self.update_session_table_video_thd)
         self.thread_trsv.started.connect(self.worker_trsv.run)
