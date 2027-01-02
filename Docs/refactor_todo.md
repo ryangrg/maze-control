@@ -1933,9 +1933,31 @@ serial timing).
     4), with a fault, or with the place not known after a board restart.
   - Each barrier's times have to be tuned on the maze with its barrier mounted. The bench
     values were taken with no barrier on the rod. The steps are in `Arduino/README.md`,
-    "Tuning a barrier's stroke from its current".
+    "How a barrier's stroke is set and calibrated".
   - The maze's boards also need the current sensing circuit for the place to be confirmed.
     Without it a board reports 3 or 4.
+  - Calibration in two parts (Ryan, 2027-01-01). No stroke of either part may reach an end
+    at full power, because that can jam the barrier:
+    - A barrier setup window in the control program, for the first calibration of a
+      barrier and for a recalibration by hand. It runs the method of the `calibrate`
+      command of `Arduino/bench/bench.py`: a first round trip with a short middle time and
+      a long end time, so that the rod crawls to each end, then round trips with the
+      middle times worked out from each stroke's time. It writes each barrier's values to
+      `actuator_parameters.json`.
+    - An automatic calibration whenever the system is started for behavior, in the morning
+      or later in the day. It starts from the values of the last day, runs each barrier up
+      and down, and corrects each middle time from how long the stroke spent in the end
+      time before the current fell. A motor that has become slower spends longer there.
+    - The target is an arrival 200 ms after the ramp with the motor as it is at start-up
+      (Ryan, 2027-01-01). It is to be looked at again after a full run on the maze, from
+      the stroke times of whole sessions (Ryan, 2027-01-01).
+    - To settle: the barriers one after the other or several at once (the 12 V supply),
+      what happens to a barrier whose calibration fails, and whether the middle times are
+      also corrected from the strokes of a session.
+  - The calibration's values go into the session data file of T84 (Ryan, 2027-01-01): each
+    barrier's travel times, its stroke values and the fall value, so that a change of the
+    travel time over weeks can be seen. Each stroke's own time (register 7) could be logged
+    in the session too.
   - Related items, read on 2027-01-01: T60 (the firmware itself, now written for the
     barrier), T62 (above), T55 (the status registers 20 to 37 of `MazeBus.h`, which the
     program is to read and log), T63 (the designer's warning takes a barrier's longest

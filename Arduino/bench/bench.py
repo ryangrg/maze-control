@@ -12,6 +12,7 @@ Run from the repository's top folder, with pyserial installed:
     python Arduino/bench/bench.py --port PORT --node 1 barrier
     python Arduino/bench/bench.py --port PORT --node 1 stroke --direction up --middle 300
     python Arduino/bench/bench.py --port PORT --node 1 stop
+    python Arduino/bench/bench.py --port PORT --node 1 calibrate --middle 300
 
 On the Nano's own USB port add --settle 2.5: opening that port resets the board. The register
 numbers are those of Arduino/lib/MazeBus/MazeBus.h. This script is for a bench, not for the
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import statistics
 import struct
 import sys
@@ -114,6 +116,26 @@ STROKE_WAIT_S = 12.0  # longer than the sketch's longest stroke, 10 s
 TRACE_AFTER_S = 0.5  # how long a trace goes on after its stroke
 TRACE_RUNNING_MS = (300, 800)  # the part of a trace taken as the motor running
 TRACE_MIN_DROP = 8  # counts the driven line must fall by to count as the motor stopping
+REG_POSITION = 17  # from version 4 of the barrier sketch
+POSITION_DOWN = 2  # down, shown by the fall of the current
+POSITION_VERSION = 4  # the first version of the barrier sketch with register 17
+ENDED_BY_FALL = 2
+PWM_FULL = 255
+RAMP_MIN_MS = 20  # the sketch refuses a shorter ramp
+CALIBRATE_FIRST_END_MS = 7000  # the end time of a calibration's first, slow round trip
+CALIBRATE_CLOSE_MS = 20  # a middle time this close to what its stroke asks for is kept
+CALIBRATE_ROUNDS = 4  # round trips after the first, unless --verify is given
+CALIBRATE_FALL = 13  # the fall value a calibration sets if the board has none
+CALIBRATE_LAND_MS = 200  # how far into the end time the rod should reach its limit switch
+CALIBRATE_REST_S = 3.0  # between two strokes
+# Travel in the ramp and in the end time, as shares of the travel at full power. From four
+# calibrations of the bench actuator with no barrier on 2027-01-01 (Docs/rig_facts.md, 3.3).
+RAMP_TRAVEL_SHARE = 0.85
+END_TRAVEL_SHARE = {'up': 0.3, 'down': 0.23}
+CALIBRATE_RAMP_MS = 250  # a calibration's ramp and end time, unless --ramp or --end is given
+CALIBRATE_END_MS = 800
+RAMP_DEFAULT_MS = 310
+END_DEFAULT_MS = 300
 
 SILENCE_S = 0.010  # between two exchanges, as the control program keeps
 ANSWER_TIMEOUT_S = 0.25
@@ -469,6 +491,207 @@ def show_motor_stop(rows: list[tuple[float, int, int, int]], column: int) -> Non
         before = row[0]
 
 
+def travel_from_stroke(direction: str, middle: int, ramp: int, lasted: int) -> float:
+    """Return the travel as ms at full power, from a stroke that ended at the limit switch.
+
+    A ms of the ramp counts as RAMP_TRAVEL_SHARE and a ms of the end time as
+    END_TRAVEL_SHARE of a ms at full power.
+    """
+    in_ramp = min(max(lasted - middle, 0), ramp)
+    in_end = max(lasted - middle - ramp, 0)
+    return min(lasted, middle) + in_ramp * RAMP_TRAVEL_SHARE + in_end * END_TRAVEL_SHARE[direction]
+
+
+def middle_for(travel_ms: float, direction: str, ramp: int) -> int:
+    """Return the middle time that lets the rod reach its end CALIBRATE_LAND_MS into the end time.
+
+    No allowance is made for a motor that gets faster as it warms up: such a motor reaches
+    its end earlier, in the last part of the ramp.
+    """
+    slow_part = ramp * RAMP_TRAVEL_SHARE + CALIBRATE_LAND_MS * END_TRAVEL_SHARE[direction]
+    return max(0, round((travel_ms - slow_part) / 10) * 10)
+
+
+def calibrated_stroke(
+    board: Board, direction: str, middle: int, ramp: int, end: int
+) -> tuple[int, bool, list[tuple[float, int]]]:
+    """Run one stroke with its ramp. THE MOTOR MOVES.
+
+    Returns the stroke's time by the board, whether the fall of the current ended it, and
+    the driven side's readings.
+    """
+    command = COMMAND_RAISE if direction == 'up' else COMMAND_LOWER
+    board.write_many(REG_COMMAND, [command, PWM_FULL, middle, ramp, end])
+    samples = follow_with_samples(board, 1 if direction == 'up' else 0)
+    lasted = board.read(REG_LAST_STROKE_MS, 1)[0]
+    ended_by = board.read(REG_PEAK + 1, 1)[0]
+    landed = lasted - middle - ramp
+    where = f'{landed} ms into the end time' if landed >= 0 else f'{-landed} ms before it'
+    print(f'  {direction}: middle {middle} ms, lasted {lasted} ms, ended by {ENDED_BY[ended_by]},')
+    print(f'      the end reached {where}')
+    time.sleep(CALIBRATE_REST_S)
+    return lasted, ended_by == ENDED_BY_FALL, samples
+
+
+def calibrate(
+    board: Board, times: tuple[int, int, int], rounds: int, keep: bool, folder: Path
+) -> None:
+    """Work out a barrier's middle times from strokes that always slow down before the end.
+
+    times holds the first middle time, the ramp and the end time. The first round trip uses
+    the first middle time, which must be shorter than the travel, and a long end time, so the
+    rod crawls to each end at the lowest power. Each stroke's time by the board gives the
+    travel, and from it the middle time of the next stroke. Up to rounds more round trips
+    follow, each trying the last adjustment, until a round trip needs none: its middle times
+    are within CALIBRATE_CLOSE_MS of what its own strokes ask for.
+    No stroke reaches an end at full power. The sensing must be wired, and is switched on
+    with the board's fall value, or CALIBRATE_FALL if that is 0. With keep the sensing is
+    saved in the board. The result is printed and saved with a plot in folder. THE MOTOR MOVES.
+    """
+    first_middle, ramp, end = times
+    if board.read(REG_STATE + 5, 1)[0] < POSITION_VERSION:
+        print('  the board needs version 4 or later of the barrier sketch')
+        return
+    fall = board.read(REG_SENSING + 1, 1)[0] or CALIBRATE_FALL
+    set_sensing(board, [1, fall, None, None, None], keep)
+    if board.read(REG_POSITION, 1)[0] != POSITION_DOWN:
+        print('  lowering first: the board does not report the rod down')
+        calibrated_stroke(board, 'down', first_middle, ramp, CALIBRATE_FIRST_END_MS)
+    middles = {'up': first_middle, 'down': first_middle}
+    result: dict[str, Any] = {
+        'node': board.node,
+        'time': time.strftime('%Y-%m-%d %H:%M:%S'),
+        'fall_counts': fall,
+        'strokes': [],
+    }
+    traces: dict[str, list[list[tuple[float, int]]]] = {'up': [], 'down': []}
+    for number in range(rounds + 1):
+        settled = True
+        for direction in ('up', 'down'):
+            middle = middles[direction]
+            this_end = CALIBRATE_FIRST_END_MS if number == 0 else end
+            lasted, by_fall, samples = calibrated_stroke(board, direction, middle, ramp, this_end)
+            traces[direction].append(samples)
+            if not by_fall:
+                print('  not ended by the fall of the current: nothing calibrated')
+                return
+            travel = travel_from_stroke(direction, middle, ramp, lasted)
+            wanted = middle_for(travel, direction, ramp)
+            if abs(wanted - middle) > CALIBRATE_CLOSE_MS or number == 0:
+                middles[direction] = wanted  # an adjustment, tried in the next round trip
+                settled = False
+            result['strokes'].append(
+                {'direction': direction, 'middle_ms': middle, 'lasted_ms': lasted}
+            )
+            result[direction] = {
+                'travel_ms': round(travel),
+                'max_pwm': PWM_FULL,
+                'middle_ms': middles[direction],
+                'ramp_ms': ramp,
+                'end_ms': end,
+            }
+        if settled:
+            break
+    result['tried'] = settled
+    if settled:
+        print('  the last round trip ran with these values and needed no adjustment')
+    else:
+        print('  NOT SETTLED: the last adjustment has not been tried. Run it again.')
+    for direction in ('up', 'down'):
+        values = result[direction]
+        print(f'  {direction}: travel {values["travel_ms"]} ms as at full power.')
+        print(f'      Middle {values["middle_ms"]} ms, ramp {ramp} ms, end {end} ms')
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f'{time.strftime("%Y%m%d_%H%M%S")}_calibration_node{board.node}.json'
+    path.write_text(json.dumps(result, indent=2) + '\n')
+    plot_calibration(result, traces, path.with_suffix('.png'))
+    print(f'  saved {path} and .png')
+
+
+def follow_with_samples(board: Board, column: int) -> list[tuple[float, int]]:
+    """Poll a running stroke until TRACE_AFTER_S after its end; return the times and readings.
+
+    column is 0 for R_IS and 1 for L_IS. The times are this computer's, in ms from the call.
+    """
+    start = time.monotonic()
+    samples: list[tuple[float, int]] = []
+    ended: float | None = None
+    while time.monotonic() - start < STROKE_WAIT_S:
+        values = board.read(REG_CURRENT_R, REG_STATE - REG_CURRENT_R + 1)
+        now = time.monotonic() - start
+        samples.append((now * 1000, values[column]))
+        if ended is None and (values[-1] == STATE_IDLE or values[-1] >= STATE_FAULT):
+            ended = now
+        if ended is not None and now - ended > TRACE_AFTER_S:
+            break
+    return samples
+
+
+def plot_calibration(
+    result: dict[str, Any], traces: dict[str, list[list[tuple[float, int]]]], path: Path
+) -> None:
+    """Save one plot of a calibration: every stroke's readings of the driven side.
+
+    One panel for each direction, with the ramp and the end time of the new values shaded.
+    """
+    figure, panels = pyplot.subplots(2, 1, figsize=(10, 7.5), sharex=True)
+    names = {'up': 'Raise, L_IS (A1)', 'down': 'Lowering, R_IS (A0)'}
+    for axes, direction in zip(panels, ('up', 'down'), strict=True):
+        values = result[direction]
+        offset = 0 if direction == 'up' else 1
+        for number, samples in enumerate(traces[direction]):
+            used = result['strokes'][2 * number + offset]['middle_ms']
+            label = f'stroke {number + 1}, middle {used} ms'
+            axes.plot(
+                [sample[0] for sample in samples],
+                [sample[1] for sample in samples],
+                marker='.',
+                label=label,
+            )
+        middle = values['middle_ms']
+        axes.axvspan(
+            middle,
+            middle + values['ramp_ms'],
+            color='orange',
+            alpha=0.15,
+            label='ramp, new values',
+        )
+        axes.axvspan(
+            middle + values['ramp_ms'],
+            middle + values['ramp_ms'] + values['end_ms'],
+            color='gray',
+            alpha=0.12,
+            label='end time, new values',
+        )
+        axes.set_title(
+            f'{names[direction]}: travel as at full power {values["travel_ms"]} ms, '
+            f'new middle {middle} ms, ramp {values["ramp_ms"]} ms, end {values["end_ms"]} ms'
+        )
+        axes.set_ylabel('counts (4.9 mV each)')
+        axes.grid(alpha=0.3)
+        axes.legend(fontsize=8)
+    panels[-1].set_xlabel('ms from the command')
+    figure.suptitle(f'Calibration of node {result["node"]}, {result["time"]}')
+    figure.tight_layout()
+    figure.savefig(path, dpi=130)
+    pyplot.close(figure)
+
+
+def at_rate(board: Board, rate: int, action: Any) -> None:
+    """Run action, in a baud trial at rate if rate is not 0, and end the trial afterwards."""
+    if not rate:
+        action()
+        return
+    home = BAUD_RATES[board.read(REG_BAUD, 1)[0]]
+    board.write(REG_BAUD_TRIAL, BAUD_CODES[rate])
+    board.set_rate(rate)
+    try:
+        action()
+    finally:
+        board.write(REG_BAUD_TRIAL, 0)
+        board.set_rate(home)
+
+
 def trace_at_rate(board: Board, rate: int, stroke: list[int], folder: Path) -> None:
     """Run trace_stroke, in a baud trial at rate if rate is not 0. THE MOTOR MOVES.
 
@@ -735,13 +958,14 @@ def main() -> int:
             'stop',
             'trace',
             'sense',
+            'calibrate',
         ),
     )
     parser.add_argument('--direction', choices=('up', 'down'), default='up', help='stroke')
     parser.add_argument('--pwm', type=int, default=255, help='stroke: the max PWM, 0 to 255')
     parser.add_argument('--middle', type=int, default=300, help='stroke: ms at the max PWM')
-    parser.add_argument('--ramp', type=int, default=310, help='stroke: ms of the ramp')
-    parser.add_argument('--end', type=int, default=300, help='stroke: ms at the last PWM value')
+    parser.add_argument('--ramp', type=int, default=RAMP_DEFAULT_MS, help='stroke: ms of the ramp')
+    parser.add_argument('--end', type=int, default=END_DEFAULT_MS, help='ms at the last PWM value')
     parser.add_argument('--id', type=int, default=0, help='setid: the new Modbus number')
     parser.add_argument('--rate', type=int, choices=sorted(BAUD_CODES), default=57600)
     parser.add_argument('--save', action='store_true', help='trial: save, then restore defaults')
@@ -753,6 +977,9 @@ def main() -> int:
     parser.add_argument('--keep', action='store_true', help='sense: save the values')
     parser.add_argument(
         '--fast', type=int, choices=sorted(BAUD_CODES), default=0, help='trace: baud'
+    )
+    parser.add_argument(
+        '--verify', type=int, default=0, help='calibrate: most round trips after the first'
     )
     parser.add_argument('--out', default='Arduino/bench/traces', help='trace: folder for files')
     args = parser.parse_args()
@@ -789,6 +1016,21 @@ def main() -> int:
             board,
             [args.sensing, args.fall, args.jam_level, args.hold, args.blank],
             args.keep,
+        ),
+        'calibrate': lambda: at_rate(
+            board,
+            args.fast,
+            lambda: calibrate(
+                board,
+                (
+                    args.middle,
+                    args.ramp if args.ramp != RAMP_DEFAULT_MS else CALIBRATE_RAMP_MS,
+                    args.end if args.end != END_DEFAULT_MS else CALIBRATE_END_MS,
+                ),
+                args.verify or CALIBRATE_ROUNDS,
+                args.keep,
+                Path(args.out),
+            ),
         ),
         'cut': lambda: test_cut_frame(board),
     }

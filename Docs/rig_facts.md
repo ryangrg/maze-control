@@ -913,10 +913,64 @@ and one pump. A photo of the light board followed on 2026-12-30.
   not show whether the rod had reached its limit switch or the check ended the stroke on a
   dip just before it. The raise after it lasted as long as the one before it. The traces are
   `Arduino/bench/traces/20270101_1942*` to `20270101_1953*`.
+- **Measured** (2027-01-01, bench board, version 4, no barrier on the rod): the `calibrate`
+  command of `bench.py`, four runs. Each run measures one raise and one lowering at full
+  power, stops the stroke when the current has fallen, and takes about 19 s with one
+  checking round trip.
+  - Travel at full power: raise 1328, 1338, 1361 and 1330 ms. Lowering 1408, 1409, 1392 and
+    1393 ms. Running and resting levels: 99 and 77 counts on a raise, 85 to 87 and 65 to 67
+    on a lowering. The fall value came out as 13 counts (0.6 of the smaller drop).
+  - Where the rod reached its limit switch with the calibrated values, in ms into the end
+    time: raise 302 (middle 1030), 356 (1010), 205 and 201 (1060), 271 (1030). Lowering 246
+    (middle 1140), 488 (1080), 396 and 370 (1100), 419 (1100). All ten checking strokes
+    ended by the fall of the current.
+  - From these: a ms of the 250 ms ramp moves the rod about 0.85 as far as a ms at full
+    power, and a ms of the end time about 0.3 as far on a raise and about 0.23 on a
+    lowering. These shares are in `bench.py`. They are from this one actuator with no load.
+  - The command aims for 150 ms into the end time with a motor 3 % faster than at the
+    measurement, so a cold motor arrives later, as seen. The lowering arrived about 100 ms
+    later than the shares predict. The end time of 800 ms was never reached.
+- **Decided** (Ryan, 2027-01-01): no calibration stroke may reach an end at full power,
+  because that can jam a barrier. The `calibrate` command above was rewritten the same day.
+  The four runs above stand as measurements of the travel at full power.
+- **Measured** (2027-01-01, bench board, version 4, no barrier on the rod): the rewritten
+  `calibrate` command, one run from a middle time of 300 ms with a ramp of 250 ms, the
+  sensing on and a fall value of 13 counts. All six strokes ended by the fall of the current.
+  - First round trip (end time 7000 ms, the rod crawls at the lowest power): the raise
+    lasted 2895 ms and the lowering 4116 ms.
+  - Second round trip: raise with a middle of 920 ms, 1796 ms, the end reached 626 ms into
+    the end time. Lowering with 1050 ms, 1910 ms, 610 ms into the end time.
+  - Third round trip: raise with 1020 ms, 1608 ms, 338 ms into the end time. Lowering with
+    1110 ms, 1713 ms, 353 ms into the end time.
+  - Travel worked out from the third round trip: 1334 ms (raise) and 1404 ms (lowering) as
+    at full power, which agrees with the full-power measurements above (1328 to 1361 and
+    1392 to 1409 ms). Values given: middle 1040 and 1110 ms.
+  - The first, slow round trip gave middle times about 100 and 60 ms too short, so the
+    travel shares are less exact over a long crawl. Two more round trips brought them in.
+- **Measured** (2027-01-01, same board): the command changed so that it tries each
+  adjustment and ends when a round trip needed none (Ryan, 2027-01-01). One run from a
+  middle time of 300 ms ended after three round trips. The third ran with a middle of 1020 ms
+  (raise) and 1110 ms (lowering), reached the end 323 ms into the end time in both
+  directions, and needed no adjustment. The run repeated the run above to within 15 ms on
+  the first four strokes.
+- **Decided** (Ryan, 2027-01-01): the calibration aims for the rod to reach its end 200 ms
+  after the ramp with the motor as it is (cold at start-up), with no allowance for warm-up.
+  A target of 300 ms was turned down as too long. The target is to be looked at again after
+  a full run on the maze. A round trip counts as settled within 20 ms of middle time.
+- **Measured** (2027-01-01, same board, each run from a middle time of 1000 ms, settled in
+  the second round trip):
+  - Target 150 ms: middle 1080 ms (raise) and 1150 ms (lowering). The end was reached 156
+    and 173 ms into the end time, and the strokes lasted 1486 and 1573 ms.
+  - Target 200 ms: middle 1050 and 1130 ms. The end was reached 223 and 229 ms into the end
+    time, and the strokes lasted 1523 and 1609 ms.
+  - With the middle time of 1000 ms the raise reached the end after 401 and 376 ms of end
+    time and the lowering after 793 and 774 ms, close to the 800 ms time-out of the later
+    round trips. A first middle time far too short needs the long end time of the first
+    round trip, which the command gives it.
 - **Note** (Ryan, 2027-01-01): the bench actuator carried no barrier in any of the current
   measurements above, so the travel times, the running values and the falls have to be
   measured again on the rig with the barriers mounted. The steps are in `Arduino/README.md`,
-  "Tuning a barrier's stroke from its current".
+  "How a barrier's stroke is set and calibrated".
 - **Read** (close-up of that module's resistor row, 2026-12-31): of the eight resistors, seven
   read 103 (10 kohm), four of them mounted upside down. The fifth from the R2/R3 end reads
   differently, perhaps 102 or 202, and is not certain. **Inferred**: the two IS resistors are a
