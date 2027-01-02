@@ -107,6 +107,7 @@ in the sections below.
 | T81 | The session-type checks of the main loop as named functions | Done in v2 2026-12-30 | `session_type_rules` and one function for each rule; 64 of 64 reference sessions equal before and after. The detour check after a step is left |
 | T82 | Backups of the Pis' SD cards, and a window that writes one onto a card | On the rig, first backups made (2026-12-30) | A second copy, and one spare card for each Pi started in its own Pi |
 | T83 | The start-and-goal pair builders in their own module, with the repeated parts shared | Steps 1 to 3 done 2027-01-01 (`0ab70e1`). Open: the final simulation checks and the 64-session comparison | Every session type must get the same pairs for the same seed as before |
+| T84 | A session data file in the session's folder: settings, seed, pairs and the table as planned | Built 2027-01-01. Open: the reference set gains one file per session and must be remade | Asked by Ryan, so a session can be rebuilt without the database |
 
 ## Order of work
 
@@ -1878,6 +1879,29 @@ serial timing).
     - The type 'predetour' raises a TypeError (the goal is passed under a name the builder
       does not have). A session type that `generate` does not know raises an
       UnboundLocalError. An orientation outside the four now raises a KeyError.
+- **T84 A session data file in the session's folder (asked by Ryan, 2027-01-01).** Until now
+  the seed was saved only in the `session` table of `MazeControl.db`. The session's two CSV
+  files hold no seed, session type or cue configuration, so a session could not be rebuilt
+  without the database. Built in `main_2s2c_v2.py` and `Ubuntu/mazecontrol/session_info.py`:
+  - When a session starts, the program writes
+    `<subject>_session_info_<session number>_<date>_<time>.json` into the session's folder,
+    beside the session's log. It is written at the start, so it exists after an early end or
+    a crash. A failure to write it is logged and does not stop the session.
+  - Contents: a format number, the program's name, the git commit of the code, the start
+    time, the session's settings (session id, subject, session number, date, time, behavior,
+    session type, cue configuration, seed, reward volume, delay, the two cue indexes), the
+    start-and-goal pairs, and the action vector table as planned (readable and raw, with
+    the column names).
+  - Not in the file: changes that a session type's rule makes to the table during the
+    session. They follow from the trial outcomes, which are in the trial file.
+  - A run started with Test Action Vector has no folder and writes no file.
+  - Check: `sim.session_check` reads the file back and confirms that its seed, session type
+    and cue configuration give its pairs again through `pairs.generate`.
+  - `sim/capture.py` masks the four lines of the file that differ between runs of one
+    condition (code version, start time, date, time).
+  - Open: every captured session now holds one more file, so the 64-session comparison will
+    report that file as new for each session. After the comparison shows no other
+    difference, the reference set must be remade.
 - **T81 The session-type checks of the main loop as named functions (done in v2
   2026-12-30).** The seven checks at the top of the session worker's main loop, about 260
   lines, are `session_type_rules` and one function for each rule: `rule_random_goal_once`
